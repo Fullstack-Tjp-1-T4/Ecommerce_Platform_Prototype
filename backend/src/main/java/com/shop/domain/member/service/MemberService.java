@@ -1,0 +1,54 @@
+package com.shop.domain.member.service;
+
+import com.shop.domain.member.dto.MemberResponse;
+import com.shop.domain.member.dto.MemberUpdateRequest;
+import com.shop.domain.member.entity.Member;
+import com.shop.domain.member.exception.MemberErrorCode;
+import com.shop.domain.member.repository.MemberRepository;
+import com.shop.global.exception.CustomException;
+import com.shop.global.response.PageResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class MemberService {
+
+    private final MemberRepository memberRepository;
+
+    /**
+     * 회원 엔티티 조회 (다른 도메인에서도 사용).
+     * 예: {@code Member member = memberService.findMember(memberId);}
+     * 없거나 탈퇴한 회원이면 MEMBER_002
+     */
+    public Member findMember(Long memberId) {
+        return memberRepository.findById(memberId)
+                .filter(member -> !member.isDeleted())
+                .orElseThrow(() -> new CustomException(MemberErrorCode.MEMBER_NOT_FOUND));
+    }
+
+    public MemberResponse getMyInfo(Long memberId) {
+        return MemberResponse.from(findMember(memberId));
+    }
+
+    @Transactional
+    public MemberResponse updateMyInfo(Long memberId, MemberUpdateRequest request) {
+        Member member = findMember(memberId);
+        String nickname = request.nickname();
+        if (nickname != null && !nickname.equals(member.getNickname())
+                && memberRepository.existsByNickname(nickname)) {
+            throw new CustomException(MemberErrorCode.DUPLICATE_NICKNAME);
+        }
+        member.updateProfile(nickname, request.phone());
+        memberRepository.flush(); // updatedAt 반영 후 응답
+        return MemberResponse.from(member);
+    }
+
+    /** 관리자용 회원 목록 */
+    public PageResponse<MemberResponse> getMembers(Pageable pageable) {
+        return PageResponse.from(memberRepository.findAll(pageable).map(MemberResponse::from));
+    }
+}
