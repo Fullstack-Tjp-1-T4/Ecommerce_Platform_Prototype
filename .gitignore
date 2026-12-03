@@ -17,3 +17,21 @@ Thumbs.db
 # 로그
 *.log
 logs/
+
+# ===== 백엔드 (Spring Boot / Gradle) =====
+**/build/
+**/.gradle/
+!**/gradle/wrapper/gradle-wrapper.jar
+# VSCode Java 확장이 만드는 파일
+backend/bin/
+.project
+.classpath
+.settings/
+.factorypath
+
+# ===== 프론트엔드 =====
+node_modules/
+dist/
+
+# ===== 로컬 정리용 (지울 후보 보관 폴더) =====
+_to_delete/
