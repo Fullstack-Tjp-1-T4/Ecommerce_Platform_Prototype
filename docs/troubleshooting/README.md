@@ -38,3 +38,9 @@
 
 | 날짜 | 제목 | 작성자 | 분야 | 링크 |
 |---|---|---|---|---|
+| 2026-12-03 | 프로젝트 폴더가 같은 이름으로 여러 단계 겹치고 .git이 3개 생김 | 임지연 | git · 환경설정 | [링크](./2026-12-03-nested-project-folders.md) |
+| 2026-12-03 | PC에 JDK·Gradle이 없어서 백엔드 빌드를 할 수 없음 | 임지연 | 환경설정 | [링크](./2026-12-03-jdk-not-installed.md) |
+| 2026-12-03 | start.spring.io에서 Spring Boot 3.x를 고를 수 없음 (4.x만 지원) | 임지연 | backend · 환경설정 | [링크](./2026-12-03-spring-initializr-boot4-only.md) |
+| 2026-12-03 | develop → main PR이 BLOCKED 상태로 merge되지 않음 | 임지연 | git | [링크](./2026-12-03-ruleset-blocks-pr-merge.md) |
+| 2026-12-03 | PowerShell로 수정한 build.gradle에 BOM이 붙어 빌드 실패 | 임지연 | backend · 환경설정 | [링크](./2026-12-03-powershell-utf8-bom-gradle.md) |
+| 2026-12-03 | Claude Code hook의 한글 안내 메시지가 깨져서 보임 | 임지연 | 환경설정 | [링크](./2026-12-03-hook-korean-message-garbled.md) |
