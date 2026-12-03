@@ -1,0 +1,234 @@
+# 🖥 백엔드 (Spring Boot)
+
+Java 17 · Spring Boot 3.5.16 · Gradle 8.14.8 · MySQL 8.0 · (선택) Redis 7
+
+<br>
+
+## 🚀 실행 방법 (Windows PowerShell)
+
+### 1. `.env` 만들기
+
+```powershell
+cd backend
+copy .env.example .env
+```
+
+`.env`를 열어 값을 채웁니다. DB 비밀번호처럼 팀이 같이 쓰는 값은 **디스코드**에 공유된 값을 넣습니다. `JWT_SECRET`은 로컬 개발용 임시 값이 들어 있어 그대로 써도 됩니다.
+`.env`는 절대 커밋하지 않습니다. (`.gitignore`에 이미 들어 있음)
+
+| 키 | 설명 |
+|---|---|
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | MySQL 접속 정보 (DB 이름 `shop`) |
+| `TOKEN_STORE` | `memory`(기본, Redis 없이 동작) 또는 `redis` |
+| `REDIS_HOST`, `REDIS_PORT` | `TOKEN_STORE=redis`일 때만 사용 |
+| `JWT_SECRET` | 32자 이상. 비어 있으면 서버가 시작되지 않습니다. `.env.example` 값은 로컬 개발용이므로 **배포 시 반드시 변경** |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | 값이 있으면 서버 시작 시 관리자 계정을 한 번 만듭니다 |
+
+### 2. MySQL 준비
+
+- **MySQL을 직접 설치했다면**: MySQL에 접속해서 `CREATE DATABASE shop DEFAULT CHARACTER SET utf8mb4;`
+- **Docker가 있다면**: 루트 폴더에서 `docker compose up -d` (MySQL + Redis가 함께 뜹니다. root 비밀번호 기본값 `root`)
+
+테이블은 서버가 시작될 때 자동으로 만들어집니다. (`ddl-auto: update`)
+
+### 3. 서버 실행
+
+```powershell
+.\gradlew.bat bootRun
+```
+
+### 4. API 확인 (Swagger)
+
+- http://localhost:8080/swagger-ui.html
+- 로그인 API로 받은 `accessToken`을 오른쪽 위 **Authorize** 버튼에 넣으면 로그인이 필요한 API도 시험할 수 있습니다. (`Bearer` 없이 토큰만)
+
+### 테스트
+
+```powershell
+.\gradlew.bat test          # MySQL·Redis 없이 실행됩니다 (H2 + 메모리 토큰 저장소)
+.\gradlew.bat clean build   # 컴파일 + 테스트 + jar 생성
+```
+
+<br>
+
+## 📁 패키지 구조와 담당자
+
+```
+com.shop
+├── global                  공통 (임지연) ─ 수정이 필요하면 먼저 팀장에게 말해 주세요
+│   ├── config              SecurityConfig, SwaggerConfig, JpaConfig, QuerydslConfig, RedisConfig
+│   ├── jwt                 JwtProvider, JwtAuthenticationFilter, EntryPoint, AccessDeniedHandler, TokenStore
+│   ├── response            ApiResponse, PageResponse
+│   ├── exception           ErrorCode, CommonErrorCode, CustomException, GlobalExceptionHandler
+│   ├── entity              BaseTimeEntity
+│   └── log                 MdcTraceIdFilter, LoggingInterceptor, WebMvcConfig
+└── domain
+    ├── member              회원·인증 (임지연)
+    ├── category            카테고리 (박수빈)
+    ├── product             상품 (박수빈)
+    ├── groupbuy            공동구매 등록·조회 (박수빈)
+    ├── review              리뷰 (박수빈)
+    ├── order               주문·공동구매 참여·배송 단계 (신선일)
+    └── payment             결제 (신선일)
+```
+
+각 도메인 안에는 `controller / service / repository / entity / dto / exception` 패키지를 만들어 씁니다. (`domain/member` 참고)
+
+<br>
+
+## 🧩 공통 규칙 사용법
+
+### 1. 공통 응답 `ApiResponse<T>`
+
+모든 API는 아래 형식으로 응답합니다.
+
+```json
+{ "success": true,  "code": "200",        "message": "요청 성공",             "data": { } }
+{ "success": false, "code": "MEMBER_001", "message": "이미 가입된 이메일입니다.", "data": null }
+```
+
+```java
+// 1) 그냥 반환 (HTTP 200)
+@GetMapping("/{productId}")
+public ApiResponse<ProductResponse> getProduct(@PathVariable Long productId) {
+    return ApiResponse.success(productService.getProduct(productId));
+}
+
+// 2) 상태 코드를 바꿀 때 (예: 생성 201)
+@PostMapping
+public ResponseEntity<ApiResponse<Long>> create(@Valid @RequestBody ProductCreateRequest request) {
+    return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(productService.create(request)));
+}
+
+// 3) 돌려줄 데이터가 없을 때
+return ApiResponse.success();
+```
+
+### 2. 페이지 응답 `PageResponse<T>`
+
+필드: `content, page(0부터), size, totalElements, totalPages, hasNext`
+
+```java
+Page<Product> page = productRepository.findAll(pageable);
+return PageResponse.from(page.map(ProductResponse::from));
+```
+
+### 3. 에러 코드: 도메인별 enum 만들기
+
+한 파일을 여러 명이 고치면 merge 충돌이 나므로, **각자 자기 도메인 패키지에** `ErrorCode`를 구현한 enum을 만듭니다.
+코드 이름은 `도메인_번호` 형식입니다. (`PRODUCT_001`, `GROUPBUY_001`, `ORDER_001` …)
+
+```java
+package com.shop.domain.product.exception;
+
+@Getter
+@RequiredArgsConstructor
+public enum ProductErrorCode implements ErrorCode {
+    PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "PRODUCT_001", "상품을 찾을 수 없습니다.");
+
+    private final HttpStatus status;
+    private final String code;
+    private final String message;
+}
+```
+
+### 4. 예외 던지기 `CustomException`
+
+```java
+Product product = productRepository.findById(productId)
+        .orElseThrow(() -> new CustomException(ProductErrorCode.PRODUCT_NOT_FOUND));
+```
+
+`GlobalExceptionHandler`가 자동으로 `ApiResponse` 실패 응답으로 바꿔 줍니다. try-catch로 감쌀 필요가 없습니다.
+
+| 상황 | 응답 |
+|---|---|
+| `CustomException` | 에러 코드의 HTTP 상태 + 코드 |
+| `@Valid` 검증 실패 | 400 `COMMON_001`, 메시지 `"필드명: 이유"` |
+| 잘못된 JSON, 타입 불일치, 필수 파라미터 누락 | 400 `COMMON_001` |
+| 없는 URL / 지원하지 않는 메서드 | 404 `COMMON_003` / 405 `COMMON_004` |
+| 그 외 모든 예외 | 500 `COMMON_002` (error 로그 기록) |
+
+### 5. 로그인한 회원 꺼내기
+
+```java
+@PostMapping
+public ApiResponse<Long> order(@AuthenticationPrincipal Long memberId, @Valid @RequestBody OrderRequest request) {
+    Member member = memberService.findMember(memberId);   // 엔티티가 필요할 때 (없거나 탈퇴면 MEMBER_002)
+    ...
+}
+```
+
+- 로그인하지 않으면 `memberId`는 `null`입니다. (비회원 허용 URL에서만 생길 수 있음)
+- 권한은 `ROLE_USER`, `ROLE_ADMIN` 두 가지입니다.
+
+### 6. 생성·수정 시각 `BaseTimeEntity`
+
+```java
+@Entity
+public class Product extends BaseTimeEntity {   // created_at, updated_at 자동 기록
+```
+
+### 7. 엔티티 · DTO · 테이블 규칙
+
+- 엔티티는 setter 없이, 기본 생성자 `protected` + 정적 팩토리 메서드(`Member.createUser(...)`)로 만들고, 값 변경은 의미 있는 메서드(`updateProfile`, `withdraw`)로 합니다.
+- DTO는 `record`로 만듭니다.
+- 테이블·컬럼은 snake_case, 테이블 이름은 단수형입니다. 단 주문 테이블은 예약어를 피해 `orders`로 합니다.
+- Java 17 문법만 씁니다. (switch 패턴 매칭 같은 Java 21 문법 금지)
+- QueryDSL: `JPAQueryFactory`를 주입받아 씁니다. Q클래스는 빌드하면 `build/generated/sources/annotationProcessor/java/main`에 생깁니다. VSCode에서 Q클래스를 못 찾으면 `.\gradlew.bat compileJava` 후 `Java: Clean Java Language Server Workspace`를 실행하세요.
+
+### 8. 공개 URL(비회원 허용) 추가 요청
+
+지금 비회원이 호출할 수 있는 URL은 아래와 같습니다. 나머지는 모두 로그인이 필요합니다.
+
+| 대상 | 규칙 |
+|---|---|
+| `/api/auth/signup`, `/api/auth/login`, `/api/auth/reissue` | 누구나 |
+| Swagger, `/error` | 누구나 |
+| `GET /api/categories`, `GET /api/products/**`, `GET /api/group-buys/**` | 누구나 (조회만) |
+| `/api/admin/**` | ADMIN |
+| `/api/reviews/**` | USER |
+
+`SecurityConfig`는 직접 고치지 말고, **URL과 HTTP 메서드, 이유**를 적어 팀장에게 디스코드로 요청해 주세요.
+
+<br>
+
+## 🌿 브랜치 규칙
+
+- `main`: 발표·제출용입니다. `develop`에서만 머지합니다.
+- `develop`: 개발 통합 브랜치입니다. **PR 대상은 `develop`입니다.**
+- 각자 **자기 이름 브랜치**에서만 작업합니다. 작업마다 새 브랜치를 만들지 않습니다.
+
+| 이름 | 브랜치 |
+|---|---|
+| 임지연 | `jiyeon` |
+| 한아름 | `testest` |
+| 박수빈 | `subin` |
+| 신선일 | `test` |
+| 갈휘진 | `hwijin` |
+
+```powershell
+git fetch origin
+git checkout 내브랜치
+git merge origin/develop     # 작업 전에 develop 최신 내용 반영
+# ... 작업 · 커밋 ...
+git push origin 내브랜치      # 그다음 GitHub에서 develop으로 PR (리뷰 1명 이상 승인 후 팀장이 merge)
+```
+
+PR이 merge되면 다시 `git merge origin/develop`을 하고 다음 작업을 시작합니다. 다른 사람 브랜치에는 커밋·push하지 않습니다.
+
+<br>
+
+## ✏️ 커밋 규칙
+
+`타입: 작업 내용` 형식입니다. 타입은 [CONTRIBUTING.md](../CONTRIBUTING.md)와 같습니다.
+
+`feat` 기능 · `fix` 버그 · `docs` 문서 · `style` 포맷 · `refactor` 리팩토링 · `test` 테스트 · `chore` 설정
+
+<br>
+
+## 🔐 비밀 정보 규칙
+
+- `.env`는 커밋하지 않습니다. 새로 필요한 값이 생기면 `.env.example`에 **키 이름과 주석만** 추가합니다.
+- DB 비밀번호 등 실제 값은 디스코드로 공유합니다. 코드, 문서, 개발일지에 쓰지 않습니다.
+- `.env.example`의 `JWT_SECRET`은 로컬 개발용 임시 값입니다. 배포 환경에서는 반드시 새 값(32자 이상)으로 바꿉니다.

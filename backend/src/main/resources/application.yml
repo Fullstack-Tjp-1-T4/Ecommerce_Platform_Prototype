@@ -1,0 +1,61 @@
+# backend/.env 파일의 값을 읽어 온다 (없어도 서버는 뜸. 값은 .env.example 참고)
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  application:
+    name: backend
+
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/shop?serverTimezone=Asia/Seoul&characterEncoding=UTF-8}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        default_batch_fetch_size: 100
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Redis는 토큰 저장용으로만 쓴다. JPA 레포지토리를 Redis 레포지토리로 착각하지 않게 끈다.
+      repositories:
+        enabled: false
+
+  jackson:
+    time-zone: Asia/Seoul
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
+  api-docs:
+    path: /v3/api-docs
+
+app:
+  # redis | memory (기본 memory: Docker·Redis 없이도 서버가 뜬다)
+  token-store: ${TOKEN_STORE:memory}
+  jwt:
+    # 32자 이상. 비어 있으면 서버 시작 시 에러 메시지를 띄운다.
+    secret: ${JWT_SECRET:}
+    access-token-validity: 30m
+    refresh-token-validity: 14d
+  admin:
+    # 둘 다 있으면 서버 시작 시 ADMIN 계정이 없을 때만 만든다.
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+      - http://localhost:3000
+
+logging:
+  level:
+    com.shop: info
