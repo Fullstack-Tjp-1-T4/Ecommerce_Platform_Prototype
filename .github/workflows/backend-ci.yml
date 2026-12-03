@@ -1,0 +1,64 @@
+# 백엔드 자동 테스트 (develop·main 대상 PR)
+# - backend/** 가 바뀐 PR에서만 테스트를 실행한다.
+# - 워크플로 자체는 모든 PR에서 시작한다. (ruleset의 필수 검사로 지정해도 백엔드가 안 바뀐 PR이 막히지 않게)
+# - MySQL·Redis 없이 H2 + 메모리 토큰 저장소로 테스트한다.
+name: backend-ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-ci:
+    name: backend-ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 백엔드 변경 여부 확인
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^(backend/|\.github/workflows/backend-ci\.yml$)'; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "backend=false" >> "$GITHUB_OUTPUT"
+            echo "backend/ 변경이 없어 테스트를 건너뜁니다."
+          fi
+
+      - name: JDK 17 (Temurin)
+        if: steps.changes.outputs.backend == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle 캐시
+        if: steps.changes.outputs.backend == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 테스트
+        if: steps.changes.outputs.backend == 'true'
+        working-directory: backend
+        run: ./gradlew test --no-daemon
+
+      - name: 테스트 리포트 업로드 (실패 시)
+        if: failure() && steps.changes.outputs.backend == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-report
+          path: backend/build/reports/tests/test
+          retention-days: 7
