@@ -1,6 +1,6 @@
 # 🖥 백엔드 (Spring Boot)
 
-Java 17 · Spring Boot 3.5.16 · Gradle 8.14.8 · MySQL 8.0 · (선택) Redis 7
+Java 17 · Spring Boot 3.5.16 · Gradle 8.14.8 · MySQL 8.0
 
 <br>
 
@@ -19,15 +19,18 @@ copy .env.example .env
 | 키 | 설명 |
 |---|---|
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | MySQL 접속 정보 (DB 이름 `shop`) |
-| `TOKEN_STORE` | `memory`(기본, Redis 없이 동작) 또는 `redis` |
-| `REDIS_HOST`, `REDIS_PORT` | `TOKEN_STORE=redis`일 때만 사용 |
+| `TOKEN_STORE` | `memory`(기본). 개발 중에는 Redis 없이 memory로 사용합니다. Redis는 배포 단계에서 필요할 때 `redis`로 켭니다 |
+| `REDIS_HOST`, `REDIS_PORT` | `TOKEN_STORE=redis`일 때만 사용 (개발 중에는 신경 쓰지 않아도 됨) |
 | `JWT_SECRET` | 32자 이상. 비어 있으면 서버가 시작되지 않습니다. `.env.example` 값은 로컬 개발용이므로 **배포 시 반드시 변경** |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | 값이 있으면 서버 시작 시 관리자 계정을 한 번 만듭니다 |
 
 ### 2. MySQL 준비
 
-- **MySQL을 직접 설치했다면**: MySQL에 접속해서 `CREATE DATABASE shop DEFAULT CHARACTER SET utf8mb4;`
-- **Docker가 있다면**: 루트 폴더에서 `docker compose up -d` (MySQL + Redis가 함께 뜹니다. root 비밀번호 기본값 `root`)
+MySQL 8을 설치한 뒤, MySQL에 접속해서 DB를 만듭니다.
+
+```sql
+CREATE DATABASE shop DEFAULT CHARACTER SET utf8mb4;
+```
 
 테이블은 서버가 시작될 때 자동으로 만들어집니다. (`ddl-auto: update`)
 

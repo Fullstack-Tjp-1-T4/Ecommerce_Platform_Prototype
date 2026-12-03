@@ -35,7 +35,7 @@
 |---|---|
 | Frontend | React, TypeScript, Vite, Tailwind CSS (Node 20 LTS) |
 | Backend | Java 17, Spring Boot 3.5.x, Gradle, Spring Security + JWT(jjwt 0.12.6), Spring Data JPA, QueryDSL 5.1.0, Swagger(springdoc 2.8.x) |
-| Database | MySQL 8.0, Redis 7 (토큰 저장, 선택) |
+| Database | MySQL 8.0 (Redis는 배포 단계에서 필요할 때 사용) |
 | 결제 | 추후 결정 |
 | 배포 | 추후 결정 |
 | 협업 | GitHub, Discord |
@@ -73,7 +73,6 @@ Ecommerce_Platform_Prototype/
 ├── docs/
 │   ├── devlog/           # 개발일지 (사람별 파일)
 │   └── troubleshooting/  # 트러블슈팅 (문제 1건당 파일 1개)
-├── docker-compose.yml    # 로컬 개발용 MySQL + Redis
 └── CONTRIBUTING.md       # 협업 규칙
 ```
 
@@ -87,10 +86,12 @@ git clone https://github.com/Fullstack-Tjp-1-T4/Ecommerce_Platform_Prototype.git
 cd Ecommerce_Platform_Prototype
 ```
 
-**백엔드** (Windows PowerShell 기준, JDK 17 필요)
+**백엔드** (Windows PowerShell 기준, JDK 17·MySQL 8 필요)
+
+1. MySQL 8을 설치하고 DB를 만듭니다: `CREATE DATABASE shop DEFAULT CHARACTER SET utf8mb4;`
+2. 서버를 실행합니다. 개발 중에는 Redis 없이 memory로 사용합니다. (Redis는 배포 단계에서 필요할 때 켭니다)
 
 ```powershell
-docker compose up -d        # (선택, 루트 폴더에서) Docker가 있으면 MySQL·Redis 실행. 없으면 MySQL을 직접 설치해 shop DB 생성
 cd backend
 copy .env.example .env      # .env를 열어 DB 비밀번호 등 채우기 (JWT_SECRET은 로컬용 기본값 그대로 OK)
 .\gradlew.bat bootRun       # 서버 실행 → http://localhost:8080/swagger-ui.html

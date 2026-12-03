@@ -40,7 +40,7 @@ springdoc:
     path: /v3/api-docs
 
 app:
-  # redis | memory (기본 memory: Docker·Redis 없이도 서버가 뜬다)
+  # redis | memory (기본 memory: 개발 중에는 Redis 없이 사용. Redis는 배포 단계에서 필요할 때 켬)
   token-store: ${TOKEN_STORE:memory}
   jwt:
     # 32자 이상. 비어 있으면 서버 시작 시 에러 메시지를 띄운다.
