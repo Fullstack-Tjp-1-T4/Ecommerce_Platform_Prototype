@@ -192,6 +192,37 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    @DisplayName("7-1. 비밀번호에 숫자나 영문이 없거나, 전화번호 형식이 틀리면 400 COMMON_001")
+    void invalidPasswordAndPhone() throws Exception {
+        for (String badPassword : new String[] {"onlyletters", "12345678", "abc 12345", "a1b2c3"}) {
+            signupRequest(Map.of("email", "a@test.com", "password", badPassword,
+                    "name", "홍길동", "nickname", "닉네임A"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("COMMON_001"))
+                    .andExpect(jsonPath("$.message")
+                            .value("password: 비밀번호는 영문과 숫자를 포함해 공백 없이 8~20자로 입력해 주세요."));
+        }
+
+        signupRequest(Map.of("email", "a@test.com", "password", PASSWORD,
+                "name", "홍길동", "nickname", "닉네임A", "phone", "02-123"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(startsWith("phone: ")));
+
+        // 하이픈 없는 번호는 허용
+        signupRequest(Map.of("email", "a@test.com", "password", PASSWORD,
+                "name", "홍길동", "nickname", "닉네임A", "phone", "01012345678"))
+                .andExpect(status().isCreated());
+
+        String accessToken = login("a@test.com").get("accessToken").asText();
+        mockMvc.perform(patch("/api/members/me")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(accessToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("phone", "abc"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(startsWith("phone: ")));
+    }
+
+    @Test
     @DisplayName("8. 아직 없는 공개 URL(GET /api/products)은 토큰 없이 호출해도 401이 아니라 404")
     void publicUrlIsNotUnauthorized() throws Exception {
         mockMvc.perform(get("/api/products"))
@@ -279,8 +310,12 @@ class AuthFlowIntegrationTest {
 
     private org.springframework.test.web.servlet.ResultActions signupRequest(String email, String nickname)
             throws Exception {
-        Map<String, String> body = Map.of(
-                "email", email, "password", PASSWORD, "name", "홍길동", "nickname", nickname);
+        return signupRequest(Map.of(
+                "email", email, "password", PASSWORD, "name", "홍길동", "nickname", nickname));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions signupRequest(Map<String, String> body)
+            throws Exception {
         return mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(json(body)));
     }
 
