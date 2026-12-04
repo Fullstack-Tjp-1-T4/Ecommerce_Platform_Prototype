@@ -17,7 +17,7 @@ import org.hibernate.type.SqlTypes;
 
 /**
  * 회원 엔티티 (테이블: member).
- * setter 없이 정적 팩토리(createUser)로 만들고, 값 변경은 의미 있는 메서드(updateProfile, withdraw)로만 한다.
+ * setter 없이 정적 팩토리(createUser)로 만들고, 값 변경은 의미 있는 메서드(updateProfile, changePassword, withdraw)로만 한다.
  */
 @Getter
 @Entity
@@ -85,6 +85,11 @@ public class Member extends BaseTimeEntity {
         if (phone != null) {
             this.phone = phone;
         }
+    }
+
+    /** 비밀번호 변경 (암호화한 값을 넘긴다) */
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
     }
 
     /** 회원 탈퇴 (실제 삭제 대신 표시만 한다) */

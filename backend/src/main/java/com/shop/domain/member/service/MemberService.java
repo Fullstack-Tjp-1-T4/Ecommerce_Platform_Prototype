@@ -2,13 +2,16 @@ package com.shop.domain.member.service;
 
 import com.shop.domain.member.dto.MemberResponse;
 import com.shop.domain.member.dto.MemberUpdateRequest;
+import com.shop.domain.member.dto.PasswordChangeRequest;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.exception.MemberErrorCode;
 import com.shop.domain.member.repository.MemberRepository;
 import com.shop.global.exception.CustomException;
+import com.shop.global.jwt.TokenStore;
 import com.shop.global.response.PageResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemberService {
 
     private final MemberRepository memberRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final TokenStore tokenStore;
 
     /**
      * 회원 엔티티 조회 (다른 도메인에서도 사용).
@@ -45,6 +50,21 @@ public class MemberService {
         member.updateProfile(nickname, request.phone());
         memberRepository.flush(); // updatedAt 반영 후 응답
         return MemberResponse.from(member);
+    }
+
+    /**
+     * 비밀번호 변경. 현재 비밀번호가 틀리면 MEMBER_004.
+     * 바꾼 뒤 Refresh Token을 지워서 다른 기기에서는 다시 로그인하게 한다.
+     * (지금 쓰는 Access Token은 만료될 때까지 그대로 쓸 수 있다)
+     */
+    @Transactional
+    public void changePassword(Long memberId, PasswordChangeRequest request) {
+        Member member = findMember(memberId);
+        if (!passwordEncoder.matches(request.currentPassword(), member.getPassword())) {
+            throw new CustomException(MemberErrorCode.PASSWORD_MISMATCH);
+        }
+        member.changePassword(passwordEncoder.encode(request.newPassword()));
+        tokenStore.deleteRefreshToken(memberId);
     }
 
     /** 관리자용 회원 목록 */
