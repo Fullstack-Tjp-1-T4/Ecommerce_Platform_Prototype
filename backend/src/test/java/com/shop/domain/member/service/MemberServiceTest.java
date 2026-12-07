@@ -3,23 +3,32 @@ package com.shop.domain.member.service;
 import static com.shop.domain.member.service.AuthServiceTest.assertErrorCode;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 
 import com.shop.domain.member.dto.MemberResponse;
 import com.shop.domain.member.dto.MemberUpdateRequest;
 import com.shop.domain.member.dto.PasswordChangeRequest;
+import com.shop.domain.member.dto.WithdrawRequest;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.exception.MemberErrorCode;
 import com.shop.domain.member.repository.MemberRepository;
+import com.shop.domain.member.validator.MemberWithdrawalValidator;
+import com.shop.global.exception.CommonErrorCode;
+import com.shop.global.exception.CustomException;
 import com.shop.global.jwt.TokenStore;
+import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -38,8 +47,19 @@ class MemberServiceTest {
     @Mock
     TokenStore tokenStore;
 
-    @InjectMocks
+    @Mock
+    AuthService authService;
+
+    @Mock
+    MemberWithdrawalValidator withdrawalValidator;
+
     MemberService memberService;
+
+    @BeforeEach
+    void setUp() {
+        memberService = new MemberService(memberRepository, passwordEncoder, tokenStore, authService,
+                List.of(withdrawalValidator));
+    }
 
     @Test
     @DisplayName("findMember: 없는 회원이면 MEMBER_002")
@@ -107,6 +127,69 @@ class MemberServiceTest {
 
         assertThat(member.getPassword()).isEqualTo("NEW_ENCODED");
         verify(tokenStore).deleteRefreshToken(1L);
+    }
+
+    @Test
+    @DisplayName("탈퇴: 비밀번호가 틀리면 MEMBER_004, 검사·탈퇴·토큰 정리를 하지 않는다")
+    void withdrawPasswordMismatch() {
+        Member member = member();
+        given(memberRepository.findById(1L)).willReturn(Optional.of(member));
+        given(passwordEncoder.matches("wrong", "ENCODED")).willReturn(false);
+
+        assertErrorCode(() -> memberService.withdraw(1L, new WithdrawRequest("wrong"), "access"),
+                MemberErrorCode.PASSWORD_MISMATCH);
+        assertThat(member.isDeleted()).isFalse();
+        verify(withdrawalValidator, never()).validate(anyLong());
+        verify(authService, never()).logout(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("탈퇴: 관리자면 MEMBER_005")
+    void withdrawAdmin() {
+        Member admin = Member.createAdmin("admin@test.com", "ENCODED", "관리자");
+        ReflectionTestUtils.setField(admin, "id", 1L);
+        given(memberRepository.findById(1L)).willReturn(Optional.of(admin));
+        given(passwordEncoder.matches("password123", "ENCODED")).willReturn(true);
+
+        assertErrorCode(() -> memberService.withdraw(1L, new WithdrawRequest("password123"), "access"),
+                MemberErrorCode.ADMIN_CANNOT_WITHDRAW);
+        assertThat(admin.isDeleted()).isFalse();
+        verify(authService, never()).logout(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("탈퇴: validator가 예외를 던지면 탈퇴하지 않고 토큰도 그대로 둔다")
+    void withdrawBlockedByValidator() {
+        Member member = member();
+        given(memberRepository.findById(1L)).willReturn(Optional.of(member));
+        given(passwordEncoder.matches("password123", "ENCODED")).willReturn(true);
+        willThrow(new CustomException(CommonErrorCode.INVALID_INPUT)).given(withdrawalValidator).validate(1L);
+
+        assertErrorCode(() -> memberService.withdraw(1L, new WithdrawRequest("password123"), "access"),
+                CommonErrorCode.INVALID_INPUT);
+        assertThat(member.isDeleted()).isFalse();
+        assertThat(member.getEmail()).isEqualTo("a@test.com");
+        verify(authService, never()).logout(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("탈퇴: 성공하면 validator 호출 → 개인정보 비우기 → 로그아웃(토큰 정리) 순서로 처리")
+    void withdrawSuccess() {
+        Member member = member();
+        given(memberRepository.findById(1L)).willReturn(Optional.of(member));
+        given(passwordEncoder.matches("password123", "ENCODED")).willReturn(true);
+
+        memberService.withdraw(1L, new WithdrawRequest("password123"), "access");
+
+        assertThat(member.isDeleted()).isTrue();
+        assertThat(member.getEmail()).isEqualTo("deleted_1@withdrawn.local");
+        assertThat(member.getNickname()).isEqualTo("탈퇴회원_1");
+        assertThat(member.getName()).isEqualTo("탈퇴회원");
+        assertThat(member.getPhone()).isNull();
+        InOrder order = inOrder(withdrawalValidator, memberRepository, authService);
+        order.verify(withdrawalValidator).validate(1L);
+        order.verify(memberRepository).flush();
+        order.verify(authService).logout(1L, "access");
     }
 
     private static Member member() {

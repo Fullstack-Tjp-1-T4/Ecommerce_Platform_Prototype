@@ -54,6 +54,10 @@ class SwaggerDocsTest {
 
         JsonNode password = paths.get("/api/members/me/password").get("patch").get("responses");
         assertThat(password.get("400").get("description").asText()).contains("MEMBER_004");
+        JsonNode withdraw = paths.get("/api/members/me").get("delete");
+        assertThat(withdraw.get("responses").get("400").get("description").asText())
+                .contains("MEMBER_004", "MEMBER_005");
+        assertThat(withdraw.get("description").asText()).contains("axios.delete(url, { data: { password } })");
         assertThat(paths.get("/api/admin/members").get("get").get("responses").get("403")
                 .get("description").asText()).contains("AUTH_004");
     }
