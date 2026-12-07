@@ -84,6 +84,9 @@ com.shop
 
 ## 🧩 공통 규칙 사용법
 
+> 상황별 정리(로그인 회원 꺼내기, URL 권한 요청, 탈퇴 검사, traceId로 로그 찾기)는 [docs/backend-common-guide.md](../docs/backend-common-guide.md),
+> 프론트 토큰 처리(재발급 인터셉터, 에러 코드별 화면)는 [docs/frontend-auth-guide.md](../docs/frontend-auth-guide.md)를 보세요.
+
 ### 1. 공통 응답 `ApiResponse<T>`
 
 모든 API는 아래 형식으로 응답합니다.
@@ -156,6 +159,7 @@ public enum ProductErrorCode implements ErrorCode {
 | AUTH_003 | 401 | 유효하지 않은 토큰입니다. | 변조·로그아웃·재사용된 토큰 |
 | AUTH_004 | 403 | 접근 권한이 없습니다. | |
 | AUTH_005 | 401 | 로그인이 필요합니다. | 토큰 없음 |
+| AUTH_006 | 429 | 로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요. | 12/07 추가. 같은 이메일 5번 연속 실패 → 10분 차단 |
 
 ### 4. 예외 던지기 `CustomException`
 
