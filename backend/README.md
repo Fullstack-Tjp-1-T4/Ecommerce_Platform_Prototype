@@ -71,6 +71,7 @@ com.shop
     ├── product             상품 (박수빈)
     ├── groupbuy            공동구매 등록·조회 (박수빈)
     ├── review              리뷰 (박수빈)
+    ├── cart                장바구니 (박수빈)
     ├── order               주문·공동구매 참여·배송 단계 (신선일)
     └── payment             결제 (신선일)
 ```

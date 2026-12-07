@@ -10,6 +10,7 @@
 /backend/**/com/shop/domain/product/            @zxcv0513
 /backend/**/com/shop/domain/groupbuy/           @zxcv0513
 /backend/**/com/shop/domain/review/             @zxcv0513
+/backend/**/com/shop/domain/cart/               @zxcv0513
 /backend/**/com/shop/domain/order/              @RubyKim-Pomeranian
 /backend/**/com/shop/domain/payment/            @RubyKim-Pomeranian
 
