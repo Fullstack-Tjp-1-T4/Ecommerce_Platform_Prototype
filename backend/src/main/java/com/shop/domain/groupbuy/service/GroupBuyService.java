@@ -1,0 +1,73 @@
+package com.shop.domain.groupbuy.service;
+
+import com.shop.domain.groupbuy.dto.GroupBuyCreateRequest;
+import com.shop.domain.groupbuy.dto.GroupBuyDetailResponse;
+import com.shop.domain.groupbuy.dto.GroupBuyListResponse;
+import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.GroupBuyStatus;
+import com.shop.domain.groupbuy.exception.GroupBuyErrorCode;
+import com.shop.domain.groupbuy.repository.GroupBuyRepository;
+import com.shop.domain.product.entity.Product;
+import com.shop.domain.product.service.ProductService;
+import com.shop.global.exception.CustomException;
+import com.shop.global.response.PageResponse;
+import java.time.LocalDateTime;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class GroupBuyService {
+
+    private final GroupBuyRepository groupBuyRepository;
+    private final ProductService productService;
+
+    /**
+     * 공동구매 엔티티 조회 (다른 도메인에서도 사용).
+     * 예: {@code GroupBuy groupBuy = groupBuyService.findGroupBuy(groupBuyId);}
+     * 없으면 GROUPBUY_001
+     */
+    public GroupBuy findGroupBuy(Long groupBuyId) {
+        return groupBuyRepository.findById(groupBuyId)
+                .orElseThrow(() -> new CustomException(GroupBuyErrorCode.GROUP_BUY_NOT_FOUND));
+    }
+
+    /** 공동구매 등록 (관리자) */
+    @Transactional
+    public Long createGroupBuy(GroupBuyCreateRequest request) {
+        Product product = productService.findProduct(request.productId());
+        validatePeriod(request.startAt(), request.endAt());
+        if (request.maxQuantity() < request.targetCount()) {
+            throw new CustomException(GroupBuyErrorCode.INVALID_MAX_QUANTITY);
+        }
+
+        GroupBuy groupBuy = GroupBuy.create(product, request.originCountry(), request.itemPrice(),
+                request.totalShippingFee(), request.soloShippingFee(), request.targetCount(),
+                request.maxQuantity(), request.startAt(), request.endAt());
+        return groupBuyRepository.save(groupBuy).getId();
+    }
+
+    /** 공동구매 목록 (status, productId는 선택) */
+    public PageResponse<GroupBuyListResponse> getGroupBuys(GroupBuyStatus status, Long productId,
+                                                           Pageable pageable) {
+        return PageResponse.from(
+                groupBuyRepository.search(status, productId, pageable).map(GroupBuyListResponse::from));
+    }
+
+    /** 공동구매 상세 */
+    public GroupBuyDetailResponse getGroupBuy(Long groupBuyId) {
+        GroupBuy groupBuy = groupBuyRepository.findWithProductById(groupBuyId)
+                .orElseThrow(() -> new CustomException(GroupBuyErrorCode.GROUP_BUY_NOT_FOUND));
+        return GroupBuyDetailResponse.from(groupBuy);
+    }
+
+    /** 종료 일시는 시작 일시보다 뒤이고, 아직 지나지 않아야 한다. */
+    private void validatePeriod(LocalDateTime startAt, LocalDateTime endAt) {
+        if (!endAt.isAfter(startAt) || !endAt.isAfter(LocalDateTime.now())) {
+            throw new CustomException(GroupBuyErrorCode.INVALID_PERIOD);
+        }
+    }
+}
