@@ -147,6 +147,7 @@ public enum ProductErrorCode implements ErrorCode {
 | MEMBER_002 | 404 | 회원을 찾을 수 없습니다. | 탈퇴 회원 포함 |
 | MEMBER_003 | 409 | 이미 사용 중인 닉네임입니다. | |
 | MEMBER_004 | 400 | 현재 비밀번호가 일치하지 않습니다. | 12/04 추가 (비밀번호 변경) |
+| MEMBER_005 | 400 | 관리자 계정은 탈퇴할 수 없습니다. | 12/07 추가 (회원 탈퇴) |
 | AUTH_001 | 401 | 이메일 또는 비밀번호가 일치하지 않습니다. | |
 | AUTH_002 | 401 | 토큰이 만료되었습니다. | 프론트는 이 코드일 때 reissue |
 | AUTH_003 | 401 | 유효하지 않은 토큰입니다. | 변조·로그아웃·재사용된 토큰 |
@@ -182,6 +183,18 @@ public ApiResponse<Long> order(@AuthenticationPrincipal Long memberId, @Valid @R
 
 - 로그인하지 않으면 `memberId`는 `null`입니다. (비회원 허용 URL에서만 생길 수 있음)
 - 권한은 `ROLE_USER`, `ROLE_ADMIN` 두 가지입니다.
+- 탈퇴(`DELETE /api/members/me`)한 회원은 행이 남아 있지만 이메일·닉네임이 `deleted_{id}@withdrawn.local`, `탈퇴회원_{id}`로 바뀝니다. 주문·리뷰 화면에서 작성자 이름이 `탈퇴회원_…`으로 보이는 것은 정상입니다.
+- **탈퇴를 막아야 하는 도메인**(예: 진행 중인 주문)은 `MemberWithdrawalValidator`를 구현해 `@Component`로 등록하세요. 탈퇴 처리 전에 호출되고, `CustomException`을 던지면 탈퇴가 취소됩니다.
+
+```java
+@Component
+@RequiredArgsConstructor
+class OrderWithdrawalValidator implements MemberWithdrawalValidator {
+    public void validate(Long memberId) {
+        if (orderRepository.existsInProgress(memberId)) throw new CustomException(OrderErrorCode.ORDER_IN_PROGRESS);
+    }
+}
+```
 
 ### 6. 생성·수정 시각 `BaseTimeEntity`
 

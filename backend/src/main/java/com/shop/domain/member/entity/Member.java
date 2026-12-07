@@ -92,8 +92,23 @@ public class Member extends BaseTimeEntity {
         this.password = encodedPassword;
     }
 
-    /** 회원 탈퇴 (실제 삭제 대신 표시만 한다) */
+    /** 탈퇴 회원의 이메일 도메인 (실제로 메일이 가지 않는 주소) */
+    public static final String WITHDRAWN_EMAIL_DOMAIN = "@withdrawn.local";
+
+    /** 탈퇴 회원 닉네임·이름 앞부분 */
+    public static final String WITHDRAWN_NAME = "탈퇴회원";
+
+    /**
+     * 회원 탈퇴 (soft delete).
+     * 행은 지우지 않는다. 주문·리뷰가 member_id로 이 행을 참조하기 때문이다.
+     * 대신 개인정보를 비워서, 같은 이메일·닉네임으로 다시 가입할 수 있게 한다.
+     * (email·nickname은 UNIQUE라서 memberId를 붙여 겹치지 않게 만든다)
+     */
     public void withdraw() {
         this.isDeleted = true;
+        this.email = "deleted_" + id + WITHDRAWN_EMAIL_DOMAIN;
+        this.nickname = WITHDRAWN_NAME + "_" + id;
+        this.name = WITHDRAWN_NAME;
+        this.phone = null;
     }
 }

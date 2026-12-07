@@ -3,16 +3,20 @@ package com.shop.domain.member.controller;
 import com.shop.domain.member.dto.MemberResponse;
 import com.shop.domain.member.dto.MemberUpdateRequest;
 import com.shop.domain.member.dto.PasswordChangeRequest;
+import com.shop.domain.member.dto.WithdrawRequest;
 import com.shop.domain.member.service.MemberService;
+import com.shop.global.jwt.JwtProvider;
 import com.shop.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -79,6 +83,31 @@ public class MemberController {
     public ApiResponse<Void> changePassword(@AuthenticationPrincipal Long memberId,
                                             @Valid @RequestBody PasswordChangeRequest request) {
         memberService.changePassword(memberId, request);
+        return ApiResponse.success();
+    }
+
+    @Operation(summary = "회원 탈퇴",
+            description = "현재 비밀번호가 맞아야 탈퇴합니다. 탈퇴하면 이메일·닉네임 등 개인정보가 지워지고, "
+                    + "Refresh Token 삭제 + 지금 Access Token 사용 중지(로그아웃과 같음)가 함께 처리됩니다. "
+                    + "같은 이메일·닉네임으로 다시 가입할 수 있습니다. 관리자 계정은 탈퇴할 수 없습니다.<br>"
+                    + "<b>프론트:</b> DELETE인데 body가 있으므로 axios는 "
+                    + "<code>axios.delete(url, { data: { password } })</code>로 보내야 합니다. "
+                    + "(<code>axios.delete(url, { password })</code>로 보내면 body가 비어서 400)")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "탈퇴 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "MEMBER_004 비밀번호 불일치 / MEMBER_005 관리자 계정은 탈퇴 불가 / "
+                            + "COMMON_001 비밀번호 미입력",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = "AUTH_002 / AUTH_003 (이미 탈퇴·로그아웃한 토큰 포함) / AUTH_005",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
+    @DeleteMapping("/me")
+    public ApiResponse<Void> withdraw(@AuthenticationPrincipal Long memberId,
+                                      @Valid @RequestBody WithdrawRequest request,
+                                      HttpServletRequest httpRequest) {
+        memberService.withdraw(memberId, request, JwtProvider.resolveToken(httpRequest));
         return ApiResponse.success();
     }
 }
