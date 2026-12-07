@@ -1,5 +1,5 @@
 # 정규식 상수를 만들었더니 컴파일 에러 "illegal escape character"
-- 날짜: 2026-12-04 / 작성자: 임지연 / 분야: backend / 관련 PR·커밋: 4a5908c
+- 날짜: 2026-12-04 / 작성자: 임지연 / 분야: backend / 관련 PR·커밋: efa92bc
 
 ## 문제 상황
 비밀번호·전화번호 검증용 정규식을 `MemberPatterns` 상수로 만들고 `./gradlew test`를 돌렸더니 컴파일이 실패했다.
