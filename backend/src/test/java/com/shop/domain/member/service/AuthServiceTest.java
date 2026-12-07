@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,6 +17,7 @@ import com.shop.domain.member.dto.TokenResponse;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.entity.Role;
 import com.shop.domain.member.exception.MemberErrorCode;
+import com.shop.domain.member.loginattempt.LoginAttemptService;
 import com.shop.domain.member.repository.MemberRepository;
 import com.shop.global.exception.CustomException;
 import com.shop.global.exception.ErrorCode;
@@ -52,6 +54,9 @@ class AuthServiceTest {
 
     @Mock
     TokenStore tokenStore;
+
+    @Mock
+    LoginAttemptService loginAttemptService;
 
     @InjectMocks
     AuthService authService;
@@ -113,6 +118,20 @@ class AuthServiceTest {
 
             assertErrorCode(() -> authService.login(new LoginRequest("a@test.com", "wrong")),
                     MemberErrorCode.LOGIN_FAILED);
+            verify(loginAttemptService).recordFailure("a@test.com");
+            verify(loginAttemptService, never()).reset(anyString());
+        }
+
+        @Test
+        @DisplayName("차단 중이면 AUTH_006, 회원 조회·비밀번호 확인을 하지 않는다")
+        void locked() {
+            willThrow(new CustomException(MemberErrorCode.TOO_MANY_LOGIN_ATTEMPTS))
+                    .given(loginAttemptService).checkNotLocked("a@test.com");
+
+            assertErrorCode(() -> authService.login(new LoginRequest("a@test.com", "password123")),
+                    MemberErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
+            verify(memberRepository, never()).findByEmail(anyString());
+            verify(loginAttemptService, never()).recordFailure(anyString());
         }
 
         @Test
@@ -140,6 +159,7 @@ class AuthServiceTest {
             assertThat(response.accessToken()).isEqualTo("new-access");
             assertThat(response.refreshToken()).isEqualTo("new-refresh");
             verify(tokenStore).saveRefreshToken(1L, "new-refresh", Duration.ofDays(14));
+            verify(loginAttemptService).reset("a@test.com");
         }
     }
 

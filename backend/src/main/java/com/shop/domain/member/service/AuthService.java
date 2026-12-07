@@ -6,6 +6,7 @@ import com.shop.domain.member.dto.SignupResponse;
 import com.shop.domain.member.dto.TokenResponse;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.exception.MemberErrorCode;
+import com.shop.domain.member.loginattempt.LoginAttemptService;
 import com.shop.domain.member.repository.MemberRepository;
 import com.shop.global.exception.CustomException;
 import com.shop.global.jwt.JwtProvider;
@@ -26,6 +27,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
     private final TokenStore tokenStore;
+    private final LoginAttemptService loginAttemptService;
 
     @Transactional
     public SignupResponse signup(SignupRequest request) {
@@ -44,12 +46,21 @@ public class AuthService {
         return new SignupResponse(memberRepository.save(member).getId());
     }
 
-    /** 이메일이 없어도, 비밀번호가 틀려도, 탈퇴 회원이어도 같은 AUTH_001로 응답한다 (계정 존재 여부 노출 방지) */
+    /**
+     * 이메일이 없어도, 비밀번호가 틀려도, 탈퇴 회원이어도 같은 AUTH_001로 응답한다 (계정 존재 여부 노출 방지).
+     * 같은 이메일로 연속 실패가 쌓이면 AUTH_006(429)으로 잠시 막는다. (LoginAttemptService)
+     */
     public TokenResponse login(LoginRequest request) {
+        loginAttemptService.checkNotLocked(request.email());
         Member member = memberRepository.findByEmail(request.email())
                 .filter(m -> !m.isDeleted())
                 .filter(m -> passwordEncoder.matches(request.password(), m.getPassword()))
-                .orElseThrow(() -> new CustomException(MemberErrorCode.LOGIN_FAILED));
+                .orElse(null);
+        if (member == null) {
+            loginAttemptService.recordFailure(request.email());
+            throw new CustomException(MemberErrorCode.LOGIN_FAILED);
+        }
+        loginAttemptService.reset(request.email());
         return issueTokens(member);
     }
 

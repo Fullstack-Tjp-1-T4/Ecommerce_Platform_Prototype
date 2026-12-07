@@ -47,6 +47,10 @@ app:
     secret: ${JWT_SECRET:}
     access-token-validity: 30m
     refresh-token-validity: 14d
+  login-attempt:
+    # 같은 이메일로 max-failures번 연속 실패하면 lock-duration 동안 로그인 차단 (AUTH_006, 429)
+    max-failures: 5
+    lock-duration: 10m
   admin:
     # 둘 다 있으면 서버 시작 시 ADMIN 계정이 없을 때만 만든다.
     email: ${ADMIN_EMAIL:}
