@@ -192,6 +192,37 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    @DisplayName("7-1. 비밀번호에 숫자나 영문이 없거나, 전화번호 형식이 틀리면 400 COMMON_001")
+    void invalidPasswordAndPhone() throws Exception {
+        for (String badPassword : new String[] {"onlyletters", "12345678", "abc 12345", "a1b2c3"}) {
+            signupRequest(Map.of("email", "a@test.com", "password", badPassword,
+                    "name", "홍길동", "nickname", "닉네임A"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("COMMON_001"))
+                    .andExpect(jsonPath("$.message")
+                            .value("password: 비밀번호는 영문과 숫자를 포함해 공백 없이 8~20자로 입력해 주세요."));
+        }
+
+        signupRequest(Map.of("email", "a@test.com", "password", PASSWORD,
+                "name", "홍길동", "nickname", "닉네임A", "phone", "02-123"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(startsWith("phone: ")));
+
+        // 하이픈 없는 번호는 허용
+        signupRequest(Map.of("email", "a@test.com", "password", PASSWORD,
+                "name", "홍길동", "nickname", "닉네임A", "phone", "01012345678"))
+                .andExpect(status().isCreated());
+
+        String accessToken = login("a@test.com").get("accessToken").asText();
+        mockMvc.perform(patch("/api/members/me")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(accessToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("phone", "abc"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(startsWith("phone: ")));
+    }
+
+    @Test
     @DisplayName("8. 공개 URL(GET /api/products)은 토큰 없이 호출해도 401이 아니다")
     void publicUrlIsNotUnauthorized() throws Exception {
         mockMvc.perform(get("/api/products"))
@@ -225,12 +256,66 @@ class AuthFlowIntegrationTest {
                 .andExpect(jsonPath("$.code").value("MEMBER_003"));
     }
 
+    @Test
+    @DisplayName("비밀번호 변경: 현재 비밀번호가 틀리면 400 MEMBER_004, 맞으면 변경 후 새 비밀번호로만 로그인, 기존 Refresh Token은 무효")
+    void changePassword() throws Exception {
+        signupRequest("a@test.com", "닉네임A");
+        JsonNode tokens = login("a@test.com");
+        String accessToken = tokens.get("accessToken").asText();
+
+        changePasswordRequest(accessToken, "wrong-password", "newPassword123")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MEMBER_004"));
+
+        // 새 비밀번호 검증 실패 (8자 미만)
+        changePasswordRequest(accessToken, PASSWORD, "short1")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"))
+                .andExpect(jsonPath("$.message").value(startsWith("newPassword: ")));
+
+        changePasswordRequest(accessToken, PASSWORD, "newPassword123")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        loginRequest("a@test.com", PASSWORD)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_001"));
+        loginRequest("a@test.com", "newPassword123").andExpect(status().isOk());
+
+        // 변경 전에 받은 Refresh Token은 더 못 쓴다
+        reissueRequest(tokens.get("refreshToken").asText())
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_003"));
+    }
+
+    @Test
+    @DisplayName("비밀번호 변경: 토큰 없이 호출하면 401 AUTH_005")
+    void changePasswordWithoutToken() throws Exception {
+        mockMvc.perform(patch("/api/members/me/password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("currentPassword", PASSWORD, "newPassword", "newPassword123"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_005"));
+    }
+
     // ===== 도우미 =====
+
+    private org.springframework.test.web.servlet.ResultActions changePasswordRequest(
+            String accessToken, String currentPassword, String newPassword) throws Exception {
+        return mockMvc.perform(patch("/api/members/me/password")
+                .header(HttpHeaders.AUTHORIZATION, bearer(accessToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("currentPassword", currentPassword, "newPassword", newPassword))));
+    }
 
     private org.springframework.test.web.servlet.ResultActions signupRequest(String email, String nickname)
             throws Exception {
-        Map<String, String> body = Map.of(
-                "email", email, "password", PASSWORD, "name", "홍길동", "nickname", nickname);
+        return signupRequest(Map.of(
+                "email", email, "password", PASSWORD, "name", "홍길동", "nickname", nickname));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions signupRequest(Map<String, String> body)
+            throws Exception {
         return mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(json(body)));
     }
 

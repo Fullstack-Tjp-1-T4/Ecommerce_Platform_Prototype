@@ -5,6 +5,15 @@
 .env.*
 !.env.example
 
+# 인증서 · 개인키 (공개 저장소에 올라가면 재발급 필요)
+*.pem
+*.key
+*.p12
+*.jks
+
+# 사용자 업로드 파일 (로컬 파일 저장소)
+uploads/
+
 # OS
 .DS_Store
 Thumbs.db

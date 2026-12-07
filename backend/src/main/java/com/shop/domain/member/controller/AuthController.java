@@ -9,6 +9,10 @@ import com.shop.domain.member.service.AuthService;
 import com.shop.global.jwt.JwtProvider;
 import com.shop.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -21,6 +25,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Swagger 문서: 에러 응답은 모두 ApiResponse 형식이고, 어떤 code가 오는지 description에 적는다.
+ * 토큰 없이 부르는 API에는 {@code @SecurityRequirements}(빈 값)를 붙여 자물쇠 표시를 뺀다.
+ */
 @Tag(name = "Auth", description = "회원가입·로그인·토큰")
 @RestController
 @RequestMapping("/api/auth")
@@ -29,25 +37,60 @@ public class AuthController {
 
     private final AuthService authService;
 
-    @Operation(summary = "회원가입", description = "성공 시 201과 memberId를 반환합니다.")
+    @Operation(summary = "회원가입", description = "성공 시 201과 memberId를 반환합니다. 비밀번호는 영문·숫자 포함 8~20자입니다.")
+    @SecurityRequirements
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "가입 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "COMMON_001 입력값 오류 (message에 \"필드: 이유\")",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+                    description = "MEMBER_001 이미 가입된 이메일 / MEMBER_003 이미 사용 중인 닉네임",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
     @PostMapping("/signup")
     public ResponseEntity<ApiResponse<SignupResponse>> signup(@Valid @RequestBody SignupRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(authService.signup(request)));
     }
 
     @Operation(summary = "로그인", description = "Access Token(30분)과 Refresh Token(14일)을 발급합니다.")
+    @SecurityRequirements
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "로그인 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "COMMON_001 입력값 오류",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = "AUTH_001 이메일 또는 비밀번호 불일치 (없는 이메일·탈퇴 회원도 같은 코드)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
     @PostMapping("/login")
     public ApiResponse<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
         return ApiResponse.success(authService.login(request));
     }
 
-    @Operation(summary = "토큰 재발급", description = "Refresh Token으로 두 토큰을 모두 새로 발급합니다. 사용한 Refresh Token은 다시 쓸 수 없습니다.")
+    @Operation(summary = "토큰 재발급",
+            description = "Refresh Token으로 두 토큰을 모두 새로 발급합니다. 사용한 Refresh Token은 다시 쓸 수 없습니다.")
+    @SecurityRequirements
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "재발급 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = "AUTH_002 Refresh Token 만료 (다시 로그인) / "
+                            + "AUTH_003 유효하지 않음 (이미 사용·로그아웃·변조·탈퇴 회원)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
     @PostMapping("/reissue")
     public ApiResponse<TokenResponse> reissue(@Valid @RequestBody ReissueRequest request) {
         return ApiResponse.success(authService.reissue(request.refreshToken()));
     }
 
     @Operation(summary = "로그아웃", description = "Refresh Token을 삭제하고 현재 Access Token을 사용 중지합니다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "로그아웃 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = "AUTH_002 만료 / AUTH_003 유효하지 않은 토큰 / AUTH_005 토큰 없음",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
     @PostMapping("/logout")
     public ApiResponse<Void> logout(@AuthenticationPrincipal Long memberId, HttpServletRequest request) {
         authService.logout(memberId, JwtProvider.resolveToken(request));

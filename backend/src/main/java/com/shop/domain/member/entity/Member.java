@@ -17,7 +17,7 @@ import org.hibernate.type.SqlTypes;
 
 /**
  * 회원 엔티티 (테이블: member).
- * setter 없이 정적 팩토리(createUser)로 만들고, 값 변경은 의미 있는 메서드(updateProfile, withdraw)로만 한다.
+ * setter 없이 정적 팩토리(createUser)로 만들고, 값 변경은 의미 있는 메서드(updateProfile, changePassword, withdraw)로만 한다.
  */
 @Getter
 @Entity
@@ -87,8 +87,28 @@ public class Member extends BaseTimeEntity {
         }
     }
 
-    /** 회원 탈퇴 (실제 삭제 대신 표시만 한다) */
+    /** 비밀번호 변경 (암호화한 값을 넘긴다) */
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+    }
+
+    /** 탈퇴 회원의 이메일 도메인 (실제로 메일이 가지 않는 주소) */
+    public static final String WITHDRAWN_EMAIL_DOMAIN = "@withdrawn.local";
+
+    /** 탈퇴 회원 닉네임·이름 앞부분 */
+    public static final String WITHDRAWN_NAME = "탈퇴회원";
+
+    /**
+     * 회원 탈퇴 (soft delete).
+     * 행은 지우지 않는다. 주문·리뷰가 member_id로 이 행을 참조하기 때문이다.
+     * 대신 개인정보를 비워서, 같은 이메일·닉네임으로 다시 가입할 수 있게 한다.
+     * (email·nickname은 UNIQUE라서 memberId를 붙여 겹치지 않게 만든다)
+     */
     public void withdraw() {
         this.isDeleted = true;
+        this.email = "deleted_" + id + WITHDRAWN_EMAIL_DOMAIN;
+        this.nickname = WITHDRAWN_NAME + "_" + id;
+        this.name = WITHDRAWN_NAME;
+        this.phone = null;
     }
 }
