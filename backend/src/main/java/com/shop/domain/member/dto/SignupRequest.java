@@ -3,6 +3,8 @@ package com.shop.domain.member.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record SignupRequest(
@@ -12,9 +14,9 @@ public record SignupRequest(
         @Size(max = 100, message = "이메일은 100자 이하로 입력해 주세요.")
         String email,
 
-        @Schema(example = "password123")
-        @NotBlank(message = "비밀번호를 입력해 주세요.")
-        @Size(min = 8, max = 20, message = "비밀번호는 8~20자로 입력해 주세요.")
+        @Schema(example = "password123", description = "영문·숫자 포함 8~20자")
+        @NotNull(message = "비밀번호를 입력해 주세요.")
+        @Pattern(regexp = MemberPatterns.PASSWORD, message = MemberPatterns.PASSWORD_MESSAGE)
         String password,
 
         @Schema(example = "홍길동")
@@ -28,7 +30,7 @@ public record SignupRequest(
         String nickname,
 
         @Schema(example = "010-1234-5678", description = "선택 입력")
-        @Size(max = 20, message = "전화번호는 20자 이하로 입력해 주세요.")
+        @Pattern(regexp = MemberPatterns.PHONE, message = MemberPatterns.PHONE_MESSAGE)
         String phone
 ) {
 }

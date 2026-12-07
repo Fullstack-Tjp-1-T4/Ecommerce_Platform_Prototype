@@ -71,6 +71,7 @@ com.shop
     ├── product             상품 (박수빈)
     ├── groupbuy            공동구매 등록·조회 (박수빈)
     ├── review              리뷰 (박수빈)
+    ├── cart                장바구니 (박수빈)
     ├── order               주문·공동구매 참여·배송 단계 (신선일)
     └── payment             결제 (신선일)
 ```
@@ -135,6 +136,25 @@ public enum ProductErrorCode implements ErrorCode {
 }
 ```
 
+**지금 정의된 공통·회원·인증 에러 코드** (설계서 12/03판 + 추가분)
+
+| 코드 | HTTP | 메시지 | 비고 |
+|---|---|---|---|
+| COMMON_001 | 400 | 입력값이 올바르지 않습니다. | 검증 실패 시 "필드: 메시지" |
+| COMMON_002 | 500 | 서버 내부 오류입니다. | |
+| COMMON_003 | 404 | 요청한 경로를 찾을 수 없습니다. | |
+| COMMON_004 | 405 | 지원하지 않는 HTTP 메서드입니다. | |
+| MEMBER_001 | 409 | 이미 가입된 이메일입니다. | |
+| MEMBER_002 | 404 | 회원을 찾을 수 없습니다. | 탈퇴 회원 포함 |
+| MEMBER_003 | 409 | 이미 사용 중인 닉네임입니다. | |
+| MEMBER_004 | 400 | 현재 비밀번호가 일치하지 않습니다. | 12/04 추가 (비밀번호 변경) |
+| MEMBER_005 | 400 | 관리자 계정은 탈퇴할 수 없습니다. | 12/07 추가 (회원 탈퇴) |
+| AUTH_001 | 401 | 이메일 또는 비밀번호가 일치하지 않습니다. | |
+| AUTH_002 | 401 | 토큰이 만료되었습니다. | 프론트는 이 코드일 때 reissue |
+| AUTH_003 | 401 | 유효하지 않은 토큰입니다. | 변조·로그아웃·재사용된 토큰 |
+| AUTH_004 | 403 | 접근 권한이 없습니다. | |
+| AUTH_005 | 401 | 로그인이 필요합니다. | 토큰 없음 |
+
 ### 4. 예외 던지기 `CustomException`
 
 ```java
@@ -164,6 +184,18 @@ public ApiResponse<Long> order(@AuthenticationPrincipal Long memberId, @Valid @R
 
 - 로그인하지 않으면 `memberId`는 `null`입니다. (비회원 허용 URL에서만 생길 수 있음)
 - 권한은 `ROLE_USER`, `ROLE_ADMIN` 두 가지입니다.
+- 탈퇴(`DELETE /api/members/me`)한 회원은 행이 남아 있지만 이메일·닉네임이 `deleted_{id}@withdrawn.local`, `탈퇴회원_{id}`로 바뀝니다. 주문·리뷰 화면에서 작성자 이름이 `탈퇴회원_…`으로 보이는 것은 정상입니다.
+- **탈퇴를 막아야 하는 도메인**(예: 진행 중인 주문)은 `MemberWithdrawalValidator`를 구현해 `@Component`로 등록하세요. 탈퇴 처리 전에 호출되고, `CustomException`을 던지면 탈퇴가 취소됩니다.
+
+```java
+@Component
+@RequiredArgsConstructor
+class OrderWithdrawalValidator implements MemberWithdrawalValidator {
+    public void validate(Long memberId) {
+        if (orderRepository.existsInProgress(memberId)) throw new CustomException(OrderErrorCode.ORDER_IN_PROGRESS);
+    }
+}
+```
 
 ### 6. 생성·수정 시각 `BaseTimeEntity`
 
@@ -193,6 +225,12 @@ public class Product extends BaseTimeEntity {   // created_at, updated_at 자동
 | `/api/reviews/**` | USER |
 
 `SecurityConfig`는 직접 고치지 말고, **URL과 HTTP 메서드, 이유**를 적어 팀장에게 디스코드로 요청해 주세요.
+
+### 9. Swagger 문서 작성 팁
+
+- 공개 API(토큰 없이 호출)에는 `@SecurityRequirements`(빈 값)를 붙이면 Swagger UI에서 자물쇠 표시가 빠집니다.
+- 에러 응답은 `@ApiResponses`에 HTTP 상태별로 **어떤 code가 오는지** description에 적습니다. 예시는 `AuthController`, `MemberController`를 보세요.
+  우리 응답 클래스 이름도 `ApiResponse`라서, Swagger 어노테이션은 `@io.swagger.v3.oas.annotations.responses.ApiResponse`처럼 전체 이름으로 씁니다.
 
 <br>
 
@@ -235,3 +273,21 @@ PR이 merge되면 다시 `git merge origin/develop`을 하고 다음 작업을 �
 - `.env`는 커밋하지 않습니다. 새로 필요한 값이 생기면 `.env.example`에 **키 이름과 주석만** 추가합니다.
 - DB 비밀번호 등 실제 값은 디스코드로 공유합니다. 코드, 문서, 개발일지에 쓰지 않습니다.
 - `.env.example`의 `JWT_SECRET`은 로컬 개발용 임시 값입니다. 배포 환경에서는 반드시 새 값(32자 이상)으로 바꿉니다.
+
+<br>
+
+## 🚢 배포 전 체크리스트
+
+배포 서버에는 `.env.example`이나 개발용 `.env`를 복사하지 않습니다. 아래 값은 **배포 서버의 환경변수**로 넣습니다.
+
+- [ ] **`JWT_SECRET`을 새 키로 설정**
+  - `.env.example`의 값은 GitHub에 공개된 개발용이라, 그대로 쓰면 누구나 토큰을 위조할 수 있습니다.
+  - 32자 이상의 무작위 값을 새로 만듭니다. 예 (PowerShell): `$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)`
+  - 서버가 여러 대면 **모든 서버에 같은 키**를 넣습니다. 다르면 한 서버에서 받은 토큰이 다른 서버에서 거부됩니다.
+  - 키를 바꾸면 **이미 발급된 토큰이 모두 무효**가 되어 전원 다시 로그인해야 합니다. 바꿀 때는 미리 공지합니다.
+- [ ] **`JWT_SECRET`이 없으면 서버가 시작되지 않는지 확인**
+  - prod 프로필에서는 `JWT_SECRET`에 기본값을 두지 않습니다.
+  - 지금 `application.yml`은 `${JWT_SECRET:}`(빈 값)이고, `JwtProvider`가 값이 비어 있거나 32자보다 짧으면 시작할 때 에러를 냅니다. 이 동작을 유지하고, prod 설정을 따로 만들 때도 기본값을 넣지 않습니다.
+- [ ] **`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 배포용 값으로 설정**: root 대신 `shop` DB 권한만 있는 계정을 씁니다.
+- [ ] **`ADMIN_EMAIL`, `ADMIN_PASSWORD`를 배포용 값으로 설정**: 로컬과 다른 값을 쓰고, 비밀번호는 회원 규칙(영문·숫자 포함 8~20자)을 따릅니다.
+- [ ] 배포용 실제 값은 저장소·문서에 쓰지 않고, 배포 담당자만 관리합니다.

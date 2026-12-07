@@ -44,3 +44,5 @@
 | 2026-12-03 | develop → main PR이 BLOCKED 상태로 merge되지 않음 | 임지연 | git | [링크](./2026-12-03-ruleset-blocks-pr-merge.md) |
 | 2026-12-03 | PowerShell로 수정한 build.gradle에 BOM이 붙어 빌드 실패 | 임지연 | backend · 환경설정 | [링크](./2026-12-03-powershell-utf8-bom-gradle.md) |
 | 2026-12-03 | Claude Code hook의 한글 안내 메시지가 깨져서 보임 | 임지연 | 환경설정 | [링크](./2026-12-03-hook-korean-message-garbled.md) |
+| 2026-12-03 | winget으로 MySQL 8.0.43을 설치하면 다운로드가 404로 실패함 | 임지연 | 환경설정 | [링크](./2026-12-03-winget-mysql-installer-404.md) |
+| 2026-12-04 | 정규식 상수를 만들었더니 컴파일 에러 "illegal escape character" | 임지연 | backend | [링크](./2026-12-04-java-regex-illegal-escape.md) |
