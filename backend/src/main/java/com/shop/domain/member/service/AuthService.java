@@ -48,19 +48,20 @@ public class AuthService {
 
     /**
      * 이메일이 없어도, 비밀번호가 틀려도, 탈퇴 회원이어도 같은 AUTH_001로 응답한다 (계정 존재 여부 노출 방지).
-     * 같은 이메일로 연속 실패가 쌓이면 AUTH_006(429)으로 잠시 막는다. (LoginAttemptService)
+     * 같은 이메일+IP로 연속 실패가 쌓이면 AUTH_006(429)으로 잠시 막는다. (LoginAttemptService)
+     * @param clientIp 요청한 클라이언트 IP (request.getRemoteAddr())
      */
-    public TokenResponse login(LoginRequest request) {
-        loginAttemptService.checkNotLocked(request.email());
+    public TokenResponse login(LoginRequest request, String clientIp) {
+        loginAttemptService.checkNotLocked(request.email(), clientIp);
         Member member = memberRepository.findByEmail(request.email())
                 .filter(m -> !m.isDeleted())
                 .filter(m -> passwordEncoder.matches(request.password(), m.getPassword()))
                 .orElse(null);
         if (member == null) {
-            loginAttemptService.recordFailure(request.email());
+            loginAttemptService.recordFailure(request.email(), clientIp);
             throw new CustomException(MemberErrorCode.LOGIN_FAILED);
         }
-        loginAttemptService.reset(request.email());
+        loginAttemptService.reset(request.email(), clientIp);
         return issueTokens(member);
     }
 

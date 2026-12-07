@@ -127,7 +127,7 @@ public class OrderWithdrawalValidator implements MemberWithdrawalValidator {
 | 코드 | HTTP | 메시지 | 언제 |
 |---|---|---|---|
 | MEMBER_005 | 400 | 관리자 계정은 탈퇴할 수 없습니다. | 회원 탈퇴 |
-| AUTH_006 | 429 | 로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요. | 같은 이메일로 5번 연속 로그인 실패 → 10분 차단 |
+| AUTH_006 | 429 | 로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요. | 같은 이메일+IP로 5번 연속 로그인 실패 → 10분 차단 (다른 IP는 영향 없음) |
 
 다른 도메인 코드(PRODUCT·GROUPBUY·CART·REVIEW·ORDER·PAYMENT)는 각 도메인 `exception` 패키지와 Swagger에서 확인합니다.
 

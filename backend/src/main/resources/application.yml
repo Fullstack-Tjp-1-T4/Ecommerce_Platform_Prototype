@@ -57,7 +57,7 @@ app:
     access-token-validity: 30m
     refresh-token-validity: 14d
   login-attempt:
-    # 같은 이메일로 max-failures번 연속 실패하면 lock-duration 동안 로그인 차단 (AUTH_006, 429)
+    # 같은 이메일+클라이언트 IP로 max-failures번 연속 실패하면 lock-duration 동안 로그인 차단 (AUTH_006, 429)
     max-failures: 5
     lock-duration: 10m
   admin:

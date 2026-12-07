@@ -27,8 +27,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-/** 로그인 시도 제한: 같은 이메일 5번 연속 실패 → 10분 동안 429 AUTH_006 */
+/** 로그인 시도 제한: 같은 이메일+IP로 5번 연속 실패 → 10분 동안 429 AUTH_006 */
 @SpringBootTest(properties = {"app.login-attempt.max-failures=5", "app.login-attempt.lock-duration=10m"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -36,6 +37,9 @@ import org.springframework.test.web.servlet.ResultActions;
 class LoginAttemptIntegrationTest {
 
     private static final String PASSWORD = "password123";
+    private static final String DEFAULT_IP = "127.0.0.1";
+    private static final String ATTACKER_IP = "203.0.113.66";
+    private static final String OWNER_IP = "198.51.100.7";
 
     /** 실제 시계 대신 시간을 앞으로 보낼 수 있는 시계를 쓴다 */
     @TestConfiguration
@@ -102,7 +106,7 @@ class LoginAttemptIntegrationTest {
     }
 
     @Test
-    @DisplayName("다른 이메일은 영향 없음, 대소문자·공백이 달라도 같은 이메일로 센다")
+    @DisplayName("같은 IP에서 다른 이메일은 영향 없음, 대소문자·공백이 달라도 같은 이메일로 센다")
     void perEmailAndNormalized() throws Exception {
         failTimes("A@Test.com", 3);
         failTimes(" a@test.com ", 2);
@@ -121,16 +125,67 @@ class LoginAttemptIntegrationTest {
                 .andExpect(jsonPath("$.code").value("AUTH_006"));
     }
 
+    @Test
+    @DisplayName("같은 이메일·같은 IP는 5번 후 AUTH_006, 같은 이메일이라도 다른 IP는 차단되지 않음")
+    void perEmailAndIp() throws Exception {
+        failTimes("a@test.com", ATTACKER_IP, 5);
+
+        login("a@test.com", PASSWORD, ATTACKER_IP)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("AUTH_006"));
+
+        // 본인은 다른 IP에서 정상 로그인 (다른 사람이 일부러 틀려도 본인이 막히지 않음)
+        login("a@test.com", PASSWORD, OWNER_IP).andExpect(status().isOk());
+
+        // 본인 로그인 성공이 공격자 IP의 차단을 풀지는 않는다
+        login("a@test.com", PASSWORD, ATTACKER_IP).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    @DisplayName("X-Forwarded-For를 바꿔 보내도 같은 IP(remoteAddr)로 센다")
+    void ignoreForwardedFor() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                            .header("X-Forwarded-For", "198.51.100." + i)
+                            .with(remoteAddr(ATTACKER_IP))
+                            .content(body("a@test.com", "wrong-password1")))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        login("a@test.com", PASSWORD, ATTACKER_IP).andExpect(status().isTooManyRequests());
+    }
+
     private void failTimes(String email, int times) throws Exception {
+        failTimes(email, DEFAULT_IP, times);
+    }
+
+    private void failTimes(String email, String ip, int times) throws Exception {
         for (int i = 0; i < times; i++) {
-            login(email, "wrong-password1")
+            login(email, "wrong-password1", ip)
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("AUTH_001"));
         }
     }
 
     private ResultActions login(String email, String password) throws Exception {
+        return login(email, password, DEFAULT_IP);
+    }
+
+    private ResultActions login(String email, String password, String ip) throws Exception {
         return mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))));
+                .with(remoteAddr(ip))
+                .content(body(email, password)));
+    }
+
+    private String body(String email, String password) throws Exception {
+        return objectMapper.writeValueAsString(Map.of("email", email, "password", password));
+    }
+
+    /** MockMvc 요청의 클라이언트 IP(request.getRemoteAddr())를 바꾼다 */
+    private static RequestPostProcessor remoteAddr(String ip) {
+        return request -> {
+            request.setRemoteAddr(ip);
+            return request;
+        };
     }
 }
