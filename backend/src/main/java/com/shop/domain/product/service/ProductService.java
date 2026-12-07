@@ -1,0 +1,47 @@
+package com.shop.domain.product.service;
+
+import com.shop.domain.product.dto.ProductDetailResponse;
+import com.shop.domain.product.dto.ProductListResponse;
+import com.shop.domain.product.entity.Product;
+import com.shop.domain.product.exception.ProductErrorCode;
+import com.shop.domain.product.repository.ProductImageRepository;
+import com.shop.domain.product.repository.ProductRepository;
+import com.shop.global.exception.CustomException;
+import com.shop.global.response.PageResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class ProductService {
+
+    private final ProductRepository productRepository;
+    private final ProductImageRepository productImageRepository;
+
+    /**
+     * 상품 엔티티 조회 (다른 도메인에서도 사용).
+     * 예: {@code Product product = productService.findProduct(productId);}
+     * 없으면 PRODUCT_001
+     */
+    public Product findProduct(Long productId) {
+        return productRepository.findById(productId)
+                .orElseThrow(() -> new CustomException(ProductErrorCode.PRODUCT_NOT_FOUND));
+    }
+
+    /** 상품 목록 (categoryId가 null이면 전체) */
+    public PageResponse<ProductListResponse> getProducts(Long categoryId, Pageable pageable) {
+        return PageResponse.from(
+                productRepository.findAllWithCategory(categoryId, pageable).map(ProductListResponse::from));
+    }
+
+    /** 상품 상세 */
+    public ProductDetailResponse getProduct(Long productId) {
+        Product product = productRepository.findWithCategoryById(productId)
+                .orElseThrow(() -> new CustomException(ProductErrorCode.PRODUCT_NOT_FOUND));
+        return ProductDetailResponse.of(product,
+                productImageRepository.findByProductIdOrderBySortOrderAsc(productId));
+    }
+}
