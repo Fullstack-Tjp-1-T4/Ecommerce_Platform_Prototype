@@ -223,11 +223,11 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
-    @DisplayName("8. 아직 없는 공개 URL(GET /api/products)은 토큰 없이 호출해도 401이 아니라 404")
+    @DisplayName("8. 공개 URL(GET /api/products)은 토큰 없이 호출해도 401이 아니다")
     void publicUrlIsNotUnauthorized() throws Exception {
         mockMvc.perform(get("/api/products"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("COMMON_003"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
 
         mockMvc.perform(get("/api/group-buys/1"))
                 .andExpect(status().isNotFound());
