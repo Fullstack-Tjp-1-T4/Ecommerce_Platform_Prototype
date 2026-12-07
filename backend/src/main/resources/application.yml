@@ -31,7 +31,16 @@ spring:
   jackson:
     time-zone: Asia/Seoul
 
+# 에러 응답에 스택트레이스·예외 메시지를 넣지 않는다 (Spring 기본값이지만 명시)
+server:
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-exception: false
+    include-binding-errors: never
+
 springdoc:
+  # 배포(prod)에서는 application-prod.yml에서 SWAGGER_ENABLED로 끈다
   swagger-ui:
     path: /swagger-ui.html
     tags-sorter: alpha
@@ -43,7 +52,7 @@ app:
   # redis | memory (기본 memory: 개발 중에는 Redis 없이 사용. Redis는 배포 단계에서 필요할 때 켬)
   token-store: ${TOKEN_STORE:memory}
   jwt:
-    # 32자 이상. 비어 있으면 서버 시작 시 에러 메시지를 띄운다.
+    # 32바이트(영문·숫자 32자) 이상. 비어 있거나 짧으면 서버가 시작되지 않는다.
     secret: ${JWT_SECRET:}
     access-token-validity: 30m
     refresh-token-validity: 14d
@@ -56,9 +65,8 @@ app:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
   cors:
-    allowed-origins:
-      - http://localhost:5173
-      - http://localhost:3000
+    # 프론트 주소. 여러 개면 쉼표로 구분 (예: http://localhost:5173,https://shop.example.com)
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
 
 logging:
   level:
