@@ -259,3 +259,21 @@ PR이 merge되면 다시 `git merge origin/develop`을 하고 다음 작업을 �
 - `.env`는 커밋하지 않습니다. 새로 필요한 값이 생기면 `.env.example`에 **키 이름과 주석만** 추가합니다.
 - DB 비밀번호 등 실제 값은 디스코드로 공유합니다. 코드, 문서, 개발일지에 쓰지 않습니다.
 - `.env.example`의 `JWT_SECRET`은 로컬 개발용 임시 값입니다. 배포 환경에서는 반드시 새 값(32자 이상)으로 바꿉니다.
+
+<br>
+
+## 🚢 배포 전 체크리스트
+
+배포 서버에는 `.env.example`이나 개발용 `.env`를 복사하지 않습니다. 아래 값은 **배포 서버의 환경변수**로 넣습니다.
+
+- [ ] **`JWT_SECRET`을 새 키로 설정**
+  - `.env.example`의 값은 GitHub에 공개된 개발용이라, 그대로 쓰면 누구나 토큰을 위조할 수 있습니다.
+  - 32자 이상의 무작위 값을 새로 만듭니다. 예 (PowerShell): `$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)`
+  - 서버가 여러 대면 **모든 서버에 같은 키**를 넣습니다. 다르면 한 서버에서 받은 토큰이 다른 서버에서 거부됩니다.
+  - 키를 바꾸면 **이미 발급된 토큰이 모두 무효**가 되어 전원 다시 로그인해야 합니다. 바꿀 때는 미리 공지합니다.
+- [ ] **`JWT_SECRET`이 없으면 서버가 시작되지 않는지 확인**
+  - prod 프로필에서는 `JWT_SECRET`에 기본값을 두지 않습니다.
+  - 지금 `application.yml`은 `${JWT_SECRET:}`(빈 값)이고, `JwtProvider`가 값이 비어 있거나 32자보다 짧으면 시작할 때 에러를 냅니다. 이 동작을 유지하고, prod 설정을 따로 만들 때도 기본값을 넣지 않습니다.
+- [ ] **`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 배포용 값으로 설정**: root 대신 `shop` DB 권한만 있는 계정을 씁니다.
+- [ ] **`ADMIN_EMAIL`, `ADMIN_PASSWORD`를 배포용 값으로 설정**: 로컬과 다른 값을 쓰고, 비밀번호는 회원 규칙(영문·숫자 포함 8~20자)을 따릅니다.
+- [ ] 배포용 실제 값은 저장소·문서에 쓰지 않고, 배포 담당자만 관리합니다.
