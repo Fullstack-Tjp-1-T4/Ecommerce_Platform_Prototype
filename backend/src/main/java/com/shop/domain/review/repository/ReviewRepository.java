@@ -9,7 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface ReviewRepository extends JpaRepository<Review, Long> {
 
-    boolean existsByOrderId(Long orderId);
+    boolean existsByOrderItemId(Long orderItemId);
 
     /** 상품별 리뷰 목록 (작성자 닉네임을 위해 회원을 함께 가져온다) */
     @Query(value = "select r from Review r join fetch r.member where r.product.id = :productId",

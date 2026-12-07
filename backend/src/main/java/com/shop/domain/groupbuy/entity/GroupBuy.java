@@ -67,12 +67,12 @@ public class GroupBuy {
     private int participantCount;
 
     /** 한정 수량 */
-    @Column(name = "max_quantity", nullable = false)
-    private int maxQuantity;
+    @Column(name = "max_count", nullable = false)
+    private int maxCount;
 
     /** 판매 수량. TODO: 주문 시 증가 로직은 백엔드C 담당 */
-    @Column(name = "sold_quantity", nullable = false)
-    private int soldQuantity;
+    @Column(name = "current_count", nullable = false)
+    private int currentCount;
 
     @Column(name = "start_at", nullable = false)
     private LocalDateTime startAt;
@@ -91,12 +91,16 @@ public class GroupBuy {
     @Column(name = "shipping_status", nullable = false, length = 20)
     private ShippingStatus shippingStatus;
 
+    /** 배송 완료 시각 (배송 전에는 null). 백엔드C의 7일 자동 구매 확정에 쓰임. TODO: 값을 넣는 로직은 백엔드C 담당 */
+    @Column(name = "delivered_at")
+    private LocalDateTime deliveredAt;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     private GroupBuy(Product product, String originCountry, int itemPrice, int totalShippingFee,
-                     int soloShippingFee, int targetCount, int maxQuantity,
+                     int soloShippingFee, int targetCount, int maxCount,
                      LocalDateTime startAt, LocalDateTime endAt) {
         this.product = product;
         this.originCountry = originCountry;
@@ -105,8 +109,8 @@ public class GroupBuy {
         this.soloShippingFee = soloShippingFee;
         this.targetCount = targetCount;
         this.participantCount = 0;
-        this.maxQuantity = maxQuantity;
-        this.soldQuantity = 0;
+        this.maxCount = maxCount;
+        this.currentCount = 0;
         this.startAt = startAt;
         this.endAt = endAt;
         this.status = GroupBuyStatus.OPEN;
@@ -115,10 +119,10 @@ public class GroupBuy {
 
     /** 공동구매 등록 (모집 중 상태, 참여 인원·판매 수량 0으로 시작) */
     public static GroupBuy create(Product product, String originCountry, int itemPrice, int totalShippingFee,
-                                  int soloShippingFee, int targetCount, int maxQuantity,
+                                  int soloShippingFee, int targetCount, int maxCount,
                                   LocalDateTime startAt, LocalDateTime endAt) {
         return new GroupBuy(product, originCountry, itemPrice, totalShippingFee, soloShippingFee,
-                targetCount, maxQuantity, startAt, endAt);
+                targetCount, maxCount, startAt, endAt);
     }
 
     /** 1인당 배송비 = 배송비 총액 / 목표 인원 (원 단위 올림, 컬럼 없이 계산) */
@@ -131,9 +135,9 @@ public class GroupBuy {
         return Math.max(0, soloShippingFee - getPerPersonShippingFee());
     }
 
-    /** 남은 수량 */
+    /** 남은 수량 = 한정 수량(max_count) - 판매 수량(current_count) */
     public int getRemainingQuantity() {
-        return maxQuantity - soldQuantity;
+        return maxCount - currentCount;
     }
 
     /** 달성률(%) = 현재 참여 인원 / 목표 인원. 100을 넘을 수 있다. */

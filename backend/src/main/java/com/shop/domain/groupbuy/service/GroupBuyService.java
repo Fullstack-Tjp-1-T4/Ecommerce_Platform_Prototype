@@ -40,13 +40,13 @@ public class GroupBuyService {
     public Long createGroupBuy(GroupBuyCreateRequest request) {
         Product product = productService.findProduct(request.productId());
         validatePeriod(request.startAt(), request.endAt());
-        if (request.maxQuantity() < request.targetCount()) {
-            throw new CustomException(GroupBuyErrorCode.INVALID_MAX_QUANTITY);
+        if (request.maxCount() < request.targetCount()) {
+            throw new CustomException(GroupBuyErrorCode.INVALID_MAX_COUNT);
         }
 
         GroupBuy groupBuy = GroupBuy.create(product, request.originCountry(), request.itemPrice(),
                 request.totalShippingFee(), request.soloShippingFee(), request.targetCount(),
-                request.maxQuantity(), request.startAt(), request.endAt());
+                request.maxCount(), request.startAt(), request.endAt());
         return groupBuyRepository.save(groupBuy).getId();
     }
 

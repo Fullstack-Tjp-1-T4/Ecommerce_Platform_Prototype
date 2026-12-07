@@ -8,9 +8,9 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public record ReviewCreateRequest(
-        @Schema(example = "1", description = "구매 확정된 본인 주문 ID")
-        @NotNull(message = "주문을 선택해 주세요.")
-        Long orderId,
+        @Schema(example = "1", description = "구매 확정된 본인 주문 상품 ID")
+        @NotNull(message = "주문 상품을 선택해 주세요.")
+        Long orderItemId,
 
         @Schema(example = "1")
         @NotNull(message = "상품을 선택해 주세요.")

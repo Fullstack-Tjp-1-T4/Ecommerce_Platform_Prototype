@@ -29,7 +29,7 @@ public class ReviewController {
 
     private final ReviewService reviewService;
 
-    @Operation(summary = "리뷰 등록", description = "구매 확정된 본인 주문만, 주문당 1개. 응답 data는 reviewId입니다.")
+    @Operation(summary = "리뷰 등록", description = "구매 확정된 본인 주문 상품만, 주문 상품당 1개. 응답 data는 reviewId입니다.")
     @PostMapping
     public ResponseEntity<ApiResponse<Long>> createReview(@AuthenticationPrincipal Long memberId,
                                                           @Valid @RequestBody ReviewCreateRequest request) {

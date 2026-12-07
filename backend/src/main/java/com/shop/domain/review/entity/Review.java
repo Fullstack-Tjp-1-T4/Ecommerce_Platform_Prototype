@@ -17,7 +17,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 리뷰 (테이블: review). 구매 확정된 본인 주문에 대해 주문당 1개만 작성한다. 평점은 1~5 하나.
+ * 리뷰 (테이블: review). 구매 확정된 주문 상품당 1개만 작성한다. 평점은 1~5 하나.
  */
 @Getter
 @Entity
@@ -39,11 +39,11 @@ public class Review extends BaseTimeEntity {
     private Product product;
 
     /**
-     * 주문 ID (주문당 리뷰 1개).
-     * TODO: 주문 테이블(orders)은 백엔드C 담당이라 아직 FK 없이 숫자로만 저장. 주문 엔티티가 생기면 연관관계로 바꿀 것.
+     * 주문 상품 ID (주문 상품당 리뷰 1개).
+     * TODO: order_item(주문 상품)은 백엔드C 담당이고 아직 엔티티가 없어 FK 없이 Long으로만 저장. order_item 엔티티가 생기면 연관관계로 바꿀 것.
      */
-    @Column(name = "order_id", nullable = false, unique = true)
-    private Long orderId;
+    @Column(name = "order_item_id", nullable = false, unique = true)
+    private Long orderItemId;
 
     /** 평점 1~5 */
     @Column(nullable = false)
@@ -52,16 +52,16 @@ public class Review extends BaseTimeEntity {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 
-    private Review(Member member, Product product, Long orderId, int rating, String content) {
+    private Review(Member member, Product product, Long orderItemId, int rating, String content) {
         this.member = member;
         this.product = product;
-        this.orderId = orderId;
+        this.orderItemId = orderItemId;
         this.rating = rating;
         this.content = content;
     }
 
-    public static Review create(Member member, Product product, Long orderId, int rating, String content) {
-        return new Review(member, product, orderId, rating, content);
+    public static Review create(Member member, Product product, Long orderItemId, int rating, String content) {
+        return new Review(member, product, orderItemId, rating, content);
     }
 
     public void update(int rating, String content) {

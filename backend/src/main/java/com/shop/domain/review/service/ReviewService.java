@@ -30,18 +30,18 @@ public class ReviewService {
     private final MemberService memberService;
     private final ProductService productService;
 
-    /** 리뷰 등록 (구매 확정된 본인 주문, 주문당 1개). 반환값은 reviewId */
+    /** 리뷰 등록 (구매 확정된 본인 주문 상품, 주문 상품당 1개). 반환값은 reviewId */
     @Transactional
     public Long createReview(Long memberId, ReviewCreateRequest request) {
         Member member = memberService.findMember(memberId);
         Product product = productService.findProduct(request.productId());
-        validatePurchaseConfirmed(memberId, request.productId(), request.orderId());
-        if (reviewRepository.existsByOrderId(request.orderId())) {
+        validatePurchaseConfirmed(memberId, request.productId(), request.orderItemId());
+        if (reviewRepository.existsByOrderItemId(request.orderItemId())) {
             throw new CustomException(ReviewErrorCode.DUPLICATE_REVIEW);
         }
 
         Review review = reviewRepository.save(
-                Review.create(member, product, request.orderId(), request.rating(), request.content()));
+                Review.create(member, product, request.orderItemId(), request.rating(), request.content()));
         refreshProductRating(product);
         return review.getId();
     }
@@ -72,16 +72,16 @@ public class ReviewService {
     }
 
     /**
-     * 구매 확정된 본인 주문인지 확인한다.
+     * 구매 확정된 본인 주문 상품인지 확인한다.
      * TODO: 주문(백엔드C)이 생기면 아래를 확인하고, 아니면 ReviewErrorCode.NOT_PURCHASE_CONFIRMED를 던질 것.
-     *  - 주문이 memberId 본인 것인지
-     *  - 주문에 productId 상품이 들어 있는지
-     *  - 주문 상태가 구매 확정인지
+     *  - 주문 상품이 memberId 본인 주문에 속하는지
+     *  - 주문 상품의 상품이 productId와 같은지
+     *  - 구매 확정 상태인지
      * 지금은 개발 중 리뷰 기능을 시험할 수 있도록 통과시킨다.
      */
-    private void validatePurchaseConfirmed(Long memberId, Long productId, Long orderId) {
-        log.warn("[TODO] 구매 확정 확인 없이 리뷰 작성 허용: memberId={}, productId={}, orderId={}",
-                memberId, productId, orderId);
+    private void validatePurchaseConfirmed(Long memberId, Long productId, Long orderItemId) {
+        log.warn("[TODO] 구매 확정 확인 없이 리뷰 작성 허용: memberId={}, productId={}, orderItemId={}",
+                memberId, productId, orderItemId);
     }
 
     private Review findOwnedReview(Long memberId, Long reviewId) {

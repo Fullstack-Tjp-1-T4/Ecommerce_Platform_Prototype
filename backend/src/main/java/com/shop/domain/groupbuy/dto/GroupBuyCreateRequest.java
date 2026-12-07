@@ -42,7 +42,7 @@ public record GroupBuyCreateRequest(
         @Schema(example = "30", description = "한정 수량 (목표 인원 이상)")
         @NotNull(message = "한정 수량을 입력해 주세요.")
         @Positive(message = "한정 수량은 0보다 커야 합니다.")
-        Integer maxQuantity,
+        Integer maxCount,
 
         @Schema(example = "2026-12-10T00:00:00")
         @NotNull(message = "시작 일시를 입력해 주세요.")
