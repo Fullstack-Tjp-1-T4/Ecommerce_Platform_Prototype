@@ -1,0 +1,79 @@
+# backend/.env 파일의 값을 읽어 온다 (없어도 서버는 뜸. 값은 .env.example 참고)
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  application:
+    name: backend
+
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/shop?serverTimezone=Asia/Seoul&characterEncoding=UTF-8}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        default_batch_fetch_size: 100
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Redis는 토큰 저장용으로만 쓴다. JPA 레포지토리를 Redis 레포지토리로 착각하지 않게 끈다.
+      repositories:
+        enabled: false
+
+  jackson:
+    time-zone: Asia/Seoul
+
+# 에러 응답에 스택트레이스·예외 메시지를 넣지 않는다 (Spring 기본값이지만 명시)
+server:
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-exception: false
+    include-binding-errors: never
+
+springdoc:
+  # 배포(prod)에서는 application-prod.yml에서 SWAGGER_ENABLED로 끈다
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
+  api-docs:
+    path: /v3/api-docs
+
+app:
+  # redis | memory (기본 memory: 개발 중에는 Redis 없이 사용. Redis는 배포 단계에서 필요할 때 켬)
+  token-store: ${TOKEN_STORE:memory}
+  jwt:
+    # 32바이트(영문·숫자 32자) 이상. 비어 있거나 짧으면 서버가 시작되지 않는다.
+    secret: ${JWT_SECRET:}
+    access-token-validity: 30m
+    refresh-token-validity: 14d
+  login-attempt:
+    # 같은 이메일+클라이언트 IP로 max-failures번 연속 실패하면 lock-duration 동안 로그인 차단 (AUTH_006, 429)
+    max-failures: 5
+    lock-duration: 10m
+  admin:
+    # 둘 다 있으면 서버 시작 시 ADMIN 계정이 없을 때만 만든다.
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+  dev-users:
+    # dev 프로필에서만: user1~3@test.com 시연용 회원의 비밀번호. 비어 있으면 만들지 않는다 (DevUserInitializer)
+    password: ${DEV_USER_PASSWORD:}
+  cors:
+    # 프론트 주소. 여러 개면 쉼표로 구분 (예: http://localhost:5173,https://shop.example.com)
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  toss:
+    # 토스페이먼츠 시크릿 키 (테스트 키만 사용). 비어 있어도 서버는 뜨지만 결제 승인·환불 요청은 실패한다.
+    secret-key: ${TOSS_SECRET_KEY:}
+
+logging:
+  level:
+    com.shop: info
