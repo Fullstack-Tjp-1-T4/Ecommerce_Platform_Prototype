@@ -67,6 +67,7 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
         return new BooleanExpression[]{
                 nameContains(condition.keyword()),
                 categoryIdEq(condition.categoryId()),
+                countryEq(condition.country()),
                 itemConditionEq(condition.itemCondition()),
                 discontinuedEq(condition.discontinued()),
                 groupBuyStatusEq(condition.groupBuyStatus(), now)
@@ -79,6 +80,11 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
 
     private BooleanExpression categoryIdEq(Long categoryId) {
         return categoryId == null ? null : product.category.id.eq(categoryId);
+    }
+
+    /** 대표 공동구매의 원산지가 정확히 같은 것 (공동구매 없는 상품은 빠짐) */
+    private BooleanExpression countryEq(String country) {
+        return country == null ? null : groupBuy.originCountry.eq(country);
     }
 
     private BooleanExpression itemConditionEq(ItemCondition itemCondition) {
@@ -111,6 +117,19 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
                 .otherwise(1);
     }
 
+    /** 남은 수량순 묶음: 0 = 진행 중(마감 전이고 남은 수량 > 0), 1 = 끝남(마감 지남 또는 품절), 2 = 공동구매 없음 */
+    private NumberExpression<Integer> remainingGroup(LocalDateTime now) {
+        return new CaseBuilder()
+                .when(groupBuy.id.isNull()).then(2)
+                .when(groupBuy.endAt.after(now).and(remainingQuantity().gt(0))).then(0)
+                .otherwise(1);
+    }
+
+    /** 남은 수량 = 한정 수량 - 판매 수량 */
+    private NumberExpression<Integer> remainingQuantity() {
+        return groupBuy.maxCount.subtract(groupBuy.currentCount);
+    }
+
     /** 정렬 기준 + 같으면 상품 id 큰 순 */
     private OrderSpecifier<?>[] orderBy(ProductSortType sortType, LocalDateTime now) {
         OrderSpecifier<Long> latest = product.id.desc();
@@ -119,6 +138,7 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
                     groupBuy.participantCount.multiply(100).divide(groupBuy.targetCount).desc().nullsLast(),
                     latest};
             case DEADLINE -> new OrderSpecifier<?>[]{deadlineGroup(now).asc(), groupBuy.endAt.asc(), latest};
+            case REMAINING -> new OrderSpecifier<?>[]{remainingGroup(now).asc(), remainingQuantity().asc(), latest};
             case RATING -> new OrderSpecifier<?>[]{product.avgRating.desc(), product.reviewCount.desc(), latest};
             case LATEST -> new OrderSpecifier<?>[]{latest};
         };

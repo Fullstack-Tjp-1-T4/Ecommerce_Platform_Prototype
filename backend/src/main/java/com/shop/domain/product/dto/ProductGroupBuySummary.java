@@ -10,6 +10,7 @@ import java.time.temporal.ChronoUnit;
 public record ProductGroupBuySummary(
         Long groupBuyId,
         GroupBuyStatus status,
+        String originCountry,
         int itemPrice,
         int perPersonShippingFee,
         int targetCount,
@@ -24,6 +25,7 @@ public record ProductGroupBuySummary(
         return new ProductGroupBuySummary(
                 groupBuy.getId(),
                 groupBuy.getStatus(),
+                groupBuy.getOriginCountry(),
                 groupBuy.getItemPrice(),
                 groupBuy.getPerPersonShippingFee(),
                 groupBuy.getTargetCount(),
