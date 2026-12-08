@@ -22,9 +22,9 @@ import com.shop.domain.payment.exception.RefundFailedException;
 import com.shop.domain.payment.repository.PaymentLogRepository;
 import com.shop.domain.payment.repository.PaymentRepository;
 import com.shop.global.exception.CustomException;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,13 +56,14 @@ public class PaymentService {
     private final TossPaymentsClient tossPaymentsClient;
     private final PaymentLogService paymentLogService;
     private final TransactionRunner transactionRunner;
+    private final Clock clock;
 
     /**
      * 결제 승인 (POST /api/payments/confirm, 설계서 9-3 흐름 ④~⑤). 한 트랜잭션으로 처리한다.
      * 주문 잠금 → 금액 비교 → 판매 수량·참여 인원 증가 → 토스 승인 → 결제 저장·PAID → 장바구니 비움
      * <ul>
      *   <li>금액이 다르면 토스를 부르지 않고 PAYMENT_001</li>
-     *   <li>수량 부족·마감이면 토스를 부르지 않고 ORDER_002 / ORDER_003</li>
+     *   <li>수량 부족·마감이면 토스를 부르지 않고 ORDER_002 / GROUP_BUY_004</li>
      *   <li>토스 승인이 거절되면 PAYMENT_003</li>
      *   <li>실패하면 전체 롤백 후 주문 FAILED + payment_log FAIL.
      *       토스에서 승인됐을 수 있으면(응답 없음·승인 후 오류) 토스 취소 API로 보상한다.</li>
@@ -83,7 +84,7 @@ public class PaymentService {
 
     private PaymentConfirmResponse confirmInTransaction(Long memberId, PaymentConfirmRequest request,
                                                         ConfirmAttempt attempt) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         Order order = orderRepository.findByOrderNumberForUpdate(request.orderId())
                 .orElseThrow(() -> new CustomException(OrderErrorCode.ORDER_NOT_FOUND));
         if (!order.isOwnedBy(memberId)) {
@@ -293,9 +294,9 @@ public class PaymentService {
         return PaymentErrorCode.APPROVAL_FAILED.getMessage() + " (" + reason + ")";
     }
 
-    /** 토스 승인 시각(+09:00 같은 시간대 포함)을 서버 시간대의 LocalDateTime으로 바꾼다. */
-    private static LocalDateTime toLocalDateTime(OffsetDateTime time, LocalDateTime fallback) {
-        return time == null ? fallback : time.atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+    /** 토스 승인 시각(+09:00 같은 시간대 포함)을 주입받은 Clock의 시간대 LocalDateTime으로 바꾼다. */
+    private LocalDateTime toLocalDateTime(OffsetDateTime time, LocalDateTime fallback) {
+        return time == null ? fallback : time.atZoneSameInstant(clock.getZone()).toLocalDateTime();
     }
 
     /** 결제 승인 시도 상태. 승인 트랜잭션이 실패한 뒤 handleConfirmFailure에서 읽는다. */

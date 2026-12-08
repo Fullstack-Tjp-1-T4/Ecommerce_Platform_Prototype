@@ -42,7 +42,7 @@ public class AdminShippingController {
                     description = "AUTH_004 관리자 아님",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
-                    description = "GROUPBUY_001 공동구매 없음",
+                    description = "GROUP_BUY_001 공동구매 없음",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
                     description = "ORDER_007 배송 단계를 바꿀 수 없음 (목표 달성 전·단계 건너뛰기·되돌리기)",

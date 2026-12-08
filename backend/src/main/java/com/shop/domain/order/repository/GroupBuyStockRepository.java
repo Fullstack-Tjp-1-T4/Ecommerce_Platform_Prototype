@@ -51,13 +51,6 @@ public interface GroupBuyStockRepository extends Repository<GroupBuy, Long> {
             + " where g.id = :groupBuyId and g.participantCount > 0")
     int decreaseParticipantCount(@Param("groupBuyId") Long groupBuyId);
 
-    /** 지금 참여할 수 있는 공동구매인지 (조건부 UPDATE가 0건일 때 이유가 수량 부족인지 마감인지 가리기 위해 DB 값을 다시 읽는다) */
-    @Query("select case when count(g) > 0 then true else false end from GroupBuy g"
-            + " where g.id = :groupBuyId"
-            + " and g.status = com.shop.domain.groupbuy.entity.GroupBuyStatus.OPEN"
-            + " and g.startAt <= :now and g.endAt > :now")
-    boolean isJoinable(@Param("groupBuyId") Long groupBuyId, @Param("now") LocalDateTime now);
-
     /** 마감 시각이 지났는데 아직 모집 중(OPEN)인 공동구매 ID (스케줄러) */
     @Query("select g.id from GroupBuy g"
             + " where g.status = com.shop.domain.groupbuy.entity.GroupBuyStatus.OPEN"

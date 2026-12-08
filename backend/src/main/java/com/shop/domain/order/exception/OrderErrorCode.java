@@ -16,8 +16,6 @@ public enum OrderErrorCode implements ErrorCode {
 
     ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "ORDER_001", "주문을 찾을 수 없습니다."),
     QUANTITY_EXCEEDED(HttpStatus.CONFLICT, "ORDER_002", "남은 수량이 부족합니다."),
-    GROUP_BUY_NOT_JOINABLE(HttpStatus.CONFLICT, "ORDER_003",
-            "참여할 수 없는 공동구매입니다. (모집 중이 아니거나 모집 기간이 아님)"),
     NOT_ORDER_OWNER(HttpStatus.FORBIDDEN, "ORDER_004", "본인의 주문이 아닙니다."),
     NOT_CANCELABLE(HttpStatus.CONFLICT, "ORDER_005",
             "취소할 수 없는 상태의 주문입니다. (결제 완료 주문은 공동구매 마감 전까지만 취소 가능)"),
