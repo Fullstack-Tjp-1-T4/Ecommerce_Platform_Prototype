@@ -1,0 +1,48 @@
+package com.shop.domain.order.repository;
+
+import com.shop.domain.order.entity.Order;
+import jakarta.persistence.LockModeType;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface OrderRepository extends JpaRepository<Order, Long> {
+
+    /** 주문 행을 잠그고 조회 (SELECT ... FOR UPDATE). 결제 승인·취소·구매 확정이 한 주문을 동시에 바꾸지 못하게 한다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.id = :orderId")
+    Optional<Order> findByIdForUpdate(@Param("orderId") Long orderId);
+
+    /** 주문 번호(= 토스 orderId)로 잠그고 조회 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.orderNumber = :orderNumber")
+    Optional<Order> findByOrderNumberForUpdate(@Param("orderNumber") String orderNumber);
+
+    /** 내 주문 목록 (정렬은 Pageable로) */
+    Page<Order> findByMemberId(Long memberId, Pageable pageable);
+
+    /** 진행 중인 주문(결제 완료 후 구매 확정·환불 전)이 있는지 (회원 탈퇴 전 검사) */
+    @Query("select case when count(o) > 0 then true else false end from Order o"
+            + " where o.member.id = :memberId and o.status = com.shop.domain.order.entity.OrderStatus.PAID")
+    boolean existsInProgress(@Param("memberId") Long memberId);
+
+    /**
+     * 자동 구매 확정 후보: 결제 완료 주문 중, 남은(취소되지 않은) 상품이 있고
+     * 남은 상품의 공동구매가 모두 기준 시각(deliveredBefore) 이전에 배송 완료된 주문.
+     */
+    @Query("select o.id from Order o"
+            + " where o.status = com.shop.domain.order.entity.OrderStatus.PAID"
+            + " and exists (select i.id from OrderItem i where i.order = o"
+            + "   and i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED)"
+            + " and not exists (select i2.id from OrderItem i2 join i2.groupBuy g where i2.order = o"
+            + "   and i2.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"
+            + "   and (g.deliveredAt is null or g.deliveredAt > :deliveredBefore))"
+            + " order by o.id")
+    List<Long> findAutoConfirmTargetIds(@Param("deliveredBefore") LocalDateTime deliveredBefore);
+}
