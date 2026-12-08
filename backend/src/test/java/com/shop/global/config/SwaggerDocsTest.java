@@ -2,6 +2,7 @@ package com.shop.global.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -60,5 +62,39 @@ class SwaggerDocsTest {
         assertThat(withdraw.get("description").asText()).contains("axios.delete(url, { data: { password } })");
         assertThat(paths.get("/api/admin/members").get("get").get("responses").get("403")
                 .get("description").asText()).contains("AUTH_004");
+    }
+
+    @Test
+    @DisplayName("Authorize는 HTTP bearer 방식: 토큰만 넣으면 Swagger UI가 'Bearer '를 붙인다 (README·프론트 안내와 일치)")
+    void bearerSchemeAddsPrefix() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode scheme = objectMapper.readTree(body).at("/components/securitySchemes/bearerAuth");
+
+        assertThat(scheme.get("type").asText()).isEqualTo("http");
+        assertThat(scheme.get("scheme").asText()).isEqualTo("bearer");
+        assertThat(scheme.get("bearerFormat").asText()).isEqualTo("JWT");
+    }
+
+    @Test
+    @DisplayName("Authorize에 'Bearer 토큰'까지 넣으면 헤더가 'Bearer Bearer …'가 되어 401 AUTH_003")
+    void doubleBearerPrefixIsRejected() throws Exception {
+        mockMvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer Bearer abc.def.ghi"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_003"));
+    }
+
+    @Test
+    @DisplayName("모든 API가 태그(컨트롤러 묶음)에 들어 있다")
+    void everyOperationHasTag() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode paths = objectMapper.readTree(body).get("paths");
+
+        paths.fields().forEachRemaining(path -> path.getValue().fields().forEachRemaining(operation ->
+                assertThat(operation.getValue().get("tags"))
+                        .as(operation.getKey().toUpperCase() + " " + path.getKey())
+                        .isNotNull()
+                        .isNotEmpty()));
     }
 }

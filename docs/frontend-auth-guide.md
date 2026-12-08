@@ -72,6 +72,12 @@ api.interceptors.request.use((config) => {
 - 로그인·회원가입·재발급과 상품·공동구매 조회(GET)는 토큰 없이도 됩니다. 토큰을 붙여도 문제는 없습니다.
 - 개발 서버 주소는 `http://localhost:5173`만 CORS가 허용돼 있습니다. 다른 포트를 쓰면 백엔드에 알려 주세요.
 
+**Swagger에서 시험할 때** (`http://localhost:8080/swagger-ui.html`)
+- 오른쪽 위 **Authorize**에는 **토큰 값만** 넣습니다 (`eyJhbGciOi...`). Swagger가 `Bearer `를 붙여 보냅니다.
+- `Bearer eyJ...`까지 넣으면 `Bearer Bearer eyJ...`가 되어 **401 `AUTH_003`**이 납니다.
+- 코드(axios)에서는 반대로 **직접 `Bearer `를 붙여야** 합니다 (위 예시).
+- 자물쇠는 회원가입·로그인·재발급만 없습니다. 상품·카테고리·공동구매 조회와 상품 리뷰 목록은 자물쇠가 보여도 토큰 없이 호출됩니다.
+
 ## 4. 토큰 만료(AUTH_002) 처리: axios 인터셉터
 
 흐름: 요청 → 401 `AUTH_002` → `POST /api/auth/reissue` `{ refreshToken }` → 새 토큰 저장 → **원래 요청 다시 보내기**
