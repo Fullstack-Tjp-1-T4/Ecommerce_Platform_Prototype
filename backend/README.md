@@ -25,6 +25,7 @@ copy .env.example .env
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | 값이 있으면 서버 시작 시 관리자 계정을 한 번 만듭니다 |
 | `CORS_ALLOWED_ORIGINS` | (선택) 프론트 주소, 쉼표로 여러 개. 없으면 `http://localhost:5173`. `.env.example`에는 주석으로만 있습니다. 빈 값으로 두면 모든 주소가 막힙니다 |
 | `SWAGGER_ENABLED` | (배포 전용) prod 프로필에서 Swagger를 켤지. 기본 `false` |
+| `DEV_USER_PASSWORD` | (선택, dev 프로필 전용) 시연용 회원 `user1~3@test.com`의 비밀번호. 영문·숫자 포함 8~20자. 비우면 만들지 않습니다 |
 
 ### 2. MySQL 준비
 
@@ -41,6 +42,8 @@ CREATE DATABASE shop DEFAULT CHARACTER SET utf8mb4;
 ```powershell
 .\gradlew.bat bootRun
 ```
+
+시연용 회원(`user1~3@test.com`)이 필요하면 `.env`에 `DEV_USER_PASSWORD`를 넣고 dev 프로필로 실행합니다: `.\gradlew.bat bootRun --args="--spring.profiles.active=dev"` (없는 회원만 만들고, prod·test에서는 만들지 않음)
 
 ### 4. API 확인 (Swagger)
 
