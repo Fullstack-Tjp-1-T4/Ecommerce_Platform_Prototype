@@ -28,7 +28,7 @@ public class GroupBuyService {
     /**
      * 공동구매 엔티티 조회 (다른 도메인에서도 사용).
      * 예: {@code GroupBuy groupBuy = groupBuyService.findGroupBuy(groupBuyId);}
-     * 없으면 GROUPBUY_001
+     * 없으면 GROUP_BUY_001
      */
     public GroupBuy findGroupBuy(Long groupBuyId) {
         return groupBuyRepository.findById(groupBuyId)
