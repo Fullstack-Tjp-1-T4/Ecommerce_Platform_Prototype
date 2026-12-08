@@ -1,0 +1,334 @@
+package com.shop.domain.payment.service;
+
+import com.shop.domain.cart.repository.CartItemRepository;
+import com.shop.domain.groupbuy.entity.GroupBuyStatus;
+import com.shop.domain.order.entity.Order;
+import com.shop.domain.order.entity.OrderItem;
+import com.shop.domain.order.entity.OrderStatus;
+import com.shop.domain.order.exception.OrderErrorCode;
+import com.shop.domain.order.repository.OrderItemRepository;
+import com.shop.domain.order.repository.OrderRepository;
+import com.shop.domain.order.service.GroupBuyParticipationService;
+import com.shop.domain.payment.client.TossPaymentResponse;
+import com.shop.domain.payment.client.TossPaymentsClient;
+import com.shop.domain.payment.client.TossPaymentsException;
+import com.shop.domain.payment.dto.PaymentConfirmRequest;
+import com.shop.domain.payment.dto.PaymentConfirmResponse;
+import com.shop.domain.payment.entity.Payment;
+import com.shop.domain.payment.entity.PaymentEvent;
+import com.shop.domain.payment.entity.PaymentLog;
+import com.shop.domain.payment.exception.PaymentErrorCode;
+import com.shop.domain.payment.exception.RefundFailedException;
+import com.shop.domain.payment.repository.PaymentLogRepository;
+import com.shop.domain.payment.repository.PaymentRepository;
+import com.shop.global.exception.CustomException;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 결제 승인·환불 (토스페이먼츠).
+ *
+ * 본 작업은 TransactionRunner.inTransaction(새 트랜잭션, READ_COMMITTED)으로 하고,
+ * 실패하면 그 트랜잭션이 완전히 끝난 뒤(잠금 해제·DB 연결 반납 후) 실패 기록·주문 FAILED·토스 보상 취소를 한다.
+ * (이유는 TransactionRunner 주석 참고)
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PaymentService {
+
+    /** 자동 환불이 실패하면 이 시간(분)이 지난 뒤 다음 스케줄러 실행에서 다시 시도한다. */
+    private static final int REFUND_RETRY_INTERVAL_MINUTES = 10;
+
+    private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
+    private final PaymentRepository paymentRepository;
+    private final PaymentLogRepository paymentLogRepository;
+    private final CartItemRepository cartItemRepository;
+    private final GroupBuyParticipationService participationService;
+    private final TossPaymentsClient tossPaymentsClient;
+    private final PaymentLogService paymentLogService;
+    private final TransactionRunner transactionRunner;
+
+    /**
+     * 결제 승인 (POST /api/payments/confirm, 설계서 9-3 흐름 ④~⑤). 한 트랜잭션으로 처리한다.
+     * 주문 잠금 → 금액 비교 → 판매 수량·참여 인원 증가 → 토스 승인 → 결제 저장·PAID → 장바구니 비움
+     * <ul>
+     *   <li>금액이 다르면 토스를 부르지 않고 PAYMENT_001</li>
+     *   <li>수량 부족·마감이면 토스를 부르지 않고 ORDER_002 / ORDER_003</li>
+     *   <li>토스 승인이 거절되면 PAYMENT_003</li>
+     *   <li>실패하면 전체 롤백 후 주문 FAILED + payment_log FAIL.
+     *       토스에서 승인됐을 수 있으면(응답 없음·승인 후 오류) 토스 취소 API로 보상한다.</li>
+     *   <li>이미 승인된 주문에 같은 paymentKey로 다시 요청하면(새로고침·중복 클릭) 저장된 결과를 그대로 돌려준다</li>
+     * </ul>
+     */
+    public PaymentConfirmResponse confirm(Long memberId, PaymentConfirmRequest request) {
+        ConfirmAttempt attempt = new ConfirmAttempt(request.paymentKey());
+        try {
+            return transactionRunner.inTransaction(() -> confirmInTransaction(memberId, request, attempt));
+        } catch (RuntimeException e) {
+            if (attempt.isStarted()) {
+                handleConfirmFailure(attempt); // 승인 트랜잭션이 끝나 잠금·DB 연결이 풀린 뒤
+            }
+            throw e;
+        }
+    }
+
+    private PaymentConfirmResponse confirmInTransaction(Long memberId, PaymentConfirmRequest request,
+                                                        ConfirmAttempt attempt) {
+        LocalDateTime now = LocalDateTime.now();
+        Order order = orderRepository.findByOrderNumberForUpdate(request.orderId())
+                .orElseThrow(() -> new CustomException(OrderErrorCode.ORDER_NOT_FOUND));
+        if (!order.isOwnedBy(memberId)) {
+            throw new CustomException(OrderErrorCode.NOT_ORDER_OWNER);
+        }
+        if (order.getStatus() != OrderStatus.PENDING) {
+            return alreadyProcessed(order, request.paymentKey());
+        }
+
+        // 여기부터 실패하면 트랜잭션이 끝난 뒤 handleConfirmFailure가 주문 FAILED·FAIL 로그(·토스 취소)를 처리한다
+        attempt.start(order.getId(), order.getOrderNumber());
+
+        // ① 금액 비교: 다르면 토스를 부르지 않는다
+        if (request.amount() != order.getTotalPrice()) {
+            attempt.fail(PaymentErrorCode.AMOUNT_MISMATCH.getCode(),
+                    "요청 금액 " + request.amount() + "원, 주문 금액 " + order.getTotalPrice() + "원");
+            throw new CustomException(PaymentErrorCode.AMOUNT_MISMATCH);
+        }
+
+        // ② 판매 수량·참여 인원 증가 (조건부 UPDATE). 수량 부족·마감이면 토스를 부르지 않는다
+        try {
+            participationService.join(order, now);
+        } catch (CustomException e) {
+            attempt.fail(e.getErrorCode().getCode(), e.getMessage());
+            throw e;
+        }
+
+        // ③ 토스 승인 (같은 주문은 같은 멱등키 → 토스에서 두 번 승인되지 않는다)
+        TossPaymentResponse toss;
+        attempt.tossMayHaveApproved = true;
+        try {
+            toss = tossPaymentsClient.confirm(request.paymentKey(), order.getOrderNumber(), order.getTotalPrice(),
+                    "confirm-" + order.getOrderNumber());
+        } catch (TossPaymentsException e) {
+            attempt.tossMayHaveApproved = e.isUnknownResult();
+            attempt.fail(e.getCode(), e.getMessage());
+            throw new CustomException(PaymentErrorCode.APPROVAL_FAILED, approvalFailedMessage(e.getMessage()));
+        }
+        if (!toss.isDone()) {
+            attempt.fail("NOT_DONE", "토스 결제 상태가 " + toss.status() + "입니다. (가상계좌 등 입금 대기 결제는 지원하지 않음)");
+            throw new CustomException(PaymentErrorCode.APPROVAL_FAILED,
+                    approvalFailedMessage("바로 결제가 끝나지 않는 결제수단입니다. 카드·간편결제로 다시 결제해 주세요."));
+        }
+        // 토스 승인 뒤 아래(커밋 포함)에서 실패하면 롤백 후 토스 결제를 취소한다 (보상 처리)
+        attempt.fail("DB_ERROR_AFTER_APPROVAL", "토스 승인 후 주문 처리 중 오류");
+
+        // ④ 결제 저장 → PAID → 장바구니 비움 → 승인 로그
+        Payment payment = paymentRepository.save(Payment.approve(order, request.paymentKey(), order.getTotalPrice(),
+                toss.method(), toLocalDateTime(toss.approvedAt(), now)));
+        order.markPaid();
+        clearCart(memberId, order);
+        paymentLogService.record(order, PaymentEvent.APPROVE, toss.status(),
+                "결제 승인 " + order.getTotalPrice() + "원 (" + toss.method() + ")");
+        log.info("결제 승인 완료: orderNumber={}, amount={}", order.getOrderNumber(), order.getTotalPrice());
+        return PaymentConfirmResponse.of(order, payment);
+    }
+
+    /**
+     * 토스 환불. 주문 트랜잭션 안에서 맨 마지막에 부른다.
+     * 호출 전에 주문·주문 상품 상태를 먼저 바꿔 두고, 토스 취소가 실패하면 RefundFailedException(PAYMENT_004)으로
+     * 그 변경까지 함께 롤백한다. 호출한 쪽은 트랜잭션이 끝난 뒤 recordRefundFailure로 실패를 기록한다.
+     * 같은 환불은 같은 멱등키로 보내서, 다시 시도해도 토스에서 두 번 환불되지 않는다.
+     *
+     * @param cancelAmount 이번에 환불할 금액 (원)
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void refund(Order order, int cancelAmount, String reason, String idempotencyKey, LocalDateTime now) {
+        Payment payment = paymentRepository.findByOrderId(order.getId())
+                .orElseThrow(() -> new IllegalStateException("결제 정보가 없는 주문입니다: orderId=" + order.getId()));
+        payment.cancel(order.getActiveAmount(), now);
+        try {
+            tossPaymentsClient.cancel(payment.getPaymentKey(), reason, (long) cancelAmount, idempotencyKey);
+        } catch (TossPaymentsException e) {
+            throw new RefundFailedException(order.getId(), e.getCode(),
+                    "환불 실패 " + cancelAmount + "원 (" + reason + "): " + e.getMessage(), e.getMessage());
+        }
+        paymentLogService.record(order, PaymentEvent.CANCEL, payment.getStatus().name(),
+                reason + " (" + cancelAmount + "원 환불)");
+    }
+
+    /** 환불 실패 기록. 환불하려던 트랜잭션이 롤백된 뒤에 부른다. */
+    public void recordRefundFailure(RefundFailedException e) {
+        paymentLogService.recordInNewTransaction(e.getOrderId(), PaymentEvent.FAIL, e.getTossCode(), e.getDetail());
+    }
+
+    /** 자동 환불 대상 주문 상품 ID (실패한 공동구매에 들어 있는 결제 완료 주문 상품) */
+    @Transactional(readOnly = true)
+    public List<Long> findRefundTargetIds() {
+        return orderItemRepository.findRefundTargetIds();
+    }
+
+    /**
+     * 실패(FAILED)한 공동구매의 주문 상품 1줄 자동 환불 (스케줄러가 상품마다 따로 부른다).
+     * 장바구니 주문이면 그 줄만 부분 환불하고, 남은 상품이 없으면 주문은 CANCELED가 된다.
+     * 판매 수량·참여 인원은 마감 당시 기록으로 남겨 두고 되돌리지 않는다.
+     * 환불이 실패하면 FAIL 로그를 남기고, 10분 뒤 스케줄러가 다시 시도한다.
+     *
+     * @return 이번에 환불했으면 true (이미 처리됐거나 재시도 대기 중이면 false)
+     */
+    public boolean refundFailedGroupBuyItem(Long orderItemId, LocalDateTime now) {
+        try {
+            return Boolean.TRUE.equals(
+                    transactionRunner.inTransaction(() -> refundFailedGroupBuyItemInTransaction(orderItemId, now)));
+        } catch (RefundFailedException e) {
+            recordRefundFailure(e);
+            throw e;
+        }
+    }
+
+    private boolean refundFailedGroupBuyItemInTransaction(Long orderItemId, LocalDateTime now) {
+        Long orderId = orderItemRepository.findOrderIdById(orderItemId).orElse(null);
+        if (orderId == null) {
+            return false;
+        }
+        Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+        if (order == null || order.getStatus() != OrderStatus.PAID) {
+            return false;
+        }
+        OrderItem item = order.getOrderItems().stream()
+                .filter(orderItem -> orderItem.getId().equals(orderItemId))
+                .findFirst()
+                .orElse(null);
+        if (item == null || !item.isActive() || item.getGroupBuy().getStatus() != GroupBuyStatus.FAILED) {
+            return false;
+        }
+        if (paymentLogRepository.existsByOrderIdAndEventAndCreatedAtAfter(orderId, PaymentEvent.FAIL,
+                now.minusMinutes(REFUND_RETRY_INTERVAL_MINUTES))) {
+            return false;
+        }
+
+        int amount = item.getAmount();
+        order.cancelItem(item);
+        refund(order, amount, "공동구매 목표 인원 미달로 자동 환불", "refund-item-" + orderItemId, now);
+        log.info("자동 환불 완료: orderNumber={}, orderItemId={}, amount={}", order.getOrderNumber(), orderItemId, amount);
+        return true;
+    }
+
+    /** 이미 처리된 주문. 같은 paymentKey로 다시 요청한 것이면 저장된 결과를 그대로 돌려준다. */
+    private PaymentConfirmResponse alreadyProcessed(Order order, String paymentKey) {
+        return paymentRepository.findByOrderId(order.getId())
+                .filter(payment -> payment.getPaymentKey().equals(paymentKey))
+                .map(payment -> PaymentConfirmResponse.of(order, payment))
+                .orElseThrow(() -> new CustomException(PaymentErrorCode.ALREADY_PROCESSED));
+    }
+
+    /** 결제한 공동구매를 장바구니에서 뺀다. (설계서: 결제 승인 시 장바구니 비움) */
+    private void clearCart(Long memberId, Order order) {
+        for (OrderItem item : order.getActiveItems()) {
+            cartItemRepository.findByMemberIdAndGroupBuyId(memberId, item.getGroupBuy().getId())
+                    .ifPresent(cartItemRepository::delete);
+        }
+    }
+
+    /**
+     * 결제 승인 실패 후처리 (승인 트랜잭션이 롤백된 뒤).
+     * ① 새 트랜잭션: 주문을 잠그고 아직 결제 대기면 FAILED로 바꾸고 FAIL 로그를 남긴다.
+     *    이후 같은 주문의 승인 요청은 PAYMENT_002로 막힌다.
+     * ② 토스에서 승인됐을 수 있으면 토스 결제를 취소(보상)하고 결과를 로그로 남긴다.
+     *    단, 그사이 다른 요청(새로고침 등)이 같은 paymentKey로 승인을 마쳐 결제가 저장됐다면 취소하지 않는다.
+     */
+    private void handleConfirmFailure(ConfirmAttempt attempt) {
+        log.warn("결제 승인 실패: orderNumber={}, code={}, message={}",
+                attempt.orderNumber, attempt.failCode, attempt.failMessage);
+        Boolean compensationNeeded = transactionRunner.inNewTransactionSafely(
+                "결제 승인 실패 기록 orderNumber=" + attempt.orderNumber, () -> recordConfirmFailure(attempt));
+        if (compensationNeeded == null) {
+            compensationNeeded = attempt.tossMayHaveApproved; // 기록에 실패해도 돈만 빠져나간 채로 두지 않는다
+        }
+        if (compensationNeeded) {
+            CompensationResult result = compensate(attempt);
+            paymentLogService.recordInNewTransaction(attempt.orderId, result.event(), result.resultCode(),
+                    result.message());
+        }
+    }
+
+    /** 실패 기록 (새 트랜잭션). 토스 보상 취소가 필요하면 true */
+    private boolean recordConfirmFailure(ConfirmAttempt attempt) {
+        Order order = orderRepository.findByIdForUpdate(attempt.orderId).orElse(null);
+        if (order == null) {
+            return attempt.tossMayHaveApproved;
+        }
+        if (order.getStatus() == OrderStatus.PENDING) {
+            order.markFailed();
+        }
+        paymentLogRepository.save(PaymentLog.of(order, PaymentEvent.FAIL, attempt.failCode, attempt.failMessage));
+        boolean approvedBySameKey = paymentRepository.findByOrderId(order.getId())
+                .map(payment -> payment.getPaymentKey().equals(attempt.paymentKey))
+                .orElse(false);
+        return attempt.tossMayHaveApproved && !approvedBySameKey;
+    }
+
+    /** 토스에서는 승인됐을 수 있는데 우리 DB는 롤백된 경우: 토스 결제를 전액 취소해서 돈만 빠져나간 채로 남지 않게 한다. */
+    private CompensationResult compensate(ConfirmAttempt attempt) {
+        try {
+            TossPaymentResponse canceled = tossPaymentsClient.cancel(attempt.paymentKey, "주문 처리 실패로 자동 취소",
+                    null, "compensate-" + attempt.orderNumber);
+            return new CompensationResult(PaymentEvent.CANCEL, canceled.status(), "승인 후 주문 처리 실패로 토스 결제 자동 취소");
+        } catch (TossPaymentsException e) {
+            log.error("[보상 취소 실패] 토스 개발자센터에서 결제를 직접 확인해야 합니다. orderNumber={}, code={}, message={}",
+                    attempt.orderNumber, e.getCode(), e.getMessage());
+            return new CompensationResult(PaymentEvent.FAIL, e.getCode(),
+                    "자동 취소 실패 (토스에서 결제 상태 직접 확인 필요): " + e.getMessage());
+        }
+    }
+
+    private static String approvalFailedMessage(String reason) {
+        return PaymentErrorCode.APPROVAL_FAILED.getMessage() + " (" + reason + ")";
+    }
+
+    /** 토스 승인 시각(+09:00 같은 시간대 포함)을 서버 시간대의 LocalDateTime으로 바꾼다. */
+    private static LocalDateTime toLocalDateTime(OffsetDateTime time, LocalDateTime fallback) {
+        return time == null ? fallback : time.atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+    }
+
+    /** 결제 승인 시도 상태. 승인 트랜잭션이 실패한 뒤 handleConfirmFailure에서 읽는다. */
+    private static final class ConfirmAttempt {
+
+        private final String paymentKey;
+        private Long orderId;
+        private String orderNumber;
+        private String failCode = "UNEXPECTED_ERROR";
+        private String failMessage = "결제 승인 처리 중 예상하지 못한 오류";
+        /** 토스 승인을 불렀고 승인됐을 가능성이 있음 → 실패하면 토스 취소로 정리한다 */
+        private boolean tossMayHaveApproved;
+
+        private ConfirmAttempt(String paymentKey) {
+            this.paymentKey = paymentKey;
+        }
+
+        /** 결제 대기 주문을 잠근 뒤 처리를 시작함 (이후 실패하면 후처리 대상) */
+        private void start(Long orderId, String orderNumber) {
+            this.orderId = orderId;
+            this.orderNumber = orderNumber;
+        }
+
+        private boolean isStarted() {
+            return orderId != null;
+        }
+
+        private void fail(String code, String message) {
+            this.failCode = code;
+            this.failMessage = message;
+        }
+    }
+
+    private record CompensationResult(PaymentEvent event, String resultCode, String message) {
+    }
+}
