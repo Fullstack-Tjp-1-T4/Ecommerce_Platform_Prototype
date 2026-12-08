@@ -234,7 +234,8 @@ public class Product extends BaseTimeEntity {   // created_at, updated_at 자동
 | Swagger, `/error` | 누구나 |
 | `GET /api/categories`, `GET /api/products/**`(상품 리뷰 목록 포함), `GET /api/group-buys/**` | 누구나 (조회만) |
 | `/api/admin/**` | ADMIN |
-| 그 외 전부 (장바구니·주문·결제·리뷰 작성·내 정보·로그아웃) | 로그인 (USER·ADMIN) |
+| `/api/reviews/**` (리뷰 작성·수정·삭제) | USER (ADMIN은 403). 수정·삭제는 작성자만 (리뷰 서비스에서 확인) |
+| 그 외 전부 (장바구니·주문·결제·내 정보·로그아웃) | 로그인 (USER·ADMIN) |
 
 API별 실제 권한은 `SecurityAccessTest`가 확인합니다. 새 API를 만들면 그 테스트 목록에도 한 줄 추가해 주세요.
 

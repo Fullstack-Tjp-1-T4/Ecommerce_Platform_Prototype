@@ -71,7 +71,9 @@ public class SecurityConfig {
                         .requestMatchers(DOCS_PUBLIC).permitAll()
                         .requestMatchers(HttpMethod.GET, GET_PUBLIC).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        // 그 밖(장바구니·주문·결제·리뷰 작성·내 정보·로그아웃)은 로그인만 필요 (설계서 7장). API별 확인: SecurityAccessTest
+                        // 리뷰 작성은 USER만 (설계서 7장). 수정·삭제의 작성자 확인은 리뷰 서비스가 한다
+                        .requestMatchers("/api/reviews/**").hasRole("USER")
+                        // 그 밖(장바구니·주문·결제·내 정보·로그아웃)은 로그인만 필요. API별 확인: SecurityAccessTest
                         .anyRequest().authenticated())
                 // @Component가 아닌 new로 만들어 넣는다 (서블릿 필터 이중 등록 방지)
                 .addFilterBefore(new JwtAuthenticationFilter(jwtProvider, tokenStore),

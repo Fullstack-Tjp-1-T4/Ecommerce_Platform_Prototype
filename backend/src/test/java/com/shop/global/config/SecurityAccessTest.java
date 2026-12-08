@@ -44,7 +44,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 /**
  * API별 권한 점검 (설계서 7장).
  * - 상품·카테고리·공동구매 조회, 상품 리뷰 목록: 누구나 → 비로그인 200
- * - 장바구니·주문·결제·리뷰 작성·내 정보·로그아웃: 로그인 → 비로그인 401 AUTH_005
+ * - 장바구니·주문·결제·내 정보·로그아웃: 로그인 → 비로그인 401 AUTH_005
+ * - 리뷰 작성·수정·삭제: USER → 비로그인 401 AUTH_005, ADMIN 403 AUTH_004
  * - /api/admin/**: ADMIN → USER 403 AUTH_004
  * 새 컨트롤러 API가 생기면 아래 목록에 한 줄 추가한다.
  */
@@ -114,8 +115,21 @@ class SecurityAccessTest {
                 Arguments.of("GET", "/api/group-buys/{g}"));
     }
 
-    /** 로그인이 필요한 API */
+    /** 로그인이 필요한 API 전체 (USER 전용 리뷰 API 포함) */
     static Stream<Arguments> loginApis() {
+        return Stream.concat(memberOrAdminApis(), reviewApis());
+    }
+
+    /** 리뷰 작성·수정·삭제: USER만 (설계서 7장). 수정·삭제의 작성자 확인은 리뷰 서비스 */
+    static Stream<Arguments> reviewApis() {
+        return Stream.of(
+                Arguments.of("POST", "/api/reviews"),
+                Arguments.of("PATCH", "/api/reviews/1"),
+                Arguments.of("DELETE", "/api/reviews/1"));
+    }
+
+    /** 로그인만 되면 USER·ADMIN 모두 호출 가능한 API */
+    static Stream<Arguments> memberOrAdminApis() {
         return Stream.of(
                 Arguments.of("POST", "/api/auth/logout"),
                 Arguments.of("GET", "/api/members/me"),
@@ -131,10 +145,7 @@ class SecurityAccessTest {
                 Arguments.of("GET", "/api/orders/1"),
                 Arguments.of("POST", "/api/orders/1/cancel"),
                 Arguments.of("POST", "/api/orders/1/confirm"),
-                Arguments.of("POST", "/api/payments/confirm"),
-                Arguments.of("POST", "/api/reviews"),
-                Arguments.of("PATCH", "/api/reviews/1"),
-                Arguments.of("DELETE", "/api/reviews/1"));
+                Arguments.of("POST", "/api/payments/confirm"));
     }
 
     /** 관리자 API */
@@ -184,16 +195,40 @@ class SecurityAccessTest {
     }
 
     @ParameterizedTest(name = "{0} {1} → 401/403 아님")
-    @MethodSource("loginApis")
-    @DisplayName("로그인 API는 ADMIN 토큰으로도 권한 오류가 나지 않는다 (리뷰 작성 포함)")
+    @MethodSource("memberOrAdminApis")
+    @DisplayName("리뷰를 뺀 로그인 API는 ADMIN 토큰으로도 권한 오류가 나지 않는다")
     void loginApiWithAdminToken(String method, String url) throws Exception {
-        memberRepository.save(Member.createAdmin("access-admin@test.com", passwordEncoder.encode(PASSWORD), "관리자"));
-        String adminToken = login("access-admin@test.com");
+        String adminToken = adminToken();
 
         int status = mockMvc.perform(build(method, url).header(HttpHeaders.AUTHORIZATION, adminToken))
                 .andReturn().getResponse().getStatus();
         // 401·403이 아니면 보안 필터는 통과한 것 (400 입력값 오류·404 없음 등은 서비스 단계의 결과)
         assertThat(status).isNotIn(401, 403);
+    }
+
+    @ParameterizedTest(name = "{0} {1} → 403 AUTH_004")
+    @MethodSource("reviewApis")
+    @DisplayName("리뷰 작성·수정·삭제는 ADMIN 토큰으로 403 AUTH_004 (USER 전용)")
+    void reviewApiWithAdminToken(String method, String url) throws Exception {
+        mockMvc.perform(build(method, url).header(HttpHeaders.AUTHORIZATION, adminToken()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTH_004"));
+    }
+
+    @ParameterizedTest(name = "{0} {1} → 401/403 아님")
+    @MethodSource("reviewApis")
+    @DisplayName("리뷰 작성·수정·삭제는 USER 토큰이면 보안 필터를 통과한다")
+    void reviewApiWithUserToken(String method, String url) throws Exception {
+        String userToken = login(saveUser("review-user@test.com", "리뷰유저"));
+
+        int status = mockMvc.perform(build(method, url).header(HttpHeaders.AUTHORIZATION, userToken))
+                .andReturn().getResponse().getStatus();
+        assertThat(status).isNotIn(401, 403);
+    }
+
+    private String adminToken() throws Exception {
+        memberRepository.save(Member.createAdmin("access-admin@test.com", passwordEncoder.encode(PASSWORD), "관리자"));
+        return login("access-admin@test.com");
     }
 
     private MockHttpServletRequestBuilder build(String method, String url) {
