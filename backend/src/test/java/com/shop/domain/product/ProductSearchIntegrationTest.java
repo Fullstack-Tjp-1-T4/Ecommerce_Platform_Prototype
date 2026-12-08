@@ -1,11 +1,14 @@
 package com.shop.domain.product;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
@@ -13,8 +16,11 @@ import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,6 +51,9 @@ class ProductSearchIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    ObjectMapper objectMapper;
 
     Category figure;
     Category sneakers;
@@ -183,6 +192,33 @@ class ProductSearchIntegrationTest {
                 .andExpect(jsonPath("$.data.content[0].productId").value(expired.getId().intValue()))
                 .andExpect(jsonPath("$.data.content[0].groupBuy.status").value("OPEN"))
                 .andExpect(jsonPath("$.data.content[0].groupBuy.dDay").value(-1));
+    }
+
+    @Test
+    @DisplayName("9. Swagger 문서: GET /api/products에 sort는 없고 page(기본 0)·size(기본 12)는 있다")
+    void swaggerHidesSortParam() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode parameters = objectMapper.readTree(body).at("/paths/~1api~1products/get/parameters");
+
+        Map<String, JsonNode> byName = new HashMap<>();
+        parameters.forEach(parameter -> byName.put(parameter.get("name").asText(), parameter));
+
+        assertThat(byName).doesNotContainKey("sort");
+        assertThat(byName).containsKeys("keyword", "categoryId", "itemCondition", "discontinued",
+                "groupBuyStatus", "sortBy", "page", "size");
+        assertThat(byName.get("page").at("/schema/default").asInt()).isEqualTo(0);
+        assertThat(byName.get("size").at("/schema/default").asInt()).isEqualTo(12);
+    }
+
+    @Test
+    @DisplayName("10. 숨긴 sort 값이 들어와도 무시하고 sortBy 기준으로 정렬한다")
+    void sortParamIsIgnored() throws Exception {
+        mockMvc.perform(get("/api/products").param("sort", "id,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].productId").value(
+                        contains(jordan.getId().intValue(), oldRobot.getId().intValue(), gundam.getId().intValue())));
     }
 
     /** 상태는 OPEN인데 마감 시각(어제)이 지난 공동구매를 가진 상품 (마감 처리 스케줄러가 아직 없는 상황) */
