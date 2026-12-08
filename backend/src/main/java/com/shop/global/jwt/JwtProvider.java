@@ -32,7 +32,8 @@ public class JwtProvider {
     private static final String CLAIM_TYPE = "type";
     private static final String TYPE_ACCESS = "access";
     private static final String TYPE_REFRESH = "refresh";
-    private static final int MIN_SECRET_LENGTH = 32;
+    /** HS256은 256비트(32바이트) 이상의 키가 필요하다 */
+    static final int MIN_SECRET_BYTES = 32;
 
     private final SecretKey key;
     private final Duration accessTokenValidity;
@@ -40,11 +41,19 @@ public class JwtProvider {
 
     public JwtProvider(JwtProperties properties) {
         String secret = properties.secret();
-        if (!StringUtils.hasText(secret) || secret.length() < MIN_SECRET_LENGTH) {
+        if (!StringUtils.hasText(secret)) {
             throw new IllegalStateException(
-                    "JWT_SECRET이 비어 있거나 32자보다 짧습니다. backend/.env에 JWT_SECRET을 설정하세요. (.env.example 참고)");
+                    "JWT_SECRET이 비어 있습니다. 로컬은 backend/.env, 배포 서버는 환경변수에 JWT_SECRET을 설정하세요. "
+                            + "(.env.example, backend/README \"배포 전 체크리스트\" 참고)");
         }
-        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (secretBytes.length < MIN_SECRET_BYTES) {
+            // 키 값은 메시지에 넣지 않는다 (로그에 남지 않게)
+            throw new IllegalStateException(
+                    "JWT_SECRET이 너무 짧습니다: " + secretBytes.length + "바이트 (최소 " + MIN_SECRET_BYTES
+                            + "바이트, 영문·숫자 기준 32자). backend/README \"배포 전 체크리스트\"의 키 생성 방법을 참고하세요.");
+        }
+        this.key = Keys.hmacShaKeyFor(secretBytes);
         this.accessTokenValidity = properties.accessTokenValidity();
         this.refreshTokenValidity = properties.refreshTokenValidity();
     }

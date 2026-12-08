@@ -18,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -101,8 +102,13 @@ public class MemberService {
         authService.logout(memberId, accessToken);
     }
 
-    /** 관리자용 회원 목록 */
-    public PageResponse<MemberResponse> getMembers(Pageable pageable) {
-        return PageResponse.from(memberRepository.findAll(pageable).map(MemberResponse::from));
+    /**
+     * 관리자용 회원 목록.
+     * @param keyword 이메일·닉네임 부분 일치 (null이나 빈 값이면 전체)
+     * @param includeDeleted true면 탈퇴 회원도 포함
+     */
+    public PageResponse<MemberResponse> getMembers(String keyword, boolean includeDeleted, Pageable pageable) {
+        String trimmed = StringUtils.hasText(keyword) ? keyword.trim() : null;
+        return PageResponse.from(memberRepository.search(trimmed, includeDeleted, pageable).map(MemberResponse::from));
     }
 }

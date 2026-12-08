@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,6 +17,7 @@ import com.shop.domain.member.dto.TokenResponse;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.entity.Role;
 import com.shop.domain.member.exception.MemberErrorCode;
+import com.shop.domain.member.loginattempt.LoginAttemptService;
 import com.shop.domain.member.repository.MemberRepository;
 import com.shop.global.exception.CustomException;
 import com.shop.global.exception.ErrorCode;
@@ -41,6 +43,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
+    private static final String IP = "203.0.113.10";
+
     @Mock
     MemberRepository memberRepository;
 
@@ -52,6 +56,9 @@ class AuthServiceTest {
 
     @Mock
     TokenStore tokenStore;
+
+    @Mock
+    LoginAttemptService loginAttemptService;
 
     @InjectMocks
     AuthService authService;
@@ -111,8 +118,22 @@ class AuthServiceTest {
             given(memberRepository.findByEmail("a@test.com")).willReturn(Optional.of(member));
             given(passwordEncoder.matches("wrong", "ENCODED")).willReturn(false);
 
-            assertErrorCode(() -> authService.login(new LoginRequest("a@test.com", "wrong")),
+            assertErrorCode(() -> authService.login(new LoginRequest("a@test.com", "wrong"), IP),
                     MemberErrorCode.LOGIN_FAILED);
+            verify(loginAttemptService).recordFailure("a@test.com", IP);
+            verify(loginAttemptService, never()).reset(anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("차단 중이면 AUTH_006, 회원 조회·비밀번호 확인을 하지 않는다")
+        void locked() {
+            willThrow(new CustomException(MemberErrorCode.TOO_MANY_LOGIN_ATTEMPTS))
+                    .given(loginAttemptService).checkNotLocked("a@test.com", IP);
+
+            assertErrorCode(() -> authService.login(new LoginRequest("a@test.com", "password123"), IP),
+                    MemberErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
+            verify(memberRepository, never()).findByEmail(anyString());
+            verify(loginAttemptService, never()).recordFailure(anyString(), anyString());
         }
 
         @Test
@@ -122,7 +143,7 @@ class AuthServiceTest {
             member.withdraw();
             given(memberRepository.findByEmail("a@test.com")).willReturn(Optional.of(member));
 
-            assertErrorCode(() -> authService.login(new LoginRequest("a@test.com", "password123")),
+            assertErrorCode(() -> authService.login(new LoginRequest("a@test.com", "password123"), IP),
                     MemberErrorCode.LOGIN_FAILED);
             verify(jwtProvider, never()).createAccessToken(anyLong(), any());
         }
@@ -135,11 +156,12 @@ class AuthServiceTest {
             given(passwordEncoder.matches("password123", "ENCODED")).willReturn(true);
             stubIssueTokens("new-access", "new-refresh");
 
-            TokenResponse response = authService.login(new LoginRequest("a@test.com", "password123"));
+            TokenResponse response = authService.login(new LoginRequest("a@test.com", "password123"), IP);
 
             assertThat(response.accessToken()).isEqualTo("new-access");
             assertThat(response.refreshToken()).isEqualTo("new-refresh");
             verify(tokenStore).saveRefreshToken(1L, "new-refresh", Duration.ofDays(14));
+            verify(loginAttemptService).reset("a@test.com", IP);
         }
     }
 
