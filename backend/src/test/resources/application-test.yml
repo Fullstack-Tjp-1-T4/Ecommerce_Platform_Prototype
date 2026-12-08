@@ -14,9 +14,9 @@ app:
   jwt:
     secret: test-only-jwt-secret-key-0123456789-abcdefghij
   login-attempt:
-    # 테스트 클래스끼리 같은 이메일(a@test.com)을 쓰므로, 실패 횟수가 쌓여 다른 테스트가 막히지 않게 크게 둔다.
-    # 로그인 시도 제한 자체는 LoginAttemptIntegrationTest에서 max-failures=5로 따로 확인한다.
-    max-failures: 1000
+    # 실제와 같은 한도. 테스트끼리 실패 횟수가 섞이지 않도록 테스트가 끝날 때마다 저장소를 비운다
+    # (support/InMemoryStoreCleanupListener, META-INF/spring.factories)
+    max-failures: 5
   admin:
     # 테스트에서는 관리자 자동 생성을 끈다 (AdminInitializer는 @Profile("!test"))
     email:

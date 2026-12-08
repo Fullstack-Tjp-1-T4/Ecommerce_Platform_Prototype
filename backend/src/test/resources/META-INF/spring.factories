@@ -1,0 +1,2 @@
+# 모든 스프링 테스트에 적용되는 리스너: 테스트가 끝날 때마다 메모리 토큰·로그인 실패 저장소를 비운다
+org.springframework.test.context.TestExecutionListener=com.shop.support.InMemoryStoreCleanupListener
