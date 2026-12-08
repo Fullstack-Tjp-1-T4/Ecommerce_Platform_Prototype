@@ -53,7 +53,7 @@ public class OrderController {
                     description = "AUTH_002 / AUTH_003 / AUTH_005",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
-                    description = "GROUPBUY_001 공동구매 없음 / MEMBER_002 회원 없음",
+                    description = "GROUP_BUY_001 공동구매 없음 / MEMBER_002 회원 없음",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
                     description = "ORDER_002 남은 수량 부족 / ORDER_003 참여할 수 없는 공동구매 (모집 중 아님·기간 아님)",

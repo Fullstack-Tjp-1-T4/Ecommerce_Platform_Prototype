@@ -720,7 +720,7 @@ class OrderPaymentIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ORDER_003"));
         createOrderRequest(buyer, List.of(Map.of("groupBuyId", 999_999L, "quantity", 1)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("GROUPBUY_001"));
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_001"));
         mockMvc.perform(post("/api/orders").header(HttpHeaders.AUTHORIZATION, buyer.token())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("items", List.of(item(groupBuy, 1)), "receiverName", "홍길동",
