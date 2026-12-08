@@ -55,6 +55,9 @@ app:
     allowed-origins:
       - http://localhost:5173
       - http://localhost:3000
+  toss:
+    # 토스페이먼츠 시크릿 키 (테스트 키만 사용). 비어 있어도 서버는 뜨지만 결제 승인·환불 요청은 실패한다.
+    secret-key: ${TOSS_SECRET_KEY:}
 
 logging:
   level:

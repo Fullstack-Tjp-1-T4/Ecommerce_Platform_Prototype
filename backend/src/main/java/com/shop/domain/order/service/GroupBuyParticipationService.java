@@ -1,0 +1,64 @@
+package com.shop.domain.order.service;
+
+import com.shop.domain.order.entity.Order;
+import com.shop.domain.order.entity.OrderItem;
+import com.shop.domain.order.exception.OrderErrorCode;
+import com.shop.domain.order.repository.GroupBuyStockRepository;
+import com.shop.domain.order.repository.OrderItemRepository;
+import com.shop.global.exception.CustomException;
+import java.time.LocalDateTime;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 공동구매 참여 수량·인원 변경 (백엔드C). group_buy의 current_count·participant_count는 여기서만 바꾼다.
+ * - 판매 수량(current_count): 결제 승인 시 +수량, 마감 전 참여 취소 시 -수량
+ * - 참여 인원(participant_count): 회원 1명당 1번만 센다. (12장 C12 제안: 같은 회원의 추가 참여는 수량만 늘어남)
+ * 여러 공동구매를 바꿀 때는 Order.getActiveItems()가 공동구매 ID 순으로 정렬해 주므로 잠금 순서가 항상 같다. (교착 방지)
+ */
+@Service
+@RequiredArgsConstructor
+public class GroupBuyParticipationService {
+
+    private final GroupBuyStockRepository groupBuyStockRepository;
+    private final OrderItemRepository orderItemRepository;
+
+    /**
+     * 결제 승인 시 참여 처리. 조건부 UPDATE가 0건이면 ORDER_002(남은 수량 부족) 또는
+     * ORDER_003(마감·모집 중 아님)을 던져 전체를 롤백한다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void join(Order order, LocalDateTime now) {
+        Long memberId = order.getMember().getId();
+        for (OrderItem item : order.getActiveItems()) {
+            Long groupBuyId = item.getGroupBuy().getId();
+            if (groupBuyStockRepository.increaseCurrentCount(groupBuyId, item.getQuantity(), now) == 0) {
+                throw new CustomException(groupBuyStockRepository.isJoinable(groupBuyId, now)
+                        ? OrderErrorCode.QUANTITY_EXCEEDED : OrderErrorCode.GROUP_BUY_NOT_JOINABLE);
+            }
+            if (!orderItemRepository.existsOtherParticipation(memberId, groupBuyId, order.getId())) {
+                groupBuyStockRepository.increaseParticipantCount(groupBuyId);
+            }
+        }
+    }
+
+    /**
+     * 마감 전 참여 취소 시 되돌리기. 처리하는 사이에 마감됐으면(조건부 UPDATE 0건) ORDER_005를 던져 전체를 롤백한다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void leave(Order order, List<OrderItem> items, LocalDateTime now) {
+        Long memberId = order.getMember().getId();
+        for (OrderItem item : items) {
+            Long groupBuyId = item.getGroupBuy().getId();
+            if (groupBuyStockRepository.decreaseCurrentCount(groupBuyId, item.getQuantity(), now) == 0) {
+                throw new CustomException(OrderErrorCode.NOT_CANCELABLE);
+            }
+            if (!orderItemRepository.existsOtherParticipation(memberId, groupBuyId, order.getId())) {
+                groupBuyStockRepository.decreaseParticipantCount(groupBuyId);
+            }
+        }
+    }
+}
