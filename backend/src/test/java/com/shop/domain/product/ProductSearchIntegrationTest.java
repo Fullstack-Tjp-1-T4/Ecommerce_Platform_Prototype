@@ -157,6 +157,43 @@ class ProductSearchIntegrationTest {
                 .andExpect(jsonPath("$.success").value(false));
     }
 
+    @Test
+    @DisplayName("7. 마감 임박순: 마감 시각이 지난 공동구매는 마감 전 공동구매 뒤, 공동구매 없는 상품은 맨 뒤")
+    void deadlineSortPutsExpiredBehind() throws Exception {
+        Product expired = saveProductWithExpiredOpenGroupBuy();
+
+        mockMvc.perform(get("/api/products").param("sortBy", "DEADLINE"))
+                .andExpect(jsonPath("$.data.content[*].productId").value(contains(
+                        oldRobot.getId().intValue(), gundam.getId().intValue(),
+                        expired.getId().intValue(), jordan.getId().intValue())));
+    }
+
+    @Test
+    @DisplayName("8. groupBuyStatus=OPEN은 상태가 OPEN이어도 마감 시각이 지났으면 제외")
+    void openFilterExcludesExpired() throws Exception {
+        Product expired = saveProductWithExpiredOpenGroupBuy();
+
+        mockMvc.perform(get("/api/products").param("groupBuyStatus", "OPEN"))
+                .andExpect(jsonPath("$.data.totalElements").value(2))
+                .andExpect(jsonPath("$.data.content[*].productId").value(
+                        contains(oldRobot.getId().intValue(), gundam.getId().intValue())));
+
+        // 필터 없이 보면 마감 지난 상품도 나오고, 대표 공동구매 상태는 그대로 OPEN
+        mockMvc.perform(get("/api/products").param("keyword", "마감 지난"))
+                .andExpect(jsonPath("$.data.content[0].productId").value(expired.getId().intValue()))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.status").value("OPEN"))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.dDay").value(-1));
+    }
+
+    /** 상태는 OPEN인데 마감 시각(어제)이 지난 공동구매를 가진 상품 (마감 처리 스케줄러가 아직 없는 상황) */
+    private Product saveProductWithExpiredOpenGroupBuy() {
+        Product expired = productRepository.save(
+                Product.create(figure, "마감 지난 피규어", "설명", null, ItemCondition.NEW));
+        groupBuyRepository.save(GroupBuy.create(expired, "일본", 10000, 50000, 20000, 10, 100,
+                LocalDateTime.now().minusDays(10), LocalDate.now().minusDays(1).atTime(23, 0)));
+        return expired;
+    }
+
     private GroupBuy saveGroupBuy(Product product, int itemPrice, int targetCount, int endInDays) {
         LocalDateTime endAt = LocalDate.now().plusDays(endInDays).atTime(23, 0);
         return groupBuyRepository.save(GroupBuy.create(product, "일본", itemPrice, 50000, 20000,

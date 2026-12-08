@@ -7,6 +7,8 @@ import static com.shop.domain.product.entity.QProduct.product;
 import com.querydsl.core.Tuple;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.CaseBuilder;
+import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
@@ -15,6 +17,7 @@ import com.shop.domain.groupbuy.entity.QGroupBuy;
 import com.shop.domain.product.dto.ProductSearchCondition;
 import com.shop.domain.product.dto.ProductSortType;
 import com.shop.domain.product.entity.ItemCondition;
+import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -27,14 +30,14 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
     private final JPAQueryFactory queryFactory;
 
     @Override
-    public Page<ProductSearchRow> search(ProductSearchCondition condition, Pageable pageable) {
+    public Page<ProductSearchRow> search(ProductSearchCondition condition, LocalDateTime now, Pageable pageable) {
         List<Tuple> tuples = queryFactory
                 .select(product, groupBuy)
                 .from(product)
                 .join(product.category, category).fetchJoin()
                 .leftJoin(groupBuy).on(latestGroupBuyOfProduct())
-                .where(searchConditions(condition))
-                .orderBy(orderBy(condition.sortBy()))
+                .where(searchConditions(condition, now))
+                .orderBy(orderBy(condition.sortBy(), now))
                 .offset(pageable.getOffset())
                 .limit(pageable.getPageSize())
                 .fetch();
@@ -47,7 +50,7 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
                 .select(product.count())
                 .from(product)
                 .leftJoin(groupBuy).on(latestGroupBuyOfProduct())
-                .where(searchConditions(condition));
+                .where(searchConditions(condition, now));
 
         return PageableExecutionUtils.getPage(content, pageable, countQuery::fetchOne);
     }
@@ -60,13 +63,13 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
                         JPAExpressions.select(sub.id.max()).from(sub).where(sub.product.eq(product))));
     }
 
-    private BooleanExpression[] searchConditions(ProductSearchCondition condition) {
+    private BooleanExpression[] searchConditions(ProductSearchCondition condition, LocalDateTime now) {
         return new BooleanExpression[]{
                 nameContains(condition.keyword()),
                 categoryIdEq(condition.categoryId()),
                 itemConditionEq(condition.itemCondition()),
                 discontinuedEq(condition.discontinued()),
-                groupBuyStatusEq(condition.groupBuyStatus())
+                groupBuyStatusEq(condition.groupBuyStatus(), now)
         };
     }
 
@@ -86,18 +89,36 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
         return discontinued == null ? null : product.isDiscontinued.eq(discontinued);
     }
 
-    private BooleanExpression groupBuyStatusEq(GroupBuyStatus status) {
-        return status == null ? null : groupBuy.status.eq(status);
+    /**
+     * 대표 공동구매 상태 필터. OPEN은 "상태가 OPEN이고 마감 시각(end_at)이 지금보다 뒤"인 것만.
+     * (마감 시각이 지나면 상태를 바꾸는 처리는 백엔드C 담당이라, 목록 조회에서만 걸러 낸다)
+     */
+    private BooleanExpression groupBuyStatusEq(GroupBuyStatus status, LocalDateTime now) {
+        if (status == null) {
+            return null;
+        }
+        if (status == GroupBuyStatus.OPEN) {
+            return groupBuy.status.eq(GroupBuyStatus.OPEN).and(groupBuy.endAt.after(now));
+        }
+        return groupBuy.status.eq(status);
+    }
+
+    /** 마감 임박순 묶음: 0 = 마감 전, 1 = 마감 시각이 지남, 2 = 공동구매 없음 (작은 묶음이 앞) */
+    private NumberExpression<Integer> deadlineGroup(LocalDateTime now) {
+        return new CaseBuilder()
+                .when(groupBuy.id.isNull()).then(2)
+                .when(groupBuy.endAt.after(now)).then(0)
+                .otherwise(1);
     }
 
     /** 정렬 기준 + 같으면 상품 id 큰 순 */
-    private OrderSpecifier<?>[] orderBy(ProductSortType sortType) {
+    private OrderSpecifier<?>[] orderBy(ProductSortType sortType, LocalDateTime now) {
         OrderSpecifier<Long> latest = product.id.desc();
         return switch (sortType) {
             case ACHIEVEMENT_RATE -> new OrderSpecifier<?>[]{
                     groupBuy.participantCount.multiply(100).divide(groupBuy.targetCount).desc().nullsLast(),
                     latest};
-            case DEADLINE -> new OrderSpecifier<?>[]{groupBuy.endAt.asc().nullsLast(), latest};
+            case DEADLINE -> new OrderSpecifier<?>[]{deadlineGroup(now).asc(), groupBuy.endAt.asc(), latest};
             case RATING -> new OrderSpecifier<?>[]{product.avgRating.desc(), product.reviewCount.desc(), latest};
             case LATEST -> new OrderSpecifier<?>[]{latest};
         };

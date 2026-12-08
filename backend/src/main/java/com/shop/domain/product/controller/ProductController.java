@@ -33,7 +33,7 @@ public class ProductController {
     @Operation(summary = "상품 목록",
             description = "검색·필터 조건은 모두 선택이며, 빼면 적용하지 않습니다. page는 0부터, 기본 size는 12입니다.<br>"
                     + "정렬은 sortBy로만 정합니다 (LATEST 최신순 / ACHIEVEMENT_RATE 모집률순 / DEADLINE 마감 임박순 / "
-                    + "RATING 평점순, 기본 LATEST). Pageable의 sort 값은 무시합니다.<br>"
+                    + "RATING 평점순, 기본 LATEST). 마감 임박순에서 마감 시각이 지난 공동구매는 뒤로 갑니다.<br>"
                     + "groupBuy는 상품의 가장 최근 공동구매 1건이며, 공동구매가 없으면 null입니다.")
     @GetMapping
     public ApiResponse<PageResponse<ProductListResponse>> getProducts(
@@ -41,7 +41,7 @@ public class ProductController {
             @Parameter(description = "카테고리 ID") @RequestParam(required = false) Long categoryId,
             @Parameter(description = "신상(NEW)·중고(USED)") @RequestParam(required = false) ItemCondition itemCondition,
             @Parameter(description = "true: 단종 상품만, false: 판매 중인 상품만") @RequestParam(required = false) Boolean discontinued,
-            @Parameter(description = "대표 공동구매 상태 (모집 중: OPEN)") @RequestParam(required = false) GroupBuyStatus groupBuyStatus,
+            @Parameter(description = "대표 공동구매 상태. OPEN은 마감 시각이 아직 지나지 않은 것만") @RequestParam(required = false) GroupBuyStatus groupBuyStatus,
             @Parameter(description = "정렬 기준 (기본 LATEST)") @RequestParam(required = false) ProductSortType sortBy,
             @ParameterObject @PageableDefault(size = 12) Pageable pageable) {
         ProductSearchCondition condition = new ProductSearchCondition(

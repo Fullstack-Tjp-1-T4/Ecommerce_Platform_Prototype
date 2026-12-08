@@ -10,6 +10,7 @@ import com.shop.domain.product.repository.ProductRepository;
 import com.shop.global.exception.CustomException;
 import com.shop.global.response.PageResponse;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -35,9 +36,10 @@ public class ProductService {
 
     /** 상품 목록 검색 (조건이 null이면 적용하지 않음). 카드에 대표 공동구매(가장 최근 1건) 요약을 붙인다. */
     public PageResponse<ProductListResponse> getProducts(ProductSearchCondition condition, Pageable pageable) {
-        LocalDate today = LocalDate.now();
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = now.toLocalDate();
         return PageResponse.from(
-                productRepository.search(condition, pageable).map(row -> ProductListResponse.of(row, today)));
+                productRepository.search(condition, now, pageable).map(row -> ProductListResponse.of(row, today)));
     }
 
     /** 상품 상세 */
