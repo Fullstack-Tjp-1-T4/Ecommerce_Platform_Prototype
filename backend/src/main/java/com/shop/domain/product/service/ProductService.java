@@ -1,5 +1,6 @@
 package com.shop.domain.product.service;
 
+import com.shop.domain.category.service.CategoryService;
 import com.shop.domain.product.dto.ProductDetailResponse;
 import com.shop.domain.product.dto.ProductListResponse;
 import com.shop.domain.product.dto.ProductSearchCondition;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProductService {
 
     private final ProductRepository productRepository;
+    private final CategoryService categoryService;
     private final ProductImageRepository productImageRepository;
 
     /**
@@ -34,8 +36,14 @@ public class ProductService {
                 .orElseThrow(() -> new CustomException(ProductErrorCode.PRODUCT_NOT_FOUND));
     }
 
-    /** 상품 목록 검색 (조건이 null이면 적용하지 않음). 카드에 대표 공동구매(가장 최근 1건) 요약을 붙인다. */
+    /**
+     * 상품 목록 검색 (조건이 null이면 적용하지 않음). 카드에 대표 공동구매(가장 최근 1건) 요약을 붙인다.
+     * 없는 categoryId면 CATEGORY_001
+     */
     public PageResponse<ProductListResponse> getProducts(ProductSearchCondition condition, Pageable pageable) {
+        if (condition.categoryId() != null) {
+            categoryService.findCategory(condition.categoryId());
+        }
         LocalDateTime now = LocalDateTime.now();
         LocalDate today = now.toLocalDate();
         return PageResponse.from(

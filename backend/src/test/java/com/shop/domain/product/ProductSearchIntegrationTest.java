@@ -221,6 +221,22 @@ class ProductSearchIntegrationTest {
                         contains(jordan.getId().intValue(), oldRobot.getId().intValue(), gundam.getId().intValue())));
     }
 
+    @Test
+    @DisplayName("11. 없는 categoryId는 404 CATEGORY_001, Swagger 응답 설명에도 표시")
+    void unknownCategory() throws Exception {
+        mockMvc.perform(get("/api/products").param("categoryId", "999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("CATEGORY_001"))
+                .andExpect(jsonPath("$.message").value("카테고리를 찾을 수 없습니다."));
+
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode responses = objectMapper.readTree(body).at("/paths/~1api~1products/get/responses");
+        assertThat(responses.at("/404/description").asText()).isEqualTo("CATEGORY_001: 존재하지 않는 카테고리");
+        assertThat(responses.has("200")).isTrue();
+    }
+
     /** 상태는 OPEN인데 마감 시각(어제)이 지난 공동구매를 가진 상품 (마감 처리 스케줄러가 아직 없는 상황) */
     private Product saveProductWithExpiredOpenGroupBuy() {
         Product expired = productRepository.save(
