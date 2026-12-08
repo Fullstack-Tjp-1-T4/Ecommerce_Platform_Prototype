@@ -1,0 +1,183 @@
+/* 주문 내역 (HTML 시안의 style.css를 옮김)
+   - 모든 규칙을 .order-history-page 안으로 한정해서 다른 페이지 CSS와 섞이지 않게 함
+   - 헤더는 프로젝트 공통 헤더(PageHeader)를 쓰므로 헤더 규칙은 뺌 */
+
+.order-history-page {
+    min-height: calc(100vh - 100px);
+    background-color: #F7F5FF;
+    font-family: "Pretendard", "Malgun Gothic", sans-serif;
+}
+
+.order-history-page * {
+    box-sizing: border-box;
+}
+
+.order-history-page a {
+    color: #000;
+    text-decoration: none;
+}
+
+.order-history-page button {
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.order-history-page .main {
+    width: 1200px;
+    margin: 0 auto;
+    padding-bottom: 80px;
+}
+
+.order-history-page .main {
+    width: min(1200px, calc(100% - 48px));
+}
+
+@media (max-width: 768px) {
+    .order-history-page .main {
+        width: calc(100% - 32px);
+    }
+
+}
+
+.order-history-page .main {
+    padding-top: 58px;
+}
+
+.order-history-page .history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 34px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.order-history-page .history-item {
+    position: relative;
+    display: flex;
+    gap: 32px;
+    min-height: 284px;
+    padding: 28px 20px 28px 44px;
+    background-color: #FFFFFF;
+}
+
+.order-history-page .item-img {
+    width: 217px;
+    height: 212px;
+    border-radius: 8px;
+    background-color: #F2F2F2;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.order-history-page .item-info {
+    padding-top: 20px;
+}
+
+.order-history-page .item-name {
+    margin: 0;
+    font-size: 22px;
+}
+
+.order-history-page .item-price {
+    margin: 22px 0 0;
+    font-size: 22px;
+    font-weight: 600;
+}
+
+.order-history-page .item-status {
+    position: absolute;
+    right: 20px;
+    bottom: 18px;
+    margin: 0;
+    font-size: 22px;
+}
+
+.order-history-page .buy-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 150px;
+    margin-top: 33px;
+    background-color: #000000;
+    color: #FFFFFF;
+    font-size: 34px;
+}
+
+.order-history-page .buy-btn:hover {
+    background-color: #222222;
+}
+
+@media (max-width: 1100px) {
+    .order-history-page .buy-btn {
+        height: 110px;
+        font-size: 28px;
+    }
+
+}
+
+@media (max-width: 768px) {
+    .order-history-page .main {
+        padding-top: 24px;
+        padding-bottom: 40px;
+    }
+
+    .order-history-page .history-list {
+        gap: 16px;
+    }
+
+    .order-history-page .history-item {
+        gap: 16px;
+        min-height: 0;
+        padding: 16px 16px 48px;
+    }
+
+    .order-history-page .item-img {
+        width: 110px;
+        height: 108px;
+    }
+
+    .order-history-page .item-info {
+        padding-top: 4px;
+    }
+
+    .order-history-page .item-name,
+    .order-history-page .item-price {
+        font-size: 16px;
+    }
+
+    .order-history-page .item-price {
+        margin-top: 10px;
+    }
+
+    .order-history-page .item-status {
+        right: 16px;
+        bottom: 14px;
+        font-size: 15px;
+    }
+
+    .order-history-page .buy-btn {
+        height: 64px;
+        margin-top: 20px;
+        font-size: 20px;
+    }
+
+}
+
+.order-history-page .blind {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+/* 상품 이미지가 없을 때 (MyPage와 같은 방식의 자리표시) */
+.order-history-page .item-img.empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #6D6880;
+}
