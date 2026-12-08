@@ -53,6 +53,11 @@ public class InMemoryTokenStore implements TokenStore {
         return get(BLACKLIST_PREFIX + accessToken).isPresent();
     }
 
+    /** 저장된 토큰을 모두 지운다. 테스트끼리 기록이 섞이지 않게 테스트가 끝날 때마다 부른다. (InMemoryStoreCleanupListener) */
+    public void clear() {
+        store.clear();
+    }
+
     private void put(String key, String value, Duration ttl) {
         if (ttl.isZero() || ttl.isNegative()) {
             return;
