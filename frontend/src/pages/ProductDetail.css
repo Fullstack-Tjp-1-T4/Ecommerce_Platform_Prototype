@@ -1,0 +1,304 @@
+.detail {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 30px 40px 60px;
+  color: #1f1b2e;
+}
+
+.detail-top {
+  display: flex;
+  gap: 32px;
+  align-items: flex-start;
+}
+
+.detail-gallery {
+  flex: 1;
+  min-width: 0;
+}
+
+.photo-img {
+  object-fit: cover;
+}
+
+.photo-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: gray;
+}
+
+.detail-main-photo {
+  width: 100%;
+  aspect-ratio: 6 / 5;
+  border-radius: 12px;
+}
+
+.detail-thumbs {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.detail-thumb-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.detail-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+}
+
+.detail-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-badges {
+  display: flex;
+  gap: 6px;
+}
+
+.detail-badge {
+  padding: 3px 9px;
+  font-size: 11px;
+  border-radius: 999px;
+}
+
+.detail-badge.purple { color: #6c47ff; background-color: #ebe8ff; }
+.detail-badge.green  { color: #15803d; background-color: #dcfce7; }
+
+.detail-name {
+  margin-top: 18px;
+  font-size: 22px;
+  font-weight: bold;
+}
+
+.detail-price {
+  margin-top: 18px;
+  font-size: 24px;
+  font-weight: bold;
+}
+
+.detail-progress {
+  margin-top: 14px;
+}
+
+.detail-progress-bar {
+  height: 5px;
+  border-radius: 999px;
+  background-color: #ebe8ff;
+  overflow: hidden;
+}
+
+.detail-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: #6c47ff;
+}
+
+.detail-progress-text {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #6b6880;
+}
+
+.detail-progress-text strong {
+  color: #6c47ff;
+}
+
+.detail-calc {
+  margin-top: 16px;
+  padding: 16px;
+  background-color: #f7f5ff;
+  border: 1px solid #e4e0f5;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.detail-calc-title {
+  font-size: 13px;
+  font-weight: bold;
+  margin-bottom: 4px;
+}
+
+.detail-calc-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #6b6880;
+}
+
+.detail-calc-row.total {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid #e4e0f5;
+  font-size: 14px;
+  font-weight: bold;
+  color: #1f1b2e;
+}
+
+.detail-calc-row.total span:last-child {
+  color: #15803d;
+}
+
+.detail-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.detail-like {
+  flex: 1;
+  height: 44px;
+  font-size: 13px;
+  color: #1f1b2e;
+  background-color: white;
+  border: 1px solid #e4e0f5;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.detail-like.active {
+  color: #e11d74;
+  border-color: #f9a8d4;
+}
+
+.detail-join {
+  flex: 2;
+  height: 44px;
+  font-size: 13px;
+  font-weight: bold;
+  color: white;
+  background-color: #6c47ff;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.detail-section {
+  margin-top: 40px;
+}
+
+.detail-section-title {
+  font-size: 18px;
+  font-weight: bold;
+  margin-bottom: 18px;
+}
+
+.detail-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.summary-card {
+  padding: 16px;
+  border: 1px solid #e4e0f5;
+  border-radius: 10px;
+}
+
+.summary-label {
+  font-size: 11px;
+  color: #6b6880;
+}
+
+.summary-value {
+  margin-top: 6px;
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.summary-value.green {
+  color: #15803d;
+}
+
+.summary-star {
+  color: #d97706;
+}
+
+.summary-bar {
+  margin-top: 10px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: #f1eff8;
+  overflow: hidden;
+}
+
+.summary-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: #d97706;
+}
+
+.review-list {
+  list-style: none;
+  padding: 0;
+  border-top: 1px solid #ece9f5;
+}
+
+.review {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px 0 28px;
+  border-bottom: 1px solid #ece9f5;
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.review-nickname {
+  font-size: 12px;
+}
+
+.review-meta {
+  font-size: 10px;
+  color: #6b6880;
+}
+
+.review-stars {
+  color: #d97706;
+}
+
+.review-saving {
+  padding: 3px 9px;
+  font-size: 10px;
+  color: #15803d;
+  background-color: #dcfce7;
+  border-radius: 999px;
+}
+
+.review-photos {
+  display: flex;
+  gap: 6px;
+}
+
+.review-photo {
+  width: 46px;
+  height: 46px;
+  border-radius: 6px;
+}
+
+.review-content {
+  font-size: 12px;
+  line-height: 1.9;
+  white-space: pre-line;
+}
