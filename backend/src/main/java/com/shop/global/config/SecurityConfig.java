@@ -44,8 +44,11 @@ public class SecurityConfig {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/error"
     };
 
-    /** 비회원도 GET 조회 가능 */
-    private static final String[] GET_PUBLIC = {
+    /**
+     * 비회원도 GET 조회 가능 (상품 리뷰 목록 GET /api/products/{productId}/reviews 포함).
+     * SwaggerConfig도 이 목록으로 자물쇠를 빼므로, 여기만 고치면 문서도 같이 맞춰진다.
+     */
+    static final String[] GET_PUBLIC = {
             "/api/categories", "/api/products/**", "/api/group-buys/**"
     };
 
@@ -71,7 +74,9 @@ public class SecurityConfig {
                         .requestMatchers(DOCS_PUBLIC).permitAll()
                         .requestMatchers(HttpMethod.GET, GET_PUBLIC).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // 리뷰 작성은 USER만 (설계서 7장). 수정·삭제의 작성자 확인은 리뷰 서비스가 한다
                         .requestMatchers("/api/reviews/**").hasRole("USER")
+                        // 그 밖(장바구니·주문·결제·내 정보·로그아웃)은 로그인만 필요. API별 확인: SecurityAccessTest
                         .anyRequest().authenticated())
                 // @Component가 아닌 new로 만들어 넣는다 (서블릿 필터 이중 등록 방지)
                 .addFilterBefore(new JwtAuthenticationFilter(jwtProvider, tokenStore),

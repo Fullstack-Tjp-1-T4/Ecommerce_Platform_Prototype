@@ -13,6 +13,7 @@
 6. [공통·회원·인증 에러 코드](#6-공통회원인증-에러-코드)
 7. [traceId로 로그 찾기](#7-traceid로-로그-찾기)
 8. [테스트에서 토큰 만들기](#8-테스트에서-토큰-만들기)
+9. [현재 시각과 시간대: Clock](#9-현재-시각과-시간대-clock)
 
 ---
 
@@ -78,10 +79,13 @@ HTTP 상태 고르는 기준
 | URL | 권한 |
 |---|---|
 | `/api/auth/signup`, `/api/auth/login`, `/api/auth/reissue` | 누구나 |
-| `GET /api/categories`, `GET /api/products/**`, `GET /api/group-buys/**` | 누구나 (조회만) |
+| `GET /api/categories`, `GET /api/products/**`(상품 리뷰 목록 포함), `GET /api/group-buys/**` | 누구나 (조회만) |
 | `/api/admin/**` | ADMIN |
-| `/api/reviews/**` | USER (ADMIN은 403) |
-| 그 외 전부 | 로그인 필요 (USER·ADMIN 모두) |
+| `/api/reviews/**` | USER (ADMIN은 403). 수정·삭제는 작성자만 (리뷰 서비스에서 확인) |
+| 그 외 전부 (장바구니·주문·결제 등) | 로그인 필요 (USER·ADMIN 모두) |
+
+- 리뷰 작성은 설계서 7장 기준 USER 전용입니다.
+- API별 권한은 `global/config/SecurityAccessTest`가 확인합니다. 새 API를 만들면 목록에 한 줄 추가해 주세요.
 
 - **관리자 API**는 URL을 `/api/admin/...`으로 시작하게 만들면 **설정을 바꾸지 않아도** ADMIN만 호출됩니다. (예: `AdminGroupBuyController`의 `/api/admin/group-buys`)
 - **비회원 공개 URL**이나 **USER만 허용** 같은 새 규칙이 필요하면 `SecurityConfig`를 직접 고치지 말고, 디스코드로 임지연에게 아래 3가지를 보내 주세요.
@@ -163,3 +167,28 @@ mockMvc.perform(get("/api/cart-items").header(HttpHeaders.AUTHORIZATION, "Bearer
 - 테스트는 `@ActiveProfiles("test")`로 H2 + 메모리 토큰 저장소를 씁니다. MySQL·Redis가 없어도 됩니다.
 - 메모리 토큰 저장소와 로그인 실패 기록은 **테스트 메서드가 끝날 때마다 자동으로 비워집니다** (`support/InMemoryStoreCleanupListener`). 그래서 테스트끼리 로그인 실패 횟수(한도 5번)나 로그아웃 기록이 섞이지 않습니다. 따로 비우는 코드는 필요 없습니다.
 - 예시: `AdminMemberIntegrationTest`, `MemberWithdrawalIntegrationTest`
+
+## 9. 현재 시각과 시간대: Clock
+
+**서버 시간은 한국 시간(Asia/Seoul)으로 고정**돼 있습니다 (`global/config/ServerTimeZone`).
+- 배포 서버나 CI가 UTC여도 앱이 시작할 때 JVM 기본 시간대를 Asia/Seoul로 바꿉니다. `main()`과 테스트(`@SpringBootTest`) 모두 적용됩니다.
+- DB(`hibernate.jdbc.time_zone`, `DB_URL`의 `serverTimezone`)와 JSON(`spring.jackson.time-zone`)도 Asia/Seoul입니다.
+
+**새 코드는 `LocalDateTime.now()` 대신 주입받은 `Clock`을 씁니다.**
+
+```java
+@Service
+@RequiredArgsConstructor
+public class SomeService {
+    private final Clock clock; // ClockConfig: Clock.system(Asia/Seoul)
+
+    public void doSomething() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        ...
+    }
+}
+```
+
+- 이유: 테스트에서 시간을 움직일 수 있습니다 (`TestClockConfig`의 `MutableClock.advance()`). `LocalDateTime.now()`를 쓰면 테스트 시계와 서버 시각이 어긋나 기간 검사가 엇갈립니다.
+- 테스트: `@Import(TestClockConfig.class)` 후 `MutableClock`을 주입받습니다. 시계는 고정된 날짜에서 시작하므로 테스트 데이터 시각은 `LocalDateTime.now(clock)` 기준으로 만듭니다.
+- 시간대 확인 테스트: `ServerTimeZoneTest`, `ServerTimeZoneIntegrationTest` (`./gradlew test -Duser.timezone=UTC`로 돌려도 통과)
