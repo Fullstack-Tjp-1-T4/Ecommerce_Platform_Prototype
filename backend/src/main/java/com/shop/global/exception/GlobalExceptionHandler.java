@@ -35,12 +35,20 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.fail(errorCode, e.getMessage()));
     }
 
-    /** @Valid 검증 실패 → "필드명: 이유" */
+    /** 여러 입력값 오류를 이어 붙이는 구분자. 메시지가 마침표로 끝나도 "…다., …"처럼 겹치지 않게 " / "를 쓴다 */
+    static final String FIELD_ERROR_DELIMITER = " / ";
+
+    /**
+     * @Valid 검증 실패 → "필드명: 이유". 여러 개면 필드 이름순으로 " / "로 이어 붙인다.
+     * 예: "email: 이메일 형식이 올바르지 않습니다. / password: 비밀번호는 …"
+     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException e) {
         String message = e.getBindingResult().getFieldErrors().stream()
                 .map(GlobalExceptionHandler::format)
-                .collect(Collectors.joining(", "));
+                .sorted() // 검증 순서는 실행마다 다를 수 있어 필드 이름순으로 고정
+                .distinct()
+                .collect(Collectors.joining(FIELD_ERROR_DELIMITER));
         return invalidInput(message);
     }
 
