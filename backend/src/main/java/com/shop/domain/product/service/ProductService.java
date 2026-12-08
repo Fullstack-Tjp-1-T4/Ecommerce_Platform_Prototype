@@ -2,12 +2,14 @@ package com.shop.domain.product.service;
 
 import com.shop.domain.product.dto.ProductDetailResponse;
 import com.shop.domain.product.dto.ProductListResponse;
+import com.shop.domain.product.dto.ProductSearchCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.exception.ProductErrorCode;
 import com.shop.domain.product.repository.ProductImageRepository;
 import com.shop.domain.product.repository.ProductRepository;
 import com.shop.global.exception.CustomException;
 import com.shop.global.response.PageResponse;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -31,10 +33,11 @@ public class ProductService {
                 .orElseThrow(() -> new CustomException(ProductErrorCode.PRODUCT_NOT_FOUND));
     }
 
-    /** 상품 목록 (categoryId가 null이면 전체) */
-    public PageResponse<ProductListResponse> getProducts(Long categoryId, Pageable pageable) {
+    /** 상품 목록 검색 (조건이 null이면 적용하지 않음). 카드에 대표 공동구매(가장 최근 1건) 요약을 붙인다. */
+    public PageResponse<ProductListResponse> getProducts(ProductSearchCondition condition, Pageable pageable) {
+        LocalDate today = LocalDate.now();
         return PageResponse.from(
-                productRepository.findAllWithCategory(categoryId, pageable).map(ProductListResponse::from));
+                productRepository.search(condition, pageable).map(row -> ProductListResponse.of(row, today)));
     }
 
     /** 상품 상세 */

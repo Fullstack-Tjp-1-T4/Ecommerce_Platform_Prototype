@@ -2,10 +2,12 @@ package com.shop.domain.product.dto;
 
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
+import com.shop.domain.product.repository.ProductSearchRow;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/** 상품 목록의 한 줄 */
+/** 상품 목록의 한 줄. groupBuy는 대표 공동구매(가장 최근 1건)이며, 공동구매가 없으면 null */
 public record ProductListResponse(
         Long productId,
         Long categoryId,
@@ -16,9 +18,11 @@ public record ProductListResponse(
         boolean discontinued,
         BigDecimal avgRating,
         int reviewCount,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        ProductGroupBuySummary groupBuy
 ) {
-    public static ProductListResponse from(Product product) {
+    public static ProductListResponse of(ProductSearchRow row, LocalDate today) {
+        Product product = row.product();
         return new ProductListResponse(
                 product.getId(),
                 product.getCategory().getId(),
@@ -29,7 +33,8 @@ public record ProductListResponse(
                 product.isDiscontinued(),
                 product.getAvgRating(),
                 product.getReviewCount(),
-                product.getCreatedAt()
+                product.getCreatedAt(),
+                row.groupBuy() == null ? null : ProductGroupBuySummary.of(row.groupBuy(), today)
         );
     }
 }
