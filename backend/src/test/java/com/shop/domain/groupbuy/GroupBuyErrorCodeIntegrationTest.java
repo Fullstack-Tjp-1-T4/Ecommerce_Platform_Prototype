@@ -10,12 +10,15 @@ import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
+import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.repository.MemberRepository;
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
+import com.shop.support.MutableClock;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
@@ -26,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,6 +42,7 @@ import org.springframework.test.web.servlet.ResultActions;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(TestClockConfig.class)
 class GroupBuyErrorCodeIntegrationTest {
 
     private static final String PASSWORD = "password123";
@@ -65,6 +70,9 @@ class GroupBuyErrorCodeIntegrationTest {
 
     @Autowired
     GroupBuyRepository groupBuyRepository;
+
+    @Autowired
+    MutableClock clock;
 
     Product product;
     String adminToken;
@@ -100,7 +108,7 @@ class GroupBuyErrorCodeIntegrationTest {
     @Test
     @DisplayName("2. 종료 일시가 시작 일시보다 빠르면 400 GROUP_BUY_002")
     void invalidPeriod() throws Exception {
-        LocalDateTime start = LocalDateTime.now().plusDays(5);
+        LocalDateTime start = LocalDateTime.now(clock).plusDays(5);
         createGroupBuy(10, 30, start, start.minusDays(1))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("GROUP_BUY_002"));
@@ -109,7 +117,7 @@ class GroupBuyErrorCodeIntegrationTest {
     @Test
     @DisplayName("3. 목표 인원이 한정 수량보다 크면 400 GROUP_BUY_003, 같으면 201")
     void targetCountGreaterThanMaxCount() throws Exception {
-        LocalDateTime start = LocalDateTime.now();
+        LocalDateTime start = LocalDateTime.now(clock);
         createGroupBuy(30, 10, start, start.plusDays(7))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("GROUP_BUY_003"));
@@ -122,7 +130,7 @@ class GroupBuyErrorCodeIntegrationTest {
     @DisplayName("4. 마감된 공동구매를 장바구니에 담으면 400 GROUP_BUY_004")
     void notPurchasable() throws Exception {
         GroupBuy closed = groupBuyRepository.save(GroupBuy.create(product, "일본", 10000, 50000, 20000,
-                10, 30, LocalDateTime.now().minusDays(10), LocalDateTime.now().minusDays(1)));
+                10, 30, LocalDateTime.now(clock).minusDays(10), LocalDateTime.now(clock).minusDays(1)));
 
         mockMvc.perform(post("/api/cart-items")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)
@@ -130,6 +138,42 @@ class GroupBuyErrorCodeIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("groupBuyId", closed.getId(), "quantity", 1))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("GROUP_BUY_004"));
+    }
+
+    @Test
+    @DisplayName("5. 시계 기준으로 이미 지난 종료 일시면 400 GROUP_BUY_002")
+    void endAtAlreadyPassed() throws Exception {
+        LocalDateTime now = LocalDateTime.now(clock);
+        createGroupBuy(10, 30, now.minusDays(3), now.minusMinutes(1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_002"));
+    }
+
+    @Test
+    @DisplayName("6. 장바구니 담기: 시작 전 GROUP_BUY_004 → 시작 후 201 → 마감 후 GROUP_BUY_004")
+    void purchasableOnlyDuringPeriod() throws Exception {
+        LocalDateTime now = LocalDateTime.now(clock);
+        GroupBuy groupBuy = groupBuyRepository.save(GroupBuy.create(product, "일본", 10000, 50000, 20000,
+                10, 30, now.plusHours(1), now.plusHours(3)));
+
+        addToCart(groupBuy)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_004"));
+
+        clock.advance(Duration.ofHours(2));
+        addToCart(groupBuy).andExpect(status().isCreated());
+
+        clock.advance(Duration.ofHours(2));
+        addToCart(groupBuy)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_004"));
+    }
+
+    private ResultActions addToCart(GroupBuy groupBuy) throws Exception {
+        return mockMvc.perform(post("/api/cart-items")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("groupBuyId", groupBuy.getId(), "quantity", 1))));
     }
 
     private ResultActions createGroupBuy(int targetCount, int maxCount, LocalDateTime startAt, LocalDateTime endAt)

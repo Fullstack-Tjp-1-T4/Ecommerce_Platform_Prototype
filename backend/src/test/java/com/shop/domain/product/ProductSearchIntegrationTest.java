@@ -11,14 +11,18 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
+import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
+import com.shop.support.MutableClock;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,6 +40,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(TestClockConfig.class)
 class ProductSearchIntegrationTest {
 
     @Autowired
@@ -54,6 +60,9 @@ class ProductSearchIntegrationTest {
 
     @Autowired
     ObjectMapper objectMapper;
+
+    @Autowired
+    MutableClock clock;
 
     Category figure;
     Category sneakers;
@@ -248,19 +257,49 @@ class ProductSearchIntegrationTest {
         assertThat(responses.has("200")).isTrue();
     }
 
+    @Test
+    @DisplayName("12. 시계를 마감 뒤로 보내면 OPEN 필터에서 빠지고 마감 임박순에서 뒤로 간다")
+    void expiresWhenClockPassesEndAt() throws Exception {
+        LocalDateTime now = LocalDateTime.now(clock);
+        Product soon = productRepository.save(Product.create(figure, "곧 마감 피규어", "설명", null, ItemCondition.NEW));
+        LocalDateTime endAt = now.plusHours(1);
+        groupBuyRepository.save(GroupBuy.create(soon, "일본", 10000, 50000, 20000, 10, 100,
+                now.minusDays(1), endAt));
+        long expectedDDay = ChronoUnit.DAYS.between(now.toLocalDate(), endAt.toLocalDate());
+
+        // 마감 1시간 전: 모집 중이고 마감이 가장 가깝다
+        mockMvc.perform(get("/api/products").param("groupBuyStatus", "OPEN"))
+                .andExpect(jsonPath("$.data.totalElements").value(3));
+        mockMvc.perform(get("/api/products").param("sortBy", "DEADLINE"))
+                .andExpect(jsonPath("$.data.content[0].productId").value(soon.getId().intValue()))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.dDay").value(expectedDDay));
+
+        clock.advance(Duration.ofHours(2));
+
+        // 마감 1시간 뒤: OPEN 필터에서 빠지고, 마감 전 상품들 뒤 · 공동구매 없는 상품 앞
+        mockMvc.perform(get("/api/products").param("groupBuyStatus", "OPEN"))
+                .andExpect(jsonPath("$.data.totalElements").value(2))
+                .andExpect(jsonPath("$.data.content[*].productId").value(
+                        contains(oldRobot.getId().intValue(), gundam.getId().intValue())));
+        mockMvc.perform(get("/api/products").param("sortBy", "DEADLINE"))
+                .andExpect(jsonPath("$.data.content[*].productId").value(contains(
+                        oldRobot.getId().intValue(), gundam.getId().intValue(),
+                        soon.getId().intValue(), jordan.getId().intValue())));
+    }
+
     /** 상태는 OPEN인데 마감 시각(어제)이 지난 공동구매를 가진 상품 (마감 처리 스케줄러가 아직 없는 상황) */
     private Product saveProductWithExpiredOpenGroupBuy() {
         Product expired = productRepository.save(
                 Product.create(figure, "마감 지난 피규어", "설명", null, ItemCondition.NEW));
         groupBuyRepository.save(GroupBuy.create(expired, "일본", 10000, 50000, 20000, 10, 100,
-                LocalDateTime.now().minusDays(10), LocalDate.now().minusDays(1).atTime(23, 0)));
+                LocalDateTime.now(clock).minusDays(10), LocalDate.now(clock).minusDays(1).atTime(23, 0)));
         return expired;
     }
 
     private GroupBuy saveGroupBuy(Product product, int itemPrice, int targetCount, int endInDays) {
-        LocalDateTime endAt = LocalDate.now().plusDays(endInDays).atTime(23, 0);
+        LocalDateTime endAt = LocalDate.now(clock).plusDays(endInDays).atTime(23, 0);
         return groupBuyRepository.save(GroupBuy.create(product, "일본", itemPrice, 50000, 20000,
-                targetCount, 100, LocalDateTime.now().minusDays(1), endAt));
+                targetCount, 100, LocalDateTime.now(clock).minusDays(1), endAt));
     }
 
     private void setParticipantCount(GroupBuy groupBuy, int count) {

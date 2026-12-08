@@ -10,6 +10,7 @@ import com.shop.domain.product.repository.ProductImageRepository;
 import com.shop.domain.product.repository.ProductRepository;
 import com.shop.global.exception.CustomException;
 import com.shop.global.response.PageResponse;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,7 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final CategoryService categoryService;
     private final ProductImageRepository productImageRepository;
+    private final Clock clock;
 
     /**
      * 상품 엔티티 조회 (다른 도메인에서도 사용).
@@ -44,7 +46,7 @@ public class ProductService {
         if (condition.categoryId() != null) {
             categoryService.findCategory(condition.categoryId());
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         LocalDate today = now.toLocalDate();
         return PageResponse.from(
                 productRepository.search(condition, now, pageable).map(row -> ProductListResponse.of(row, today)));

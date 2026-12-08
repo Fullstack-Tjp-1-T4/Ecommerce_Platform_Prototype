@@ -11,6 +11,7 @@ import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.service.ProductService;
 import com.shop.global.exception.CustomException;
 import com.shop.global.response.PageResponse;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -24,6 +25,7 @@ public class GroupBuyService {
 
     private final GroupBuyRepository groupBuyRepository;
     private final ProductService productService;
+    private final Clock clock;
 
     /**
      * 공동구매 엔티티 조회 (다른 도메인에서도 사용).
@@ -66,7 +68,7 @@ public class GroupBuyService {
 
     /** 종료 일시는 시작 일시보다 뒤이고, 아직 지나지 않아야 한다. */
     private void validatePeriod(LocalDateTime startAt, LocalDateTime endAt) {
-        if (!endAt.isAfter(startAt) || !endAt.isAfter(LocalDateTime.now())) {
+        if (!endAt.isAfter(startAt) || !endAt.isAfter(LocalDateTime.now(clock))) {
             throw new CustomException(GroupBuyErrorCode.INVALID_PERIOD);
         }
     }
