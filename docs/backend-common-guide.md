@@ -13,6 +13,7 @@
 6. [공통·회원·인증 에러 코드](#6-공통회원인증-에러-코드)
 7. [traceId로 로그 찾기](#7-traceid로-로그-찾기)
 8. [테스트에서 토큰 만들기](#8-테스트에서-토큰-만들기)
+9. [현재 시각과 시간대: Clock](#9-현재-시각과-시간대-clock)
 
 ---
 
@@ -166,3 +167,28 @@ mockMvc.perform(get("/api/cart-items").header(HttpHeaders.AUTHORIZATION, "Bearer
 - 테스트는 `@ActiveProfiles("test")`로 H2 + 메모리 토큰 저장소를 씁니다. MySQL·Redis가 없어도 됩니다.
 - 메모리 토큰 저장소와 로그인 실패 기록은 **테스트 메서드가 끝날 때마다 자동으로 비워집니다** (`support/InMemoryStoreCleanupListener`). 그래서 테스트끼리 로그인 실패 횟수(한도 5번)나 로그아웃 기록이 섞이지 않습니다. 따로 비우는 코드는 필요 없습니다.
 - 예시: `AdminMemberIntegrationTest`, `MemberWithdrawalIntegrationTest`
+
+## 9. 현재 시각과 시간대: Clock
+
+**서버 시간은 한국 시간(Asia/Seoul)으로 고정**돼 있습니다 (`global/config/ServerTimeZone`).
+- 배포 서버나 CI가 UTC여도 앱이 시작할 때 JVM 기본 시간대를 Asia/Seoul로 바꿉니다. `main()`과 테스트(`@SpringBootTest`) 모두 적용됩니다.
+- DB(`hibernate.jdbc.time_zone`, `DB_URL`의 `serverTimezone`)와 JSON(`spring.jackson.time-zone`)도 Asia/Seoul입니다.
+
+**새 코드는 `LocalDateTime.now()` 대신 주입받은 `Clock`을 씁니다.**
+
+```java
+@Service
+@RequiredArgsConstructor
+public class SomeService {
+    private final Clock clock; // ClockConfig: Clock.system(Asia/Seoul)
+
+    public void doSomething() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        ...
+    }
+}
+```
+
+- 이유: 테스트에서 시간을 움직일 수 있습니다 (`TestClockConfig`의 `MutableClock.advance()`). `LocalDateTime.now()`를 쓰면 테스트 시계와 서버 시각이 어긋나 기간 검사가 엇갈립니다.
+- 테스트: `@Import(TestClockConfig.class)` 후 `MutableClock`을 주입받습니다. 시계는 고정된 날짜에서 시작하므로 테스트 데이터 시각은 `LocalDateTime.now(clock)` 기준으로 만듭니다.
+- 시간대 확인 테스트: `ServerTimeZoneTest`, `ServerTimeZoneIntegrationTest` (`./gradlew test -Duser.timezone=UTC`로 돌려도 통과)

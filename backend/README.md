@@ -304,7 +304,11 @@ PR이 merge되면 다시 `git merge origin/develop`을 하고 다음 작업을 �
   - prod 프로필에서는 `JWT_SECRET`에 기본값을 두지 않습니다.
   - `application-prod.yml`은 `${JWT_SECRET}`(기본값 없음)이라 환경변수가 없으면 시작되지 않습니다. 값이 있어도 32바이트보다 짧으면 `JwtProvider`가 시작할 때 에러를 냅니다.
   - prod 프로필에서 `JWT_SECRET`이 `.env.example`의 개발용 키와 같으면 서버가 시작되지 않습니다. (`DevJwtSecretGuard`, 해시로 비교)
-- [ ] **`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 배포용 값으로 설정**: root 대신 `shop` DB 권한만 있는 계정을 씁니다.
+- [ ] **`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 배포용 값으로 설정**: root 대신 `shop` DB 권한만 있는 계정을 씁니다. `DB_URL`에 **`serverTimezone=Asia/Seoul`**을 꼭 넣습니다. (예: `.env.example`의 `DB_URL` 형식)
+- [ ] **서버 시간은 한국 시간(Asia/Seoul)으로 고정됩니다** (`ServerTimeZone`)
+  - 배포 서버·컨테이너가 UTC여도 앱이 시작할 때 JVM 기본 시간대를 Asia/Seoul로 바꿉니다. 따로 `-Duser.timezone`을 줄 필요는 없습니다.
+  - `LocalDateTime.now()`, 주입받은 `Clock`, DB 저장(`hibernate.jdbc.time_zone`), JSON(`spring.jackson.time-zone`)이 모두 한국 시각입니다.
+  - 확인: 서버 로그의 시각이 한국 시각인지 봅니다.
 - [ ] **`ADMIN_EMAIL`, `ADMIN_PASSWORD`를 배포용 값으로 설정**: 로컬과 다른 값을 쓰고, 비밀번호는 회원 규칙(영문·숫자 포함 8~20자)을 따릅니다.
 - [ ] **`SPRING_PROFILES_ACTIVE=prod`로 실행**: `application-prod.yml`이 켜지고, `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`·`JWT_SECRET`·`CORS_ALLOWED_ORIGINS`가 없으면 서버가 시작되지 않습니다.
 - [ ] **`CORS_ALLOWED_ORIGINS`에 실제 프론트 주소만** 넣습니다. (예: `https://shop.example.com`, `*` 불가)

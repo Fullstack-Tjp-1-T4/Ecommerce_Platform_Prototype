@@ -62,8 +62,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * - 공동구매 마감: API가 아니라 스케줄러가 하는 일이라, 스케줄러가 부르는 서비스 메서드를 직접 부른다. (test 프로필은 스케줄러 꺼짐)
  * - 토스 결제: 주문·결제 테스트와 같이 TossPaymentsClient를 Mockito로 대신한다. (실제 결제 요청은 나가지 않음)
  * 시간: 공통 시계(TestClockConfig의 MutableClock)를 실제 현재 시각까지 맞춘 뒤 advance()로 움직인다.
- * (주문·결제·배송은 아직 시스템 시각 LocalDateTime.now()를 써서, 시각뿐 아니라 시간대도 다를 수 있다.
- *  공통 시계는 Asia/Seoul, CI 서버는 UTC → 모집 기간을 두 현지 시각을 모두 포함하게 잡는다)
+ * (주문·결제·배송은 아직 시스템 시각 LocalDateTime.now()를 쓴다. 시간대는 ServerTimeZone이 Asia/Seoul로
+ *  고정하므로 CI(UTC)에서도 같지만, 공통 시계는 고정된 날짜에서 시작하므로 시각은 맞춰 줘야 한다)
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -132,17 +132,13 @@ class PurchaseFlowIntegrationTest {
         Product product = productRepository.save(
                 Product.create(category, "한정판 피규어", "흐름 테스트 상품", null, ItemCondition.NEW));
 
-        // 모집 기간은 공통 시계의 현지 시각(Asia/Seoul)과 시스템 현지 시각(CI는 UTC) 둘 다 포함하게 잡는다.
-        // 주문·결제는 LocalDateTime.now()(시스템 시간대)로 기간을 검사해서, 시간대가 다르면 9시간 어긋난다.
-        LocalDateTime clockNow = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
-        LocalDateTime systemNow = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
-        LocalDateTime startAt = (clockNow.isBefore(systemNow) ? clockNow : systemNow).minusHours(1);
-        LocalDateTime endAt = (clockNow.isAfter(systemNow) ? clockNow : systemNow).plusDays(1);
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
+        LocalDateTime endAt = now.plusDays(1);
         MvcResult created = perform(post("/api/admin/group-buys"), adminToken, Map.of(
                 "productId", product.getId(), "originCountry", "일본", "itemPrice", ITEM_PRICE,
                 "totalShippingFee", TOTAL_SHIPPING_FEE, "soloShippingFee", 15_000,
                 "targetCount", TARGET_COUNT, "maxCount", 10,
-                "startAt", startAt.toString(), "endAt", endAt.toString()))
+                "startAt", now.minusHours(1).toString(), "endAt", endAt.toString()))
                 .andExpect(status().isCreated())
                 .andReturn();
         long groupBuyId = data(created).asLong();
@@ -186,7 +182,7 @@ class PurchaseFlowIntegrationTest {
                 .andExpect(jsonPath("$.data.participantCount").value(TARGET_COUNT));
 
         // ===== 7. 공동구매 마감 (스케줄러 몫): 마감 시각 뒤로 시계를 옮겨 마감 → 목표 달성 SUCCESS =====
-        clock.advance(Duration.between(LocalDateTime.now(clock), endAt).plusMinutes(1));
+        clock.advance(Duration.ofDays(1).plusMinutes(1));
         assertThat(groupBuyStatusService.close(groupBuyId, LocalDateTime.now(clock)))
                 .contains(GroupBuyStatus.SUCCESS);
 
