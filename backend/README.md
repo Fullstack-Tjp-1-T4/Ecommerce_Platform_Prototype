@@ -128,7 +128,7 @@ return PageResponse.from(page.map(ProductResponse::from));
 ### 3. 에러 코드: 도메인별 enum 만들기
 
 한 파일을 여러 명이 고치면 merge 충돌이 나므로, **각자 자기 도메인 패키지에** `ErrorCode`를 구현한 enum을 만듭니다.
-코드 이름은 `도메인_번호` 형식입니다. (`PRODUCT_001`, `GROUPBUY_001`, `ORDER_001` …)
+코드 이름은 `도메인_번호` 형식입니다. (`PRODUCT_001`, `GROUP_BUY_001`, `ORDER_001` …)
 
 ```java
 package com.shop.domain.product.exception;
