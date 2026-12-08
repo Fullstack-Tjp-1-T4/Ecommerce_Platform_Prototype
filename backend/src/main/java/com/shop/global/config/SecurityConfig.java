@@ -44,8 +44,11 @@ public class SecurityConfig {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/error"
     };
 
-    /** 비회원도 GET 조회 가능 (상품 리뷰 목록 GET /api/products/{productId}/reviews 포함) */
-    private static final String[] GET_PUBLIC = {
+    /**
+     * 비회원도 GET 조회 가능 (상품 리뷰 목록 GET /api/products/{productId}/reviews 포함).
+     * SwaggerConfig도 이 목록으로 자물쇠를 빼므로, 여기만 고치면 문서도 같이 맞춰진다.
+     */
+    static final String[] GET_PUBLIC = {
             "/api/categories", "/api/products/**", "/api/group-buys/**"
     };
 

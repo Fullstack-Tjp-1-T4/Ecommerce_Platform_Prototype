@@ -85,6 +85,48 @@ class SwaggerDocsTest {
     }
 
     @Test
+    @DisplayName("공개 조회 API(카테고리·상품·공동구매·상품 리뷰 목록)는 자물쇠 없음, 같은 경로의 로그인 API는 자물쇠 유지")
+    void publicGetApisHaveNoLock() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode paths = objectMapper.readTree(body).get("paths");
+
+        for (String path : new String[] {"/api/categories", "/api/products", "/api/products/{productId}",
+                "/api/products/{productId}/reviews", "/api/group-buys", "/api/group-buys/{groupBuyId}"}) {
+            JsonNode security = paths.get(path).get("get").get("security");
+            assertThat(security).as("GET " + path).isNotNull();
+            assertThat(security.isEmpty()).as("GET " + path).isTrue();
+        }
+        // 로그인·관리자 API는 전역 자물쇠 그대로 (operation에 security 없음)
+        for (String[] api : new String[][] {{"/api/cart-items", "get"}, {"/api/orders/me", "get"},
+                {"/api/admin/members", "get"}, {"/api/admin/group-buys", "post"}, {"/api/reviews", "post"}}) {
+            assertThat(paths.get(api[0]).get(api[1]).has("security")).as(api[1] + " " + api[0]).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("자물쇠가 없는 GET API는 모두 토큰 없이 호출된다 (문서와 SecurityConfig가 같은 기준)")
+    void unlockedGetApisArePublic() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode paths = objectMapper.readTree(body).get("paths");
+
+        paths.fields().forEachRemaining(path -> {
+            JsonNode getOperation = path.getValue().get("get");
+            if (getOperation == null || !getOperation.has("security") || !getOperation.get("security").isEmpty()) {
+                return;
+            }
+            String url = path.getKey().replaceAll("\\{[^}]+}", "999999"); // 없는 ID: 404여도 401이 아니면 공개
+            try {
+                int status = mockMvc.perform(get(url)).andReturn().getResponse().getStatus();
+                assertThat(status).as("GET " + path.getKey()).isNotEqualTo(401);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
+    @Test
     @DisplayName("모든 API가 태그(컨트롤러 묶음)에 들어 있다")
     void everyOperationHasTag() throws Exception {
         String body = mockMvc.perform(get("/v3/api-docs"))

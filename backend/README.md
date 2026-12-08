@@ -51,7 +51,7 @@ CREATE DATABASE shop DEFAULT CHARACTER SET utf8mb4;
 - 로그인 API로 받은 `accessToken`을 오른쪽 위 **Authorize** 버튼에 넣으면 로그인이 필요한 API도 시험할 수 있습니다.
   - **토큰 값만** 넣습니다 (`eyJhbGciOi...`). Swagger가 `Authorization: Bearer <토큰>`으로 `Bearer `를 붙여 보냅니다. (HTTP bearer 방식)
   - `Bearer eyJ...`처럼 앞에 `Bearer`까지 넣으면 `Bearer Bearer eyJ...`로 보내져 **401 AUTH_003**이 납니다.
-  - 자물쇠 표시: 회원가입·로그인·재발급만 자물쇠가 없습니다. 상품·카테고리·공동구매 조회와 상품 리뷰 목록도 자물쇠가 보이지만 토큰 없이 호출됩니다.
+  - 자물쇠 표시: 회원가입·로그인·재발급과 공개 조회 API(카테고리·상품·공동구매 조회, 상품 리뷰 목록)는 자물쇠가 없고 토큰 없이 호출됩니다. 공개 조회 API의 자물쇠는 `SwaggerConfig`가 `SecurityConfig`의 공개 GET 경로(`GET_PUBLIC`) 기준으로 한 번에 뺍니다.
 
 ### 테스트
 
