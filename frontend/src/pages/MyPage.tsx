@@ -2,9 +2,11 @@ import { useState } from "react";
 import "./Home.css";
 import "./Mypage.css";
 import HeaderIcon from "../components/HeaderIcon";
-import { Search, Image as ImageIcon } from "lucide-react";
+import { Search, Image as ImageIcon, ChevronRight } from "lucide-react";
 import Category from "../components/Category";
 import Review from "../components/review";
+import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
+import useIsMobile from "../hooks/useIsMobile";
 
 
 const user = {
@@ -45,7 +47,16 @@ const statusClass: Record<OrderStatus, string> = {
 
 const placeholderColors = ["#fdf1c7", "#ebe8ff"];
 
+// 모바일 "계정" 목록: 보여줄 이름 → 메뉴
+const mobileAccountMenus = [
+  { label: "내 정보 수정", menu: "계정 설정" },
+  { label: "배송지 관리", menu: "배송지 관리" },
+  { label: "알림 설정", menu: "알림 설정" },
+  { label: "로그아웃", menu: "로그아웃" },
+];
+
 export default function MyPage() {
+  const isMobile = useIsMobile();
   const [title, setTitle] = useState("");
   const [menu, setMenu] = useState(menus[0]);
   const [tab, setTab] = useState<(typeof tabs)[number]>("전체");
@@ -67,6 +78,109 @@ export default function MyPage() {
     setReviewId(null);
   };
 
+  // ---------------- 모바일 (M5) ----------------
+  if (isMobile) {
+    // 리뷰 작성 화면 (M6): 자체 헤더가 있어서 그대로 보여줌
+    if (reviewOrder) {
+      return <Review target={reviewOrder} onCancel={() => setReviewId(null)} onSubmit={submitReview} />;
+    }
+
+    // 참여 내역 외의 메뉴: 아직 준비 중
+    if (menu !== "참여 내역") {
+      return (
+        <div className="m-page">
+          <MobileHeader title={menu} onBack={() => setMenu("참여 내역")} />
+          <p className="mypage-empty m-mypage-empty">{menu} 화면은 준비 중이에요.</p>
+          <MobileTabBar active="my" />
+        </div>
+      );
+    }
+
+    return (
+      <div className="m-page">
+        <MobileHeader title="마이페이지" />
+        <main className="m-mypage">
+          <div className="m-profile">
+            <span className="m-profile-avatar" />
+            <div className="m-profile-text">
+              <p className="m-profile-name">{user.nickname}</p>
+              <p className="m-profile-email">{user.email}</p>
+            </div>
+            <button type="button" className="m-profile-btn" onClick={() => setMenu("계정 설정")}>
+              계정 설정
+            </button>
+          </div>
+
+          <div className="saving-banner">
+            <p className="saving-label">누적 배송비 절감액</p>
+            <p className="saving-value">₩{totalSaving.toLocaleString()}</p>
+          </div>
+
+          <div className="m-chips">
+            {tabs.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`m-chip ${tab === t ? "active" : ""}`}
+                onClick={() => setTab(t)}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+
+          <h2 className="m-mypage-title">참여한 공동구매 내역</h2>
+          <ul className="order-list">
+            {visibleOrders.map((o, i) => (
+              <li key={o.id} className="order-card">
+                {o.image ? (
+                  <img src={o.image} alt={o.name} className="order-photo" />
+                ) : (
+                  <div
+                    className="order-photo empty"
+                    style={{ backgroundColor: placeholderColors[i % placeholderColors.length] }}
+                  >
+                    <ImageIcon size={24} />
+                  </div>
+                )}
+                <div className="order-info">
+                  <span className={`order-badge ${statusClass[o.status]}`}>{o.status}</span>
+                  <p className="order-name">{o.name}</p>
+                  <p className="order-saving">절감 ₩{o.saving.toLocaleString()}</p>
+                </div>
+                {o.status === "배송완료" && (
+                  <button
+                    type="button"
+                    className={`order-review-btn ${o.reviewed ? "done" : ""}`}
+                    disabled={o.reviewed}
+                    onClick={() => setReviewId(o.id)}
+                  >
+                    {o.reviewed ? "작성 완료" : "리뷰 작성"}
+                  </button>
+                )}
+              </li>
+            ))}
+            {visibleOrders.length === 0 && <li className="order-empty">해당하는 내역이 없어요.</li>}
+          </ul>
+
+          <h2 className="m-mypage-title">계정</h2>
+          <ul className="m-account">
+            {mobileAccountMenus.map((m) => (
+              <li key={m.label}>
+                <button type="button" onClick={() => setMenu(m.menu)}>
+                  {m.label}
+                  <ChevronRight size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </main>
+        <MobileTabBar active="my" />
+      </div>
+    );
+  }
+
+  // ---------------- PC ----------------
   return (
     <>
       <header className="App-header">

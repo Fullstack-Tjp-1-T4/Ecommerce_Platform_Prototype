@@ -9,3 +9,67 @@
   --color-surface: #F7F5FF;
   --color-line: #E4E0F5;
 }
+
+/* ===================== 모바일 공통 (useIsMobile일 때만 쓰는 클래스) ===================== */
+/* 하단 탭바(56px)에 내용이 가리지 않게 */
+.m-page {
+  min-height: 100vh;
+  padding-bottom: 72px;
+  color: #1f1b2e;
+  background-color: white;
+}
+
+/* 둥근 칩 버튼 (카테고리·상태·탭) */
+.m-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.m-chip {
+  flex-shrink: 0;
+  padding: 7px 16px;
+  font-size: 13px;
+  color: #3a3650;
+  background-color: #f7f5ff;
+  border: 1px solid #e4e0f5;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.m-chip.active {
+  color: white;
+  font-weight: bold;
+  background-color: #6c47ff;
+  border-color: #6c47ff;
+}
+
+/* 모바일 상품 카드 (Image 컴포넌트) 2열 */
+.m-page .product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 14px;
+  margin-top: 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.m-page .product-card {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+
+.m-page .product-card > :first-child {
+  width: 100%;
+  margin: 0;
+  border-radius: 12px;
+}
+
+.m-page .product-card .newproduct,
+.m-page .product-card .stating,
+.m-page .product-card .category-badge {
+  padding: 2px 8px;
+  font-size: 11px;
+}

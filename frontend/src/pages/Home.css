@@ -127,3 +127,94 @@
   padding: 3px 8px 3px 8px;
   font-size: 15px;
 }
+
+/* ===================== 모바일 메인 (M1) ===================== */
+.m-home {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+
+.m-home-search {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+  background-color: #f7f5ff;
+  border: 1px solid #e4e0f5;
+  border-radius: 10px;
+  outline: none;
+}
+
+.m-home-search:focus {
+  border-color: #6c47ff;
+}
+
+.m-home-banner {
+  padding: 22px 18px;
+  color: white;
+  background-color: #6c47ff;
+  border-radius: 14px;
+}
+
+.m-home-banner-label,
+.m-home-banner-desc {
+  font-size: 12px;
+}
+
+.m-home-banner-value {
+  margin: 6px 0 8px;
+  font-size: 30px;
+  font-weight: bold;
+}
+
+.m-home-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.m-home-steps li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 2px;
+  font-size: 12px;
+  text-align: center;
+  border: 1px solid #e4e0f5;
+  border-radius: 10px;
+}
+
+.m-home-steps span {
+  font-size: 11px;
+  font-weight: bold;
+  color: #6c47ff;
+}
+
+.m-home-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.m-home-section-head h2 {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.m-home-section-head a {
+  font-size: 13px;
+  color: #6b6880;
+}
+
+.m-home-empty {
+  padding: 24px 0;
+  font-size: 13px;
+  text-align: center;
+  color: #8a86a0;
+}
