@@ -54,4 +54,9 @@ public class InMemoryLoginAttemptStore implements LoginAttemptStore {
     public void reset(String key) {
         store.remove(key);
     }
+
+    /** 기록을 모두 지운다. 테스트끼리 실패 횟수가 섞이지 않게 테스트가 끝날 때마다 부른다. (InMemoryStoreCleanupListener) */
+    public void clear() {
+        store.clear();
+    }
 }

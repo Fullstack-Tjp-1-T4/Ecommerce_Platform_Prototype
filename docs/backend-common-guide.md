@@ -129,7 +129,7 @@ public class OrderWithdrawalValidator implements MemberWithdrawalValidator {
 | MEMBER_005 | 400 | 관리자 계정은 탈퇴할 수 없습니다. | 회원 탈퇴 |
 | AUTH_006 | 429 | 로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요. | 같은 이메일+IP로 5번 연속 로그인 실패 → 10분 차단 (다른 IP는 영향 없음) |
 
-다른 도메인 코드(PRODUCT·GROUPBUY·CART·REVIEW·ORDER·PAYMENT)는 각 도메인 `exception` 패키지와 Swagger에서 확인합니다.
+다른 도메인 코드(CATEGORY·PRODUCT·GROUP_BUY·CART·REVIEW·ORDER·PAYMENT)는 각 도메인 `exception` 패키지와 Swagger에서 확인합니다.
 
 ## 7. traceId로 로그 찾기
 
@@ -161,5 +161,5 @@ mockMvc.perform(get("/api/cart-items").header(HttpHeaders.AUTHORIZATION, "Bearer
 ```
 
 - 테스트는 `@ActiveProfiles("test")`로 H2 + 메모리 토큰 저장소를 씁니다. MySQL·Redis가 없어도 됩니다.
-- 테스트 프로필은 로그인 실패 제한을 크게(1000번) 두었습니다. 제한 자체는 `LoginAttemptIntegrationTest`에서 확인합니다.
+- 메모리 토큰 저장소와 로그인 실패 기록은 **테스트 메서드가 끝날 때마다 자동으로 비워집니다** (`support/InMemoryStoreCleanupListener`). 그래서 테스트끼리 로그인 실패 횟수(한도 5번)나 로그아웃 기록이 섞이지 않습니다. 따로 비우는 코드는 필요 없습니다.
 - 예시: `AdminMemberIntegrationTest`, `MemberWithdrawalIntegrationTest`

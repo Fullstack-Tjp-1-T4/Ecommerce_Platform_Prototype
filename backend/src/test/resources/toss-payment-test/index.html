@@ -1,0 +1,511 @@
+<!doctype html>
+<!--
+  토스 테스트 결제 페이지 (백엔드C 수동 테스트용, 운영 코드에 포함되지 않음)
+  - 띄우기: backend 폴더에서  python -m http.server 5173 --directory src/test/resources/toss-payment-test
+            → 브라우저로 http://localhost:5173 (CORS 허용 주소라서 127.0.0.1이 아니라 localhost로 연다)
+  - 키: 테스트 클라이언트 키(test_ck_)는 화면 입력칸에 넣는다. 이 파일에 키를 적지 않는다.
+        서버 .env의 TOSS_SECRET_KEY는 같은 세트의 테스트 시크릿 키(test_sk_)여야 한다.
+  - 자세한 사용법: 같은 폴더의 README.md
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>토스 테스트 결제 (백엔드C 수동 테스트)</title>
+<script src="https://js.tosspayments.com/v2/standard"></script>
+<style>
+  body { font-family: "Malgun Gothic", system-ui, sans-serif; margin: 24px auto; max-width: 980px; padding: 0 16px; color: #222; }
+  h1 { font-size: 20px; }
+  h1 small { font-size: 13px; color: #666; font-weight: normal; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  section { border: 1px solid #ddd; border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
+  label { display: inline-block; margin: 4px 12px 4px 0; font-size: 14px; }
+  input { padding: 4px 6px; font-size: 14px; }
+  input.wide { width: 340px; }
+  button { padding: 5px 12px; font-size: 14px; cursor: pointer; margin: 4px 4px 4px 0; }
+  .note { color: #555; font-size: 13px; margin: 6px 0; }
+  .warn { color: #b00020; }
+  .ok { color: #0a7d32; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; }
+  th, td { border-bottom: 1px solid #eee; padding: 4px 6px; text-align: left; }
+  pre { background: #f6f8fa; padding: 8px; border-radius: 6px; overflow: auto; font-size: 12px; max-height: 320px; margin: 4px 0; }
+  .entry { border-top: 1px dashed #ccc; padding-top: 6px; margin-top: 6px; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>토스 테스트 결제 <small>백엔드C 수동 테스트용 · 테스트 키 전용</small></h1>
+<p class="note">순서: 로그인 → 공동구매 고르기 → 주문 만들기(PENDING) → 결제창 → 돌아오면 바로 승인 요청(POST /api/payments/confirm) → 주문 확인 · 참여 취소(환불)</p>
+<p id="originWarn" class="note warn" hidden></p>
+
+<section>
+  <h2>1. 서버</h2>
+  <label>API 주소 <input id="apiBase" class="wide" value="http://localhost:8080"></label>
+</section>
+
+<section>
+  <h2>2. 로그인</h2>
+  <label>이메일 <input id="email" autocomplete="username"></label>
+  <label>비밀번호 <input id="password" type="password" autocomplete="current-password"></label>
+  <button id="btnLogin">로그인</button>
+  <button id="btnForget">토큰 지우기</button>
+  <p id="loginState" class="note">로그인 전</p>
+</section>
+
+<section>
+  <h2>3. 공동구매 고르기</h2>
+  <button id="btnGroupBuys">모집 중(OPEN) 목록 불러오기</button>
+  <div id="groupBuys" class="note"></div>
+</section>
+
+<section>
+  <h2>4. 주문 만들기</h2>
+  <label>공동구매 ID <input id="groupBuyId" size="6"></label>
+  <label>수량 <input id="quantity" size="4" value="1"></label><br>
+  <label>받는 분 <input id="receiverName" value="홍길동"></label>
+  <label>휴대폰 <input id="receiverPhone" value="010-1234-5678"></label>
+  <label>주소 <input id="address" class="wide" value="서울특별시 중구 세종대로 110"></label><br>
+  <button id="btnOrder">주문 만들기</button>
+  <p id="orderState" class="note">만든 주문 없음</p>
+</section>
+
+<section>
+  <h2>5. 결제하기 (토스 결제창)</h2>
+  <label>테스트 클라이언트 키 <input id="clientKey" class="wide" placeholder="test_ck_로 시작 (개발자센터 → API 키)"></label>
+  <button id="btnPay">결제창 열기</button>
+  <p class="note">카드 · 간편결제 통합결제창만 엽니다(서버가 가상계좌를 지원하지 않음). 테스트 키라 실제 돈은 빠지지 않습니다.</p>
+</section>
+
+<section>
+  <h2>6. 결제 결과와 승인</h2>
+  <p id="result" class="note">아직 결과 없음</p>
+  <button id="btnConfirm" hidden>승인 다시 요청</button>
+</section>
+
+<section>
+  <h2>7. 주문 확인 · 참여 취소</h2>
+  <button id="btnDetail">주문 상세</button>
+  <button id="btnMyOrders">내 주문 목록</button><br>
+  <label>취소 사유 <input id="cancelReason" class="wide" value="테스트 결제 취소"></label>
+  <button id="btnCancel">참여 취소(환불)</button>
+</section>
+
+<section>
+  <h2>기록 <button id="btnClearLog">지우기</button></h2>
+  <div id="log"></div>
+</section>
+
+<script>
+"use strict";
+
+/** 백엔드 app.cors.allowed-origins 에 들어 있어야 API를 부를 수 있다 (5173은 어느 설정에서나 기본으로 허용) */
+const ALLOWED_ORIGINS = ["http://localhost:5173", "http://localhost:3000"];
+
+/** 결제창에 다녀오는 동안(페이지 이동) 값을 유지하려고 sessionStorage에 둔다. 탭을 닫으면 사라진다 */
+const KEY = {
+  apiBase: "tossTest.apiBase",
+  token: "tossTest.token",
+  email: "tossTest.email",
+  clientKey: "tossTest.clientKey",
+  customerKey: "tossTest.customerKey",
+  order: "tossTest.order",
+  groupBuyId: "tossTest.groupBuyId",
+  lastSuccess: "tossTest.lastSuccess",
+};
+
+const $ = (id) => document.getElementById(id);
+
+const store = {
+  get: (key) => sessionStorage.getItem(key),
+  set: (key, value) => (value == null ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, value)),
+  getJson: (key) => {
+    const value = sessionStorage.getItem(key);
+    return value ? JSON.parse(value) : null;
+  },
+  setJson: (key, value) => (value == null ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, JSON.stringify(value))),
+};
+
+class ApiError extends Error {
+  constructor(status, body) {
+    super(body && body.message ? body.message : "HTTP " + status);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+function apiBase() {
+  return $("apiBase").value.trim().replace(/\/+$/, "");
+}
+
+function won(value) {
+  return Number(value).toLocaleString("ko-KR") + "원";
+}
+
+function errorText(error) {
+  if (error instanceof ApiError && error.body) {
+    return error.body.code + " " + error.body.message;
+  }
+  return String(error && error.message ? error.message : error);
+}
+
+function setText(id, text, cls) {
+  const element = $(id);
+  element.textContent = text;
+  element.className = "note" + (cls ? " " + cls : "");
+}
+
+/** 기록 패널. 서버 응답은 textContent로만 넣는다(HTML로 해석하지 않음) */
+function log(title, detail, cls) {
+  const entry = document.createElement("div");
+  entry.className = "entry";
+  const head = document.createElement("div");
+  head.textContent = new Date().toLocaleTimeString("ko-KR") + "  " + title;
+  if (cls) head.className = cls;
+  entry.appendChild(head);
+  if (detail !== undefined && detail !== null) {
+    const pre = document.createElement("pre");
+    pre.textContent = typeof detail === "string" ? detail : JSON.stringify(detail, null, 2);
+    entry.appendChild(pre);
+  }
+  $("log").prepend(entry);
+}
+
+/** 백엔드 호출. 응답 형식은 { success, code, message, data } */
+async function api(method, path, body, useToken = true) {
+  const headers = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const token = store.get(KEY.token);
+  if (useToken && token) headers.Authorization = "Bearer " + token;
+
+  let response;
+  try {
+    response = await fetch(apiBase() + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    log(method + " " + path + " → 연결 실패",
+        "서버가 켜져 있는지, 이 페이지를 CORS 허용 주소(" + ALLOWED_ORIGINS.join(", ") + ")로 열었는지 확인하세요.\n" + error,
+        "warn");
+    throw error;
+  }
+
+  let json = null;
+  try {
+    json = await response.json();
+  } catch (ignored) {
+    // 본문이 없거나 JSON이 아님
+  }
+  const traceId = response.headers.get("X-Trace-Id");
+  const ok = response.ok && json !== null && json.success !== false;
+  log(method + " " + path + " → " + response.status + (traceId ? "  (traceId " + traceId + ")" : ""), json, ok ? "ok" : "warn");
+  if (!ok) throw new ApiError(response.status, json);
+  return json.data;
+}
+
+// ===== 1. 서버 =====
+
+function checkOrigin() {
+  if (ALLOWED_ORIGINS.includes(location.origin)) return;
+  const warn = $("originWarn");
+  warn.hidden = false;
+  warn.textContent = "지금 주소(" + location.origin + ")는 백엔드 CORS 허용 목록에 없어 API 호출이 막힙니다. "
+      + ALLOWED_ORIGINS.join(" 또는 ") + " 로 여세요. (127.0.0.1이 아니라 localhost)";
+}
+
+// ===== 2. 로그인 =====
+
+function renderLogin() {
+  const token = store.get(KEY.token);
+  setText("loginState", token ? "로그인됨: " + (store.get(KEY.email) || "(토큰 있음)") : "로그인 전", token ? "ok" : "");
+}
+
+async function login() {
+  const email = $("email").value.trim();
+  try {
+    const data = await api("POST", "/api/auth/login", { email, password: $("password").value }, false);
+    store.set(KEY.token, data.accessToken);
+    store.set(KEY.email, email);
+    $("password").value = "";
+  } catch (error) {
+    alert("로그인 실패: " + errorText(error));
+  }
+  renderLogin();
+}
+
+function forgetToken() {
+  store.set(KEY.token, null);
+  store.set(KEY.email, null);
+  renderLogin();
+}
+
+// ===== 3. 공동구매 고르기 =====
+
+async function loadGroupBuys() {
+  const box = $("groupBuys");
+  box.textContent = "불러오는 중...";
+  try {
+    const page = await api("GET", "/api/group-buys?status=OPEN&size=20", undefined, false);
+    box.textContent = "";
+    if (!page.content.length) {
+      box.textContent = "모집 중인 공동구매가 없습니다. 관리자 API(POST /api/admin/group-buys)로 먼저 만드세요.";
+      return;
+    }
+    const table = document.createElement("table");
+    const head = table.insertRow();
+    ["ID", "상품", "단가", "1인당 배송비", "참여/목표", "남은 수량", "마감", ""].forEach((title) => {
+      const th = document.createElement("th");
+      th.textContent = title;
+      head.appendChild(th);
+    });
+    page.content.forEach((groupBuy) => {
+      const row = table.insertRow();
+      [groupBuy.groupBuyId, groupBuy.productName, won(groupBuy.itemPrice), won(groupBuy.perPersonShippingFee),
+        groupBuy.participantCount + "/" + groupBuy.targetCount, groupBuy.remainingQuantity,
+        String(groupBuy.endAt || "").replace("T", " ")]
+          .forEach((value) => { row.insertCell().textContent = value; });
+      const select = document.createElement("button");
+      select.textContent = "선택";
+      select.addEventListener("click", () => { $("groupBuyId").value = groupBuy.groupBuyId; });
+      row.insertCell().appendChild(select);
+    });
+    box.appendChild(table);
+  } catch (error) {
+    box.textContent = "불러오기 실패: " + errorText(error);
+  }
+}
+
+// ===== 4. 주문 만들기 =====
+
+function renderOrder() {
+  const order = store.getJson(KEY.order);
+  setText("orderState", order
+      ? "주문 #" + order.orderId + "  " + order.orderNumber + "  " + order.orderName + "  " + won(order.totalPrice)
+        + "  (" + order.status + ")"
+      : "만든 주문 없음");
+}
+
+/** 서버에서 주문 상태를 다시 읽어 화면에 반영한다. 실패해도 조용히 넘어간다 */
+async function refreshOrder() {
+  const order = store.getJson(KEY.order);
+  if (!order) return null;
+  try {
+    const data = await api("GET", "/api/orders/" + order.orderId);
+    order.status = data.status;
+    store.setJson(KEY.order, order);
+    renderOrder();
+  } catch (ignored) {
+    // 기록 패널에 이미 남았다
+  }
+  return order;
+}
+
+async function createOrder() {
+  if (!store.get(KEY.token)) {
+    alert("먼저 로그인하세요.");
+    return;
+  }
+  const groupBuyId = $("groupBuyId").value.trim();
+  if (!groupBuyId) {
+    alert("공동구매 ID를 넣거나 목록에서 [선택]하세요.");
+    return;
+  }
+  store.set(KEY.groupBuyId, groupBuyId); // 결제창에 다녀와도 입력칸을 다시 채우려고 기억
+  const body = {
+    items: [{ groupBuyId: Number(groupBuyId), quantity: Number($("quantity").value) }],
+    receiverName: $("receiverName").value.trim(),
+    receiverPhone: $("receiverPhone").value.trim(),
+    address: $("address").value.trim(),
+  };
+  try {
+    // 응답: orderId, orderNumber(= 결제창 orderId), orderName, totalPrice(= 결제 금액), status
+    store.setJson(KEY.order, await api("POST", "/api/orders", body));
+  } catch (error) {
+    alert("주문 실패: " + errorText(error));
+  }
+  renderOrder();
+}
+
+// ===== 5. 결제하기 =====
+
+/** 구매자 식별용 무작위 값. 토스 규칙(22~255자)에 맞게 UUID(36자)를 쓰고 탭이 열려 있는 동안 유지한다 */
+function customerKey() {
+  let key = store.get(KEY.customerKey);
+  if (!key) {
+    key = crypto.randomUUID();
+    store.set(KEY.customerKey, key);
+  }
+  return key;
+}
+
+async function pay() {
+  const clientKey = $("clientKey").value.trim();
+  if (!store.get(KEY.token)) {
+    alert("먼저 로그인하세요. 결제창에서 돌아온 뒤 승인 요청에 로그인 토큰이 필요합니다.");
+    return;
+  }
+  if (!store.getJson(KEY.order)) {
+    alert("먼저 주문을 만드세요.");
+    return;
+  }
+  const order = await refreshOrder(); // 승인 실패·취소로 상태가 바뀌었을 수 있어 서버 값으로 확인
+  if (order.status !== "PENDING") {
+    alert("결제 대기(PENDING) 주문만 결제할 수 있습니다. 지금 상태: " + order.status + ". 새 주문을 만드세요.");
+    return;
+  }
+  if (!clientKey.startsWith("test_")) {
+    alert("테스트 키(test_로 시작)만 넣으세요. 라이브 키는 실제 결제가 됩니다.");
+    return;
+  }
+  if (!clientKey.startsWith("test_ck_")) {
+    alert("이 페이지는 결제창(API 개별 연동) 키 test_ck_를 씁니다. 결제위젯 키(test_gck_)는 쓸 수 없습니다.");
+    return;
+  }
+  if (typeof TossPayments !== "function") {
+    alert("토스 SDK를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침하세요.");
+    return;
+  }
+  store.set(KEY.clientKey, clientKey);
+  store.set(KEY.apiBase, apiBase());
+
+  const here = location.origin + location.pathname;
+  try {
+    const payment = TossPayments(clientKey).payment({ customerKey: customerKey() });
+    log("결제창 요청: orderId=" + order.orderNumber + ", amount=" + order.totalPrice);
+    await payment.requestPayment({
+      method: "CARD", // 카드 · 간편결제 통합결제창
+      amount: { currency: "KRW", value: order.totalPrice },
+      orderId: order.orderNumber,
+      orderName: order.orderName,
+      successUrl: here + "?result=success", // 토스가 paymentKey, orderId, amount를 붙여 돌려보낸다
+      failUrl: here + "?result=fail",       // 토스가 code, message(, orderId)를 붙여 돌려보낸다
+    });
+  } catch (error) {
+    log("결제창 오류: " + (error.code || "") + " " + (error.message || error), null, "warn");
+  }
+}
+
+// ===== 6. 결제 결과와 승인 =====
+
+async function confirmPayment(params) {
+  try {
+    const data = await api("POST", "/api/payments/confirm", params);
+    setText("result", "승인 완료: 주문 " + data.orderNumber + " → " + data.orderStatus + ", " + won(data.amount)
+        + ", " + (data.method || "") + ", 결제 상태 " + data.paymentStatus, "ok");
+    const order = store.getJson(KEY.order);
+    if (order && order.orderNumber === data.orderNumber) {
+      order.status = data.orderStatus;
+      store.setJson(KEY.order, order);
+      renderOrder();
+    }
+  } catch (error) {
+    // 서버는 승인에 실패한 주문을 FAILED로 바꾸고, 그 주문의 승인 요청을 다시 받지 않는다(PAYMENT_002)
+    const order = store.getJson(KEY.order);
+    if (order && order.orderNumber === params.orderId) await refreshOrder();
+    const now = store.getJson(KEY.order);
+    setText("result", "승인 실패: " + errorText(error)
+        + (now && now.status === "FAILED" ? "  → 주문이 FAILED가 됐습니다. 새 주문을 만들어 다시 결제하세요." : ""), "warn");
+  }
+}
+
+/** 결제창에서 돌아왔을 때(successUrl / failUrl) 처리 */
+function handleRedirect() {
+  const query = new URLSearchParams(location.search);
+  const result = query.get("result");
+  if (!result) return;
+  history.replaceState(null, "", location.pathname); // 새로고침해도 다시 처리하지 않게 주소를 정리
+
+  if (result === "fail") {
+    setText("result", "결제 실패 또는 취소: " + (query.get("code") || "") + " " + (query.get("message") || "")
+        + (query.get("orderId") ? " (orderId " + query.get("orderId") + ")" : ""), "warn");
+    log("결제창 실패 리다이렉트", Object.fromEntries(query), "warn");
+    return;
+  }
+
+  const params = {
+    paymentKey: query.get("paymentKey"),
+    orderId: query.get("orderId"),
+    amount: Number(query.get("amount")),
+  };
+  log("결제창 성공 리다이렉트", Object.fromEntries(query), "ok");
+  store.setJson(KEY.lastSuccess, params);
+  $("btnConfirm").hidden = false;
+
+  // 토스 권장: 요청할 때의 주문과 돌아온 값이 같은지 먼저 확인한다 (최종 검사는 서버가 한다)
+  const order = store.getJson(KEY.order);
+  if (!order || order.orderNumber !== params.orderId || order.totalPrice !== params.amount) {
+    setText("result", "결제 결과(orderId 또는 amount)가 이 탭에서 만든 주문과 달라 승인 요청을 보내지 않았습니다. "
+        + "그래도 [승인 다시 요청]을 누르면 서버가 금액을 다시 검사하고, 다르면 PAYMENT_001로 거절한 뒤 주문을 FAILED로 바꿉니다.", "warn");
+    return;
+  }
+  setText("result", "승인 요청 중... (결제 인증 뒤 10분 안에 승인해야 합니다)");
+  confirmPayment(params);
+}
+
+// ===== 7. 주문 확인 · 참여 취소 =====
+
+function currentOrderId() {
+  const order = store.getJson(KEY.order);
+  if (!order) {
+    alert("먼저 주문을 만드세요.");
+    return null;
+  }
+  return order.orderId;
+}
+
+async function orderDetail() {
+  if (currentOrderId() == null) return;
+  await refreshOrder();
+}
+
+async function myOrders() {
+  try {
+    await api("GET", "/api/orders/me?size=10");
+  } catch (error) {
+    alert("조회 실패: " + errorText(error));
+  }
+}
+
+async function cancelOrder() {
+  const orderId = currentOrderId();
+  if (orderId == null) return;
+  if (!confirm("주문 #" + orderId + "을 참여 취소합니다. 결제 완료 주문이면 테스트 결제가 전액 환불됩니다.")) return;
+  try {
+    await api("POST", "/api/orders/" + orderId + "/cancel", { reason: $("cancelReason").value.trim() || null });
+  } catch (error) {
+    alert("취소 실패: " + errorText(error));
+  }
+  await refreshOrder();
+}
+
+// ===== 시작 =====
+
+const savedApiBase = store.get(KEY.apiBase);
+if (savedApiBase) $("apiBase").value = savedApiBase;
+const savedClientKey = store.get(KEY.clientKey);
+if (savedClientKey) $("clientKey").value = savedClientKey;
+const savedGroupBuyId = store.get(KEY.groupBuyId);
+if (savedGroupBuyId) $("groupBuyId").value = savedGroupBuyId;
+
+$("apiBase").addEventListener("change", () => store.set(KEY.apiBase, apiBase()));
+$("btnLogin").addEventListener("click", login);
+$("btnForget").addEventListener("click", forgetToken);
+$("btnGroupBuys").addEventListener("click", loadGroupBuys);
+$("btnOrder").addEventListener("click", createOrder);
+$("btnPay").addEventListener("click", pay);
+$("btnConfirm").addEventListener("click", () => {
+  const params = store.getJson(KEY.lastSuccess);
+  if (params) confirmPayment(params);
+});
+$("btnDetail").addEventListener("click", orderDetail);
+$("btnMyOrders").addEventListener("click", myOrders);
+$("btnCancel").addEventListener("click", cancelOrder);
+$("btnClearLog").addEventListener("click", () => { $("log").textContent = ""; });
+
+checkOrigin();
+renderLogin();
+renderOrder();
+handleRedirect();
+</script>
+</body>
+</html>

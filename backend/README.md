@@ -25,6 +25,7 @@ copy .env.example .env
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | 값이 있으면 서버 시작 시 관리자 계정을 한 번 만듭니다 |
 | `CORS_ALLOWED_ORIGINS` | (선택) 프론트 주소, 쉼표로 여러 개. 없으면 `http://localhost:5173`. `.env.example`에는 주석으로만 있습니다. 빈 값으로 두면 모든 주소가 막힙니다 |
 | `SWAGGER_ENABLED` | (배포 전용) prod 프로필에서 Swagger를 켤지. 기본 `false` |
+| `DEV_USER_PASSWORD` | (선택, dev 프로필 전용) 시연용 회원 `user1~3@test.com`의 비밀번호. 영문·숫자 포함 8~20자. 비우면 만들지 않습니다 |
 
 ### 2. MySQL 준비
 
@@ -41,6 +42,8 @@ CREATE DATABASE shop DEFAULT CHARACTER SET utf8mb4;
 ```powershell
 .\gradlew.bat bootRun
 ```
+
+시연용 회원(`user1~3@test.com`)이 필요하면 `.env`에 `DEV_USER_PASSWORD`를 넣고 dev 프로필로 실행합니다: `.\gradlew.bat bootRun --args="--spring.profiles.active=dev"` (없는 회원만 만들고, prod·test에서는 만들지 않음)
 
 ### 4. API 확인 (Swagger)
 
@@ -125,7 +128,7 @@ return PageResponse.from(page.map(ProductResponse::from));
 ### 3. 에러 코드: 도메인별 enum 만들기
 
 한 파일을 여러 명이 고치면 merge 충돌이 나므로, **각자 자기 도메인 패키지에** `ErrorCode`를 구현한 enum을 만듭니다.
-코드 이름은 `도메인_번호` 형식입니다. (`PRODUCT_001`, `GROUPBUY_001`, `ORDER_001` …)
+코드 이름은 `도메인_번호` 형식입니다. (`PRODUCT_001`, `GROUP_BUY_001`, `ORDER_001` …)
 
 ```java
 package com.shop.domain.product.exception;
@@ -294,6 +297,7 @@ PR이 merge되면 다시 `git merge origin/develop`을 하고 다음 작업을 �
 - [ ] **`JWT_SECRET`이 없으면 서버가 시작되지 않는지 확인**
   - prod 프로필에서는 `JWT_SECRET`에 기본값을 두지 않습니다.
   - `application-prod.yml`은 `${JWT_SECRET}`(기본값 없음)이라 환경변수가 없으면 시작되지 않습니다. 값이 있어도 32바이트보다 짧으면 `JwtProvider`가 시작할 때 에러를 냅니다.
+  - prod 프로필에서 `JWT_SECRET`이 `.env.example`의 개발용 키와 같으면 서버가 시작되지 않습니다. (`DevJwtSecretGuard`, 해시로 비교)
 - [ ] **`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 배포용 값으로 설정**: root 대신 `shop` DB 권한만 있는 계정을 씁니다.
 - [ ] **`ADMIN_EMAIL`, `ADMIN_PASSWORD`를 배포용 값으로 설정**: 로컬과 다른 값을 쓰고, 비밀번호는 회원 규칙(영문·숫자 포함 8~20자)을 따릅니다.
 - [ ] **`SPRING_PROFILES_ACTIVE=prod`로 실행**: `application-prod.yml`이 켜지고, `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`·`JWT_SECRET`·`CORS_ALLOWED_ORIGINS`가 없으면 서버가 시작되지 않습니다.

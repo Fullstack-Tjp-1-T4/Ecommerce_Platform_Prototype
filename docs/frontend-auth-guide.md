@@ -166,7 +166,7 @@ await api.delete('/api/members/me', { password });
 | AUTH_005 | 401 | 로그인 화면으로 (원래 주소 `redirect`로 전달) |
 | AUTH_006 | 429 | 로그인 폼에 `message` 표시, 로그인 버튼을 잠시 비활성화. 같은 이메일·같은 기기(IP)로 5번 연속 실패하면 10분 동안 막힙니다 |
 
-- 상품·공동구매·장바구니·리뷰·주문 에러 코드(`PRODUCT_…`, `GROUPBUY_…`, `CART_…`, `REVIEW_…`)는 해당 담당자에게 문구를 확인하세요. 기본은 `message`를 토스트로 보여 주면 됩니다.
+- 상품·공동구매·장바구니·리뷰·주문 에러 코드(`CATEGORY_…`, `PRODUCT_…`, `GROUP_BUY_…`, `CART_…`, `REVIEW_…`)는 해당 담당자에게 문구를 확인하세요. 기본은 `message`를 토스트로 보여 주면 됩니다.
 
 ## 7. 에러 문의할 때: X-Trace-Id
 
