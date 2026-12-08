@@ -232,9 +232,11 @@ public class Product extends BaseTimeEntity {   // created_at, updated_at 자동
 |---|---|
 | `/api/auth/signup`, `/api/auth/login`, `/api/auth/reissue` | 누구나 |
 | Swagger, `/error` | 누구나 |
-| `GET /api/categories`, `GET /api/products/**`, `GET /api/group-buys/**` | 누구나 (조회만) |
+| `GET /api/categories`, `GET /api/products/**`(상품 리뷰 목록 포함), `GET /api/group-buys/**` | 누구나 (조회만) |
 | `/api/admin/**` | ADMIN |
-| `/api/reviews/**` | USER |
+| 그 외 전부 (장바구니·주문·결제·리뷰 작성·내 정보·로그아웃) | 로그인 (USER·ADMIN) |
+
+API별 실제 권한은 `SecurityAccessTest`가 확인합니다. 새 API를 만들면 그 테스트 목록에도 한 줄 추가해 주세요.
 
 `SecurityConfig`는 직접 고치지 말고, **URL과 HTTP 메서드, 이유**를 적어 팀장에게 디스코드로 요청해 주세요.
 

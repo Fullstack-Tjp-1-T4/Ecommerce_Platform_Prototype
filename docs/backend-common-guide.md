@@ -78,10 +78,12 @@ HTTP 상태 고르는 기준
 | URL | 권한 |
 |---|---|
 | `/api/auth/signup`, `/api/auth/login`, `/api/auth/reissue` | 누구나 |
-| `GET /api/categories`, `GET /api/products/**`, `GET /api/group-buys/**` | 누구나 (조회만) |
+| `GET /api/categories`, `GET /api/products/**`(상품 리뷰 목록 포함), `GET /api/group-buys/**` | 누구나 (조회만) |
 | `/api/admin/**` | ADMIN |
-| `/api/reviews/**` | USER (ADMIN은 403) |
-| 그 외 전부 | 로그인 필요 (USER·ADMIN 모두) |
+| 그 외 전부 (장바구니·주문·결제·리뷰 작성 등) | 로그인 필요 (USER·ADMIN 모두) |
+
+- 12/08부터 리뷰 작성·수정·삭제(`/api/reviews/**`)도 설계서 7장대로 "로그인"입니다. (예전: USER만, ADMIN은 403)
+- API별 권한은 `global/config/SecurityAccessTest`가 확인합니다. 새 API를 만들면 목록에 한 줄 추가해 주세요.
 
 - **관리자 API**는 URL을 `/api/admin/...`으로 시작하게 만들면 **설정을 바꾸지 않아도** ADMIN만 호출됩니다. (예: `AdminGroupBuyController`의 `/api/admin/group-buys`)
 - **비회원 공개 URL**이나 **USER만 허용** 같은 새 규칙이 필요하면 `SecurityConfig`를 직접 고치지 말고, 디스코드로 임지연에게 아래 3가지를 보내 주세요.
