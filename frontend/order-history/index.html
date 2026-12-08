@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>주문 내역</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 헤더 -->
+    <header class="header">
+        <a href="../page1/index.html" class="logo">로고</a>
+
+        <form class="search">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="17" y1="17" x2="22" y2="22" stroke-linecap="round"></line>
+            </svg>
+            <input type="text" placeholder="주문 내역 페이지">
+        </form>
+
+        <nav class="menu">
+            <a href="../signup/index.html">로그인</a>
+            <a href="#">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="8" r="5.5"></circle>
+                    <path d="M3 23c0-5.5 4-9 9-9s9 3.5 9 9"></path>
+                </svg>
+                마이페이지
+            </a>
+            <a href="../cart/index.html">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                    <path d="M2 4h20l-2.5 8.5H6.6"></path>
+                    <path d="M5 4l2.5 13H20"></path>
+                    <circle cx="9" cy="21" r="1.5" fill="currentColor" stroke="none"></circle>
+                    <circle cx="18" cy="21" r="1.5" fill="currentColor" stroke="none"></circle>
+                </svg>
+                장바구니
+            </a>
+        </nav>
+    </header>
+
+    <!-- 본문 -->
+    <main class="main">
+        <h1 class="blind">주문 내역</h1>
+        <ul class="history-list">
+            <li class="history-item">
+                <img src="images/product.png" alt="닌텐도 switch 본체 셀렉트 원 세트" class="item-img">
+                <div class="item-info">
+                    <p class="item-name">닌텐도 switch 본체 셀렉트 원 세트</p>
+                    <p class="item-price">1개 800,000원</p>
+                </div>
+                <p class="item-status">20xx. xx.xx 구매 완료</p>
+            </li>
+            <li class="history-item">
+                <img src="images/product.png" alt="닌텐도 switch 본체 셀렉트 원 세트" class="item-img">
+                <div class="item-info">
+                    <p class="item-name">닌텐도 switch 본체 셀렉트 원 세트</p>
+                    <p class="item-price">1개 800,000원</p>
+                </div>
+                <p class="item-status">20xx. xx.xx 구매 완료</p>
+            </li>
+        </ul>
+
+        <a href="../signup/index.html" class="buy-btn">돌아가기</a>
+    </main>
+</body>
+</html>

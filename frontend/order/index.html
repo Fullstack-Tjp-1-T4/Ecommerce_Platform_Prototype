@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>주문 및 결제</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 헤더 -->
+    <header class="header">
+        <a href="../page1/index.html" class="logo">로고</a>
+
+        <form class="search">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="17" y1="17" x2="22" y2="22" stroke-linecap="round"></line>
+            </svg>
+            <input type="text" placeholder="주문 및 결제 페이지">
+        </form>
+
+        <nav class="menu">
+            <a href="../signup/index.html">로그인</a>
+            <a href="#">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="8" r="5.5"></circle>
+                    <path d="M3 23c0-5.5 4-9 9-9s9 3.5 9 9"></path>
+                </svg>
+                마이페이지
+            </a>
+            <a href="../cart/index.html">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                    <path d="M2 4h20l-2.5 8.5H6.6"></path>
+                    <path d="M5 4l2.5 13H20"></path>
+                    <circle cx="9" cy="21" r="1.5" fill="currentColor" stroke="none"></circle>
+                    <circle cx="18" cy="21" r="1.5" fill="currentColor" stroke="none"></circle>
+                </svg>
+                장바구니
+            </a>
+        </nav>
+    </header>
+
+    <!-- 본문 -->
+    <main class="main">
+        <!-- 주문 상품 -->
+        <section class="order-item">
+            <img src="images/product.png" alt="닌텐도 switch 본체 셀렉트 원 세트" class="item-img">
+            <div class="item-info">
+                <p class="item-name">닌텐도 switch 본체 셀렉트 원 세트</p>
+                <div class="item-row">
+                    <p class="item-price"><span id="qtyText">1</span>개 <span id="priceText">800,000</span>원</p>
+                    <select class="qty" id="qty" aria-label="수량">
+                        <option value="1">1개</option>
+                        <option value="2">2개</option>
+                        <option value="3">3개</option>
+                        <option value="4">4개</option>
+                        <option value="5">5개</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <!-- 주문 정보 입력 -->
+        <form class="pay-form" id="payForm" novalidate>
+            <!-- 주문자 정보 -->
+            <div class="form-group">
+                <div class="row">
+                    <label class="label" for="emailId">이메일</label>
+                    <input type="text" class="field email-id" id="emailId" autocomplete="off">
+                    <span class="at">@</span>
+                    <input type="text" class="field email-domain" id="emailDomain" aria-label="이메일 도메인" autocomplete="off">
+                </div>
+                <div class="row no-label">
+                    <select class="field" id="domainSelect" aria-label="이메일 도메인 선택">
+                        <option value="">직접 입력</option>
+                        <option value="naver.com">naver.com</option>
+                        <option value="gmail.com">gmail.com</option>
+                        <option value="daum.net">daum.net</option>
+                        <option value="kakao.com">kakao.com</option>
+                        <option value="nate.com">nate.com</option>
+                    </select>
+                </div>
+                <div class="row">
+                    <label class="label" for="phone">휴대폰</label>
+                    <input type="tel" class="field" id="phone" placeholder="숫자만 입력해 주세요" inputmode="numeric" maxlength="11">
+                </div>
+            </div>
+
+            <!-- 배송 정보 -->
+            <div class="form-group">
+                <div class="row">
+                    <label class="label" for="placeName">배송지명</label>
+                    <input type="text" class="field" id="placeName" placeholder="예) 집, 회사">
+                </div>
+                <div class="row">
+                    <label class="label" for="receiver">받는분</label>
+                    <input type="text" class="field" id="receiver">
+                </div>
+                <div class="row">
+                    <label class="label" for="tel1">연락처</label>
+                    <div class="tel-group">
+                        <input type="tel" class="field tel" id="tel1" inputmode="numeric" maxlength="3" placeholder="010">
+                        <input type="tel" class="field tel" id="tel2" inputmode="numeric" maxlength="4" aria-label="연락처 가운데 자리">
+                        <input type="tel" class="field tel" id="tel3" inputmode="numeric" maxlength="4" aria-label="연락처 끝자리">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 결제금액 -->
+            <section class="summary">
+                <h2 class="summary-title">결제금액</h2>
+                <dl class="summary-box">
+                    <div class="summary-row">
+                        <dt>주문 가격</dt>
+                        <dd><span id="orderPrice">800,000</span>원</dd>
+                    </div>
+                    <div class="summary-row">
+                        <dt>배송비</dt>
+                        <dd><span id="shippingFee">0</span>원</dd>
+                    </div>
+                </dl>
+            </section>
+
+            <!-- 쿠폰 사용 -->
+            <section class="coupon">
+                <h3 class="coupon-title">쿠폰 사용</h3>
+                <div class="coupon-list">
+                    <button type="button" class="coupon-btn" aria-pressed="false">쿠폰1</button>
+                    <button type="button" class="coupon-btn" aria-pressed="false">쿠폰2</button>
+                    <button type="button" class="coupon-btn" aria-pressed="false">쿠폰3</button>
+                </div>
+            </section>
+
+            <button type="submit" class="buy-btn">구매하기</button>
+        </form>
+    </main>
+
+    <script>
+        const UNIT_PRICE = 800000;
+        const SHIPPING_FEE = 0;
+        const $ = (id) => document.getElementById(id);
+        const qty = $('qty');
+
+        // 수량을 바꾸면 가격도 바뀜
+        qty.addEventListener('change', () => {
+            $('qtyText').textContent = qty.value;
+            $('priceText').textContent = (UNIT_PRICE * qty.value).toLocaleString('ko-KR');
+            $('orderPrice').textContent = (UNIT_PRICE * qty.value).toLocaleString('ko-KR');
+        });
+
+        // 쿠폰: 하나만 고를 수 있고, 다시 누르면 선택 취소
+        let selectedCoupon = null;
+        document.querySelectorAll('.coupon-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const isOn = btn.getAttribute('aria-pressed') === 'true';
+                document.querySelectorAll('.coupon-btn').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+                btn.setAttribute('aria-pressed', String(!isOn));
+                selectedCoupon = isOn ? null : btn.textContent;
+            });
+        });
+
+        // 도메인 선택하면 @ 뒤 칸에 채우기 ("직접 입력"이면 비우고 직접 쓰게)
+        $('domainSelect').addEventListener('change', (e) => {
+            const domain = $('emailDomain');
+            domain.value = e.target.value;
+            domain.readOnly = e.target.value !== '';
+            if (!e.target.value) domain.focus();
+        });
+
+        // 숫자 칸에는 숫자만 입력되게
+        ['phone', 'tel1', 'tel2', 'tel3'].forEach((id) => {
+            $(id).addEventListener('input', (e) => {
+                e.target.value = e.target.value.replace(/\D/g, '');
+            });
+        });
+
+        // 구매하기: 입력값 확인 후 결제창 열기 (지금은 임시 안내창)
+        $('payForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+
+            const v = (id) => $(id).value.trim();
+            const checks = [
+                [v('emailId') && /^[^\s@]+\.[^\s@]+$/.test(v('emailDomain')), 'emailId', '이메일을 정확히 입력해 주세요.'],
+                [/^01\d{8,9}$/.test(v('phone')), 'phone', '휴대폰 번호를 정확히 입력해 주세요.'],
+                [v('placeName'), 'placeName', '배송지명을 입력해 주세요.'],
+                [v('receiver'), 'receiver', '받는분 이름을 입력해 주세요.'],
+                [v('tel1').length >= 2 && v('tel2').length >= 3 && v('tel3').length === 4, 'tel1', '연락처를 정확히 입력해 주세요.'],
+            ];
+
+            for (const [ok, id, msg] of checks) {
+                if (!ok) {
+                    alert(msg);
+                    $(id).focus();
+                    return;
+                }
+            }
+
+            // 결제 페이지로 이동 (쿠폰 할인 금액은 아직 정해지지 않아 0원)
+            const total = UNIT_PRICE * qty.value + SHIPPING_FEE;
+            const COUPON_DISCOUNT = 0;
+            location.href = `../payment/index.html?total=${total}&coupon=${COUPON_DISCOUNT}`;
+        });
+    </script>
+</body>
+</html>

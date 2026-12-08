@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>결제</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 헤더 -->
+    <header class="header">
+        <a href="../page1/index.html" class="logo">로고</a>
+
+        <form class="search">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="17" y1="17" x2="22" y2="22" stroke-linecap="round"></line>
+            </svg>
+            <input type="text" placeholder="주문 및 결제 페이지">
+        </form>
+
+        <nav class="menu">
+            <a href="../signup/index.html">로그인</a>
+            <a href="#">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="8" r="5.5"></circle>
+                    <path d="M3 23c0-5.5 4-9 9-9s9 3.5 9 9"></path>
+                </svg>
+                마이페이지
+            </a>
+            <a href="../cart/index.html">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                    <path d="M2 4h20l-2.5 8.5H6.6"></path>
+                    <path d="M5 4l2.5 13H20"></path>
+                    <circle cx="9" cy="21" r="1.5" fill="currentColor" stroke="none"></circle>
+                    <circle cx="18" cy="21" r="1.5" fill="currentColor" stroke="none"></circle>
+                </svg>
+                장바구니
+            </a>
+        </nav>
+    </header>
+
+    <!-- 본문 -->
+    <main class="main">
+        <form id="payForm" novalidate>
+            <!-- 결제금액 -->
+            <section class="summary">
+                <h2 class="summary-title">결제금액</h2>
+                <dl class="summary-box">
+                    <div class="summary-row coupon-row">
+                        <dt>쿠폰 사용 금액</dt>
+                        <dd><span id="couponAmount">0</span>원</dd>
+                    </div>
+                    <div class="summary-row total-row">
+                        <dt>총 금액</dt>
+                        <dd><span id="totalAmount">800,000</span>원</dd>
+                    </div>
+                </dl>
+            </section>
+
+            <!-- 일반결제 -->
+            <section class="method">
+                <h3 class="method-title">일반결제</h3>
+                <fieldset class="method-box">
+                    <legend class="method-guide">결제수단을 선택해주세요</legend>
+                    <!-- data-method: 토스페이먼츠 결제수단 (CARD, TRANSFER, VIRTUAL_ACCOUNT, MOBILE_PHONE 등) -->
+                    <label class="method-option">
+                        <input type="radio" name="payMethod" value="카드1" data-method="CARD">
+                        <span class="radio" aria-hidden="true"></span>
+                        <span class="method-name">카드1</span>
+                    </label>
+                    <label class="method-option">
+                        <input type="radio" name="payMethod" value="카드2" data-method="CARD">
+                        <span class="radio" aria-hidden="true"></span>
+                        <span class="method-name">카드2</span>
+                    </label>
+                </fieldset>
+            </section>
+
+            <button type="submit" class="buy-btn" id="buyBtn">구매하기</button>
+        </form>
+    </main>
+
+    <!-- 결제창 (임시) : 파일로 직접 열었거나 SDK를 불러오지 못했을 때만 사용 -->
+    <div class="modal" id="payModal" hidden>
+        <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+            <h2 class="modal-title" id="modalTitle">결제하기</h2>
+            <dl class="modal-info">
+                <div><dt>결제수단</dt><dd id="modalMethod"></dd></div>
+                <div><dt>쿠폰 사용 금액</dt><dd><span id="modalCoupon"></span>원</dd></div>
+                <div class="modal-total"><dt>최종 결제 금액</dt><dd><span id="modalTotal"></span>원</dd></div>
+            </dl>
+            <div class="modal-actions">
+                <button type="button" class="modal-btn cancel" id="cancelBtn">취소</button>
+                <button type="button" class="modal-btn confirm" id="confirmBtn">결제하기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스페이먼츠 결제창 SDK (v2) -->
+    <script src="https://js.tosspayments.com/v2/standard"></script>
+    <script>
+        const $ = (id) => document.getElementById(id);
+        const won = (n) => n.toLocaleString('ko-KR');
+
+        // ===== 결제 설정 =====
+        // 토스페이먼츠 공식 문서의 테스트용 클라이언트 키 (실제 돈이 나가지 않음)
+        // 실제 서비스에서는 내 상점의 클라이언트 키로 교체하기
+        const TOSS_CLIENT_KEY = 'test_ck_D5GePWvyJnrK0W0k6q8gLzN97Eoq';
+        const ORDER_NAME = '주문 상품';
+
+        // true: 구매하기를 누르면 결제창 없이 결제 완료 안내 후 signup 페이지로 이동
+        // false: 토스페이먼츠 결제창을 띄움 (결제 완료 후 주문 내역 페이지로 이동)
+        const SKIP_PAYMENT = true;
+        // 결제 완료 안내창을 닫은 뒤 이동할 페이지
+        const AFTER_PAYMENT_URL = '../signup/index.html';
+
+        // 주문 페이지에서 넘어온 금액 (?total=800000&coupon=0), 없으면 기본값
+        const params = new URLSearchParams(location.search);
+        const orderTotal = Number(params.get('total')) || 800000;
+        const couponAmount = Number(params.get('coupon')) || 0;
+        const finalTotal = Math.max(orderTotal - couponAmount, 0);
+
+        $('couponAmount').textContent = won(couponAmount);
+        $('totalAmount').textContent = won(finalTotal);
+
+        // 결제창을 쓸 수 있는지: http(s)로 열려 있고 SDK가 로드되어야 함
+        const canUseToss = location.protocol.startsWith('http') && typeof TossPayments === 'function';
+
+        // 주문번호: 영문/숫자/-/_ 6~64자, 주문마다 고유해야 함
+        const createOrderId = () =>
+            `ORDER-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+        // 비회원 결제용 고객 키 (로그인 기능이 생기면 회원 고유 ID로 교체)
+        const customerKey = (canUseToss && TossPayments.ANONYMOUS) || 'ANONYMOUS';
+
+        const buyBtn = $('buyBtn');
+        const setLoading = (loading) => {
+            buyBtn.disabled = loading;
+            buyBtn.textContent = loading ? '결제창 여는 중...' : '구매하기';
+        };
+
+        // ===== 구매하기 =====
+        $('payForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const method = document.querySelector('input[name="payMethod"]:checked');
+            if (!method) {
+                alert('결제수단을 선택해 주세요.');
+                document.querySelector('input[name="payMethod"]').focus();
+                return;
+            }
+            if (finalTotal <= 0) {
+                alert('결제할 금액이 없습니다.');
+                return;
+            }
+
+            const orderId = createOrderId();
+            // 성공 페이지에서 금액 위변조 여부를 확인하기 위해 저장
+            sessionStorage.setItem('pendingPayment', JSON.stringify({
+                orderId, amount: finalTotal, coupon: couponAmount, methodLabel: method.value,
+            }));
+
+            // 결제 완료 안내 후 signup 페이지로 이동 (카드1, 카드2 모두)
+            if (SKIP_PAYMENT) {
+                sessionStorage.removeItem('pendingPayment');
+                localStorage.setItem('hasPurchased', 'true'); // 구매 완료 표시 (signup의 장바구니 → 주문 내역)
+                alert(`결제가 완료되었습니다.\n결제수단: ${method.value}\n결제 금액: ${won(finalTotal)}원`);
+                location.href = AFTER_PAYMENT_URL;
+                return;
+            }
+
+            if (!canUseToss) {
+                openMockModal(method.value);
+                return;
+            }
+
+            const baseUrl = location.href.replace(/[^/]*$/, '');
+            setLoading(true);
+            try {
+                const payment = TossPayments(TOSS_CLIENT_KEY).payment({ customerKey });
+                await payment.requestPayment({
+                    method: method.dataset.method || 'CARD',
+                    amount: { currency: 'KRW', value: finalTotal },
+                    orderId,
+                    orderName: ORDER_NAME,
+                    successUrl: baseUrl + 'success.html',
+                    failUrl: baseUrl + 'fail.html',
+                });
+                // 성공/실패 시 위 URL로 이동하므로 여기까지 오지 않음
+            } catch (err) {
+                // 사용자가 결제창을 닫은 경우
+                if (err?.code !== 'USER_CANCEL') {
+                    alert(`결제창을 열지 못했습니다.
+${err?.message || err}`);
+                }
+                sessionStorage.removeItem('pendingPayment');
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        // ===== 임시 결제창 (파일로 직접 열었을 때) =====
+        const modal = $('payModal');
+        const closeModal = () => { modal.hidden = true; };
+
+        function openMockModal(methodLabel) {
+            $('modalMethod').textContent = methodLabel;
+            $('modalCoupon').textContent = won(couponAmount);
+            $('modalTotal').textContent = won(finalTotal);
+            modal.hidden = false;
+            $('confirmBtn').focus();
+        }
+
+        $('cancelBtn').addEventListener('click', closeModal);
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
+
+        $('confirmBtn').addEventListener('click', () => {
+            closeModal();
+            localStorage.setItem('hasPurchased', 'true');
+            alert(`결제가 완료되었습니다.
+결제 금액: ${won(finalTotal)}원`);
+            location.href = AFTER_PAYMENT_URL;
+        });
+    </script>
+</body>
+</html>

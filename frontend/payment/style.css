@@ -1,0 +1,580 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: #F7F5FF;
+    font-family: "Pretendard", "Malgun Gothic", sans-serif;
+}
+
+a {
+    color: #000;
+    text-decoration: none;
+}
+
+button {
+    font-family: inherit;
+    cursor: pointer;
+}
+
+/* ===== 헤더 ===== */
+.header {
+    display: flex;
+    align-items: center;
+    height: 100px;
+    padding: 0 64px 0 62px;
+    background-color: #FFFFFF;
+}
+
+.logo {
+    width: 203px;
+    font-size: 54px;
+    font-weight: 300;
+    line-height: 1;
+}
+
+.search {
+    display: flex;
+    align-items: center;
+    width: 636px;
+    height: 52px;
+    padding: 0 10px;
+    border-radius: 6px;
+    background-color: #F7F5FF;
+}
+
+.search-icon {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+}
+
+.search input {
+    flex: 1;
+    margin-left: 21px;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: 20px;
+    font-weight: 300;
+}
+
+.search input::placeholder {
+    color: #6D6880;
+}
+
+.menu {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    margin-left: auto;
+}
+
+.menu a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #333333;
+    font-size: 15px;
+    font-weight: 300;
+}
+
+.menu svg {
+    width: 26px;
+    height: 26px;
+    color: #000000;
+}
+
+/* ===== 본문 ===== */
+.main {
+    width: 1200px;
+    margin: 0 auto;
+    padding-bottom: 80px;
+}
+
+/* ===== 결제금액 ===== */
+.summary-title {
+    height: 100px;
+    margin: 0;
+    padding-left: 35px;
+    background-color: #6D6880;
+    color: #FFFFFF;
+    font-size: 34px;
+    font-weight: 400;
+    line-height: 100px;
+}
+
+.summary-box {
+    width: 1000px;
+    margin: 0 auto;
+    border: 1px solid #6D6880;
+    border-top: none;
+    background-color: #FFFFFF;
+}
+
+.summary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 21px;
+    font-size: 22px;
+}
+
+.summary-row dt,
+.summary-row dd {
+    margin: 0;
+}
+
+.coupon-row {
+    height: 122px;
+}
+
+.total-row {
+    height: 78px;
+    border-top: 1px solid #6D6880;
+}
+
+/* ===== 일반결제 ===== */
+.method {
+    width: 1000px;
+    margin: 0 auto;
+}
+
+.method-title {
+    height: 75px;
+    margin: 0;
+    padding-left: 22px;
+    font-size: 34px;
+    font-weight: 400;
+    line-height: 75px;
+}
+
+.method-box {
+    margin: 0;
+    padding: 150px 0 0;
+    border: none;
+    background-color: #FFFFFF;
+    position: relative;
+}
+
+/* legend를 흰 박스 안 왼쪽 위에 배치 */
+.method-guide {
+    position: absolute;
+    top: 14px;
+    left: 12px;
+    padding: 0;
+    font-size: 34px;
+}
+
+.method-option {
+    display: flex;
+    align-items: center;
+    height: 75px;
+    padding-left: 35px;
+    border: 1px solid #6D6880;
+    background-color: #FFFFFF;
+    cursor: pointer;
+}
+
+.method-option + .method-option {
+    border-top: none;
+}
+
+.method-option:hover {
+    background-color: #FBFAFF;
+}
+
+/* 기본 라디오는 숨기고 원형으로 표시 */
+.method-option input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.radio {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background-color: #000000;
+    flex-shrink: 0;
+}
+
+.method-option input:checked + .radio {
+    background-color: #6A4BFF;
+}
+
+.method-option input:checked + .radio::after {
+    content: "";
+    position: absolute;
+    inset: 10px;
+    border-radius: 50%;
+    background-color: #FFFFFF;
+}
+
+.method-option input:focus-visible + .radio {
+    outline: 2px solid #6A4BFF;
+    outline-offset: 3px;
+}
+
+.method-name {
+    margin-left: 18px;
+    font-size: 15px;
+}
+
+/* ===== 구매하기 ===== */
+.buy-btn {
+    display: block;
+    width: 100%;
+    height: 150px;
+    margin-top: 20px;
+    border: none;
+    background-color: #000000;
+    color: #FFFFFF;
+    font-size: 34px;
+}
+
+.buy-btn:hover {
+    background-color: #222222;
+}
+
+/* ===== 결제창 (임시) ===== */
+.modal {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.45);
+}
+
+.modal[hidden] {
+    display: none;
+}
+
+.modal-box {
+    width: 480px;
+    padding: 36px 40px 32px;
+    background-color: #FFFFFF;
+}
+
+.modal-title {
+    margin: 0 0 24px;
+    font-size: 28px;
+    font-weight: 500;
+}
+
+.modal-info {
+    margin: 0;
+}
+
+.modal-info div {
+    display: flex;
+    justify-content: space-between;
+    padding: 14px 0;
+    border-bottom: 1px solid #E3E1EA;
+    font-size: 18px;
+}
+
+.modal-info dt,
+.modal-info dd {
+    margin: 0;
+}
+
+.modal-info dt {
+    color: #6D6880;
+}
+
+.modal-total {
+    font-weight: 600;
+}
+
+.modal-total dd {
+    color: #6A4BFF;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 28px;
+}
+
+.modal-btn {
+    flex: 1;
+    height: 56px;
+    border: none;
+    font-size: 18px;
+}
+
+.modal-btn.cancel {
+    background-color: #E3E1EA;
+    color: #000000;
+}
+
+.modal-btn.confirm {
+    background-color: #000000;
+    color: #FFFFFF;
+}
+
+.modal-btn.confirm:hover {
+    background-color: #222222;
+}
+
+/* =========================================================
+   반응형
+   - 1100px 이하: 태블릿 (헤더 여백 축소, 고정 너비 해제)
+   - 768px 이하: 모바일 (헤더 2줄, 글자/높이 축소)
+   ========================================================= */
+
+/* 공통: 고정 너비를 유연하게 */
+.logo {
+    flex-shrink: 0;
+}
+
+.search {
+    flex: 0 1 636px;
+    width: auto;
+    min-width: 0;
+}
+
+.menu a {
+    white-space: nowrap;
+}
+
+.main {
+    width: min(1200px, calc(100% - 48px));
+}
+
+@media (max-width: 1100px) {
+    .header {
+        gap: 24px;
+        padding: 0 24px;
+    }
+
+    .logo {
+        width: auto;
+        font-size: 44px;
+    }
+
+    .search {
+        flex: 1 1 auto;
+    }
+
+    .menu {
+        gap: 20px;
+    }
+}
+
+@media (max-width: 768px) {
+    /* 헤더: 1줄 = 로고 + 메뉴, 2줄 = 검색창 */
+    .header {
+        flex-wrap: wrap;
+        height: auto;
+        padding: 14px 16px;
+        gap: 12px;
+    }
+
+    .logo {
+        font-size: 34px;
+    }
+
+    .menu {
+        gap: 14px;
+    }
+
+    .menu a {
+        gap: 6px;
+        font-size: 13px;
+    }
+
+    .menu svg {
+        width: 22px;
+        height: 22px;
+    }
+
+    .search {
+        order: 3;
+        flex: 1 1 100%;
+        height: 44px;
+    }
+
+    .search-icon {
+        width: 24px;
+        height: 24px;
+    }
+
+    .search input {
+        margin-left: 10px;
+        font-size: 16px;
+    }
+
+    .main {
+        width: calc(100% - 32px);
+    }
+}
+
+/* ----- 결제 ----- */
+.summary-box,
+.method {
+    width: auto;
+    max-width: 1000px;
+}
+
+@media (max-width: 1100px) {
+    .summary-title,
+    .method-title,
+    .method-guide,
+    .buy-btn {
+        font-size: 28px;
+    }
+
+    .buy-btn {
+        height: 110px;
+    }
+}
+
+@media (max-width: 768px) {
+    .main {
+        padding-bottom: 40px;
+    }
+
+    .summary-title {
+        height: 60px;
+        padding-left: 16px;
+        font-size: 22px;
+        line-height: 60px;
+    }
+
+    .summary-row {
+        padding: 0 16px;
+        font-size: 16px;
+    }
+
+    .coupon-row {
+        height: 72px;
+    }
+
+    .total-row {
+        height: 56px;
+    }
+
+    .method-title {
+        height: 52px;
+        padding-left: 4px;
+        font-size: 22px;
+        line-height: 52px;
+    }
+
+    .method-box {
+        padding-top: 72px;
+    }
+
+    .method-guide {
+        top: 12px;
+        font-size: 20px;
+    }
+
+    .method-option {
+        height: 60px;
+        padding-left: 16px;
+    }
+
+    .radio {
+        width: 26px;
+        height: 26px;
+    }
+
+    .method-option input:checked + .radio::after {
+        inset: 8px;
+    }
+
+    .method-name {
+        margin-left: 12px;
+    }
+
+    .buy-btn {
+        height: 64px;
+        font-size: 20px;
+    }
+
+    /* 결제창 */
+    .modal-box {
+        width: calc(100% - 32px);
+        padding: 24px 20px;
+    }
+
+    .modal-title {
+        font-size: 22px;
+    }
+
+    .modal-info div {
+        font-size: 16px;
+    }
+}
+
+/* ===== 결제 결과 (success.html / fail.html) ===== */
+.result-box {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 48px 21px;
+    background-color: #FFFFFF;
+    text-align: center;
+}
+
+.result-message {
+    margin: 0;
+    font-size: 24px;
+}
+
+.result-code {
+    margin: 12px 0 0;
+    color: #6D6880;
+    font-size: 16px;
+}
+
+.result-info {
+    margin-top: 36px;
+    border-top: 1px solid #6D6880;
+    text-align: left;
+}
+
+.result-info .summary-row {
+    height: 70px;
+}
+
+.result-info .summary-row + .summary-row {
+    border-top: 1px solid #E3E1EA;
+}
+
+.result-info .total-row {
+    border-top: 1px solid #6D6880;
+    font-weight: 600;
+}
+
+.result-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.buy-btn:disabled {
+    background-color: #6D6880;
+    cursor: wait;
+}
+
+@media (max-width: 768px) {
+    .result-box {
+        padding: 32px 16px;
+    }
+
+    .result-message {
+        font-size: 18px;
+    }
+
+    .result-info .summary-row {
+        height: 56px;
+    }
+}
