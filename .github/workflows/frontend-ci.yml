@@ -1,0 +1,47 @@
+# 프론트 빌드 검사
+# - develop·main 대상 PR 중 frontend/ (또는 이 파일)가 바뀐 PR에서만 실행한다.
+# - frontend 폴더에서 npm ci → npm run build (tsc 타입 검사 + vite 빌드). 타입 에러가 있으면 실패한다.
+# - Node 20 (Vite 8은 20.19 이상 필요. setup-node가 20.x 최신을 받는다)
+# - 백엔드 CI(backend-ci)와는 별개다. ruleset 필수 검사는 아직 backend-ci만이라, 이 검사가 실패해도 merge 버튼은 막히지 않는다.
+#   빨간 X가 보이면 merge하지 말고 고친다.
+name: frontend-ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-build:
+    name: frontend-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@v7
+
+      - name: Node 20 + npm 캐시
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 패키지 설치 (package-lock.json 그대로)
+        run: npm ci
+
+      - name: 빌드 (타입 검사 포함)
+        run: npm run build
