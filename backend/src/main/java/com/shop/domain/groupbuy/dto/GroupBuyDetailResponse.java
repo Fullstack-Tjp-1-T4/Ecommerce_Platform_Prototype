@@ -27,6 +27,7 @@ public record GroupBuyDetailResponse(
         LocalDateTime endAt,
         GroupBuyStatus status,
         ShippingStatus shippingStatus,
+        LocalDateTime deliveredAt,
         LocalDateTime createdAt
 ) {
     public static GroupBuyDetailResponse from(GroupBuy groupBuy) {
@@ -51,6 +52,7 @@ public record GroupBuyDetailResponse(
                 groupBuy.getEndAt(),
                 groupBuy.getStatus(),
                 groupBuy.getShippingStatus(),
+                groupBuy.getDeliveredAt(),
                 groupBuy.getCreatedAt()
         );
     }
