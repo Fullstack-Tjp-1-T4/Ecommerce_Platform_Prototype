@@ -44,7 +44,7 @@ public class SecurityConfig {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/error"
     };
 
-    /** 비회원도 GET 조회 가능 */
+    /** 비회원도 GET 조회 가능 (상품 리뷰 목록 GET /api/products/{productId}/reviews 포함) */
     private static final String[] GET_PUBLIC = {
             "/api/categories", "/api/products/**", "/api/group-buys/**"
     };
@@ -71,7 +71,7 @@ public class SecurityConfig {
                         .requestMatchers(DOCS_PUBLIC).permitAll()
                         .requestMatchers(HttpMethod.GET, GET_PUBLIC).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/reviews/**").hasRole("USER")
+                        // 그 밖(장바구니·주문·결제·리뷰 작성·내 정보·로그아웃)은 로그인만 필요 (설계서 7장). API별 확인: SecurityAccessTest
                         .anyRequest().authenticated())
                 // @Component가 아닌 new로 만들어 넣는다 (서블릿 필터 이중 등록 방지)
                 .addFilterBefore(new JwtAuthenticationFilter(jwtProvider, tokenStore),
