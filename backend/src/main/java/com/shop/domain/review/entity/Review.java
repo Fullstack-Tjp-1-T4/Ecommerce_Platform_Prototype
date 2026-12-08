@@ -40,7 +40,9 @@ public class Review extends BaseTimeEntity {
 
     /**
      * 주문 상품 ID (주문 상품당 리뷰 1개).
-     * TODO: order_item(주문 상품)은 백엔드C 담당이고 아직 엔티티가 없어 FK 없이 Long으로만 저장. order_item 엔티티가 생기면 연관관계로 바꿀 것.
+     * order_item(백엔드C)과 연관관계 없이 Long으로 저장한다. 다른 파트 엔티티에 묶이지 않게 하고,
+     * 존재·본인·구매 확정 여부는 저장 직전에 OrderService.isPurchaseConfirmed로 확인한다.
+     * 리뷰에서 주문 정보를 조인해야 하는 기능(예: 배송비 절감 인증)이 생기면 연관관계(FK)로 바꾼다.
      */
     @Column(name = "order_item_id", nullable = false, unique = true)
     private Long orderItemId;

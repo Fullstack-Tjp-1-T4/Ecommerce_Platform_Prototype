@@ -37,7 +37,10 @@ public class ProductController {
     @Operation(summary = "상품 목록",
             description = "검색·필터 조건은 모두 선택이며, 빼면 적용하지 않습니다. page는 0부터, 기본 size는 12입니다.<br>"
                     + "정렬은 sortBy로만 정합니다 (LATEST 최신순 / ACHIEVEMENT_RATE 모집률순 / DEADLINE 마감 임박순 / "
-                    + "RATING 평점순, 기본 LATEST). 마감 임박순에서 마감 시각이 지난 공동구매는 뒤로 갑니다.<br>"
+                    + "REMAINING 남은 수량 적은 순 / RATING 평점순, 기본 LATEST).<br>"
+                    + "마감 임박순·남은 수량순에서 끝난 공동구매(마감 지남, 남은 수량순은 품절 포함)는 진행 중인 것 뒤로, "
+                    + "공동구매 없는 상품은 맨 뒤로 갑니다.<br>"
+                    + "원산지 필터 예: 일본 공동구매만 → ?country=일본<br>"
                     + "상품 상태 필터는 itemCondition과 discontinued를 함께 씁니다. "
                     + "예: 중고 단종 상품 → ?itemCondition=USED&discontinued=true<br>"
                     + "groupBuy는 상품의 가장 최근 공동구매 1건이며, 공동구매가 없으면 null입니다.")
@@ -58,13 +61,15 @@ public class ProductController {
     public ApiResponse<PageResponse<ProductListResponse>> getProducts(
             @Parameter(description = "상품명 검색어 (대소문자 무시)") @RequestParam(required = false) String keyword,
             @Parameter(description = "카테고리 ID (없는 ID면 404 CATEGORY_001)") @RequestParam(required = false) Long categoryId,
+            @Parameter(description = "원산지(대표 공동구매의 구매 국가). 한글 국가명과 정확히 같은 것만. 비우면 전체",
+                    example = "일본") @RequestParam(required = false) String country,
             @Parameter(description = "상품 상태: NEW(신상) / USED(중고). 비우면 전체") @RequestParam(required = false) ItemCondition itemCondition,
             @Parameter(description = "단종 여부: true면 단종만, false면 판매 중만. 비우면 전체") @RequestParam(required = false) Boolean discontinued,
             @Parameter(description = "대표 공동구매 상태. OPEN은 마감 시각이 아직 지나지 않은 것만") @RequestParam(required = false) GroupBuyStatus groupBuyStatus,
             @Parameter(description = "정렬 기준 (기본 LATEST)") @RequestParam(required = false) ProductSortType sortBy,
             @Parameter(hidden = true) @PageableDefault(size = 12) Pageable pageable) {
         ProductSearchCondition condition = new ProductSearchCondition(
-                keyword, categoryId, itemCondition, discontinued, groupBuyStatus, sortBy);
+                keyword, categoryId, country, itemCondition, discontinued, groupBuyStatus, sortBy);
         return ApiResponse.success(productService.getProducts(condition, pageable));
     }
 
