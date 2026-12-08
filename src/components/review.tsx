@@ -1,0 +1,179 @@
+import { useState } from "react";
+import { Image as ImageIcon, X } from "lucide-react";
+
+export type ReviewTarget = {
+  name: string;
+  date: string;
+  image: string;          // 상품 사진
+  shippingSolo: number;   // 개별 구매 예상 배송비
+  shippingGroup: number;  // 공동구매 실제 배송비
+};
+
+
+export type ReviewData = {
+  rating: number;
+  content: string;
+  photos: File[];
+};
+
+type ReviewProps = {
+  target: ReviewTarget;
+  onCancel: () => void;
+  onSubmit: (review: ReviewData) => void;
+};
+
+const MAX_LENGTH = 500;
+const MAX_PHOTOS = 4;
+
+export default function Review({ target, onCancel, onSubmit }: ReviewProps) {
+  const [rating, setRating] = useState(0);
+  const [hover, setHover] = useState(0);
+  const [content, setContent] = useState("");
+  const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
+
+  const saving = target.shippingSolo - target.shippingGroup;
+  const canSubmit = rating > 0 && content.trim().length > 0;
+
+ 
+  const addPhotos = (files: FileList | null) => {
+    if (!files) return;
+    const added = Array.from(files)
+      .slice(0, MAX_PHOTOS - photos.length)
+      .map((file) => ({ file, url: URL.createObjectURL(file) }));
+    setPhotos((prev) => [...prev, ...added]);
+  };
+
+  
+  const removePhoto = (index: number) => {
+    URL.revokeObjectURL(photos[index].url);
+    setPhotos((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSubmit = () => {
+    if (!canSubmit) return;
+    photos.forEach((p) => URL.revokeObjectURL(p.url));
+    onSubmit({ rating, content: content.trim(), photos: photos.map((p) => p.file) });
+  };
+
+  return (
+    <section className="max-w-[1100px] mx-auto px-8 pt-6 pb-16 text-[#1f1b2e]">
+      <h1 className="text-xl font-bold">리뷰 작성</h1>
+
+      <div className="flex gap-6 mt-6 items-start">
+        <div className="flex-1 min-w-0">
+          {target.image ? (
+            <img src={target.image} alt={target.name} className="w-full aspect-[4/3] object-cover rounded-xl" />
+          ) : (
+            <div className="w-full aspect-[4/3] rounded-xl bg-[#dcfce7] flex items-center justify-center text-[#8b7cf6]">
+              <ImageIcon size={22} />
+            </div>
+          )}
+
+          <p className="mt-3 font-bold">{target.name}</p>
+          <p className="text-xs text-[#6b6880]">배송 완료 · {target.date}</p>
+
+          <div className="mt-3 p-3 rounded-xl bg-[#f7f5ff] border border-[#e4e0f5] flex flex-col gap-1.5">
+            <p className="text-xs font-bold mb-1">배송비 절감 인증 (자동 입력)</p>
+            <div className="flex justify-between text-xs text-[#6b6880]">
+              <span>개별 구매 예상 배송비</span>
+              <span>₩{target.shippingSolo.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between text-xs text-[#6b6880]">
+              <span>공동구매 실제 배송비</span>
+              <span>₩{target.shippingGroup.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between mt-1 pt-2 border-t border-[#e4e0f5] text-sm font-bold text-[#15803d]">
+              <span>절감액</span>
+              <span>₩{saving.toLocaleString()}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div className="p-4 rounded-xl border border-[#e4e0f5]">
+            <p className="text-sm font-bold">공동구매 만족도</p>
+            <div className="flex gap-1 mt-3" onMouseLeave={() => setHover(0)}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-label={`${n}점`}
+                  className={`text-4xl leading-none cursor-pointer ${
+                    n <= (hover || rating) ? "text-[#d97706]" : "text-[#ebe8ff]"
+                  }`}
+                  onMouseEnter={() => setHover(n)}
+                  onClick={() => setRating(n)}
+                >
+                  ★
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-[#6b6880]">별을 눌러 평가해 주세요 ({rating} / 5)</p>
+          </div>
+
+          <p className="mt-4 text-sm font-bold">사진 첨부 (선택)</p>
+          <div className="flex gap-2 mt-2">
+            {photos.length < MAX_PHOTOS && (
+              <label className="w-[60px] h-[60px] rounded-lg border border-[#e4e0f5] flex items-center justify-center text-xl text-[#6b6880] cursor-pointer hover:border-[#6c47ff]">
+                +
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    addPhotos(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+            {photos.map((p, i) => (
+              <div key={p.url} className="relative w-[60px] h-[60px]">
+                <img src={p.url} alt="" className="w-full h-full object-cover rounded-lg" />
+                <button
+                  type="button"
+                  aria-label="사진 삭제"
+                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#1f1b2e] text-white flex items-center justify-center cursor-pointer"
+                  onClick={() => removePhoto(i)}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <p className="mt-4 text-sm font-bold">리뷰 내용</p>
+          <textarea
+            className="mt-2 h-[110px] p-3 text-sm rounded-lg bg-[#f7f5ff] border border-[#e4e0f5] outline-none resize-none focus:border-[#6c47ff]"
+            value={content}
+            maxLength={MAX_LENGTH}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="배송 경험을 남겨 주세요"
+          />
+          <p className="mt-1 text-right text-[11px] text-[#6b6880]">
+            {content.length} / {MAX_LENGTH}
+          </p>
+
+          <div className="flex gap-2 mt-4">
+            <button
+              type="button"
+              className="flex-1 h-11 text-sm rounded-lg border border-[#e4e0f5] bg-white cursor-pointer"
+              onClick={onCancel}
+            >
+              취소
+            </button>
+            <button
+              type="button"
+              className="flex-[2] h-11 text-sm font-bold text-white rounded-lg bg-[#6c47ff] cursor-pointer disabled:bg-[#c4b8ff] disabled:cursor-not-allowed"
+              disabled={!canSubmit}
+              onClick={handleSubmit}
+            >
+              리뷰 등록
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

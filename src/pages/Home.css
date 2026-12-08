@@ -1,0 +1,129 @@
+.App-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 55px;
+  padding: 20px;
+  background-color: white;
+  border-bottom: 1px solid rgb(237, 233, 253);
+  padding-bottom: 25px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 25px;
+  transform: translateX(5px);
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  width: 365px;
+  height: 40px;
+  gap: 10px;
+  background-color: #f7f5ff;
+  border: 1px solid #eeeaff;
+  border-radius: 7px;
+  padding:0 10px;
+  position: relative;
+}
+
+.logo {
+  margin: 0;
+  color: #6855ff;
+  font-weight: bold;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.header-right a {
+  text-decoration: none;
+  color: #333;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.login {
+  font-size:15px;
+}
+
+.search-icon {
+  width: 20px;
+  height: 17px;
+  color: #6855ff;
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color:#7b7b7b;
+  pointer-events: none;
+}
+
+.search-input {
+  width: 400px;
+  height: 30px;
+  padding: 0 12px 0 30px;
+  border:none;
+  font-size:13px;
+}
+.banner-row {
+  display: flex;
+  gap: 12px;
+  padding: 25px;
+}
+
+.main-box {
+  flex: 1;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background-color: #6c47ff;
+  padding: 28px 28px;
+  border-radius: 12px;
+  color: white;
+}
+
+.main-btn {
+  align-self: flex-start;
+  background-color: white;
+  color: #6c47ff;
+  font-size: 12px;
+  padding: 8px 20px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.price-box {
+  width: 230px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  background-color: white;
+  border: 1px solid #eeeaff;
+  border-radius: 12px;
+}
+
+.newproduct {
+  color: rgb(143, 65, 239);
+  background-color: rgb(205, 147, 226);
+  border-radius: 15px;
+  padding: 3px 8px 3px 8px;
+  font-size: 15px;
+}
+
+.stating {
+  color: rgb(9, 95, 62);
+  background-color: rgb(147, 226, 200);
+  border-radius: 15px;
+  padding: 3px 8px 3px 8px;
+  font-size: 15px;
+}
