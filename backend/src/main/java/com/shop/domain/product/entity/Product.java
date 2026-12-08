@@ -48,13 +48,13 @@ public class Product extends BaseTimeEntity {
     @Column(name = "thumbnail_url", length = 500)
     private String thumbnailUrl;
 
-    /** TODO: 상품 상태(신상/중고/단종) 팀 논의 후 확정. 지금은 NEW/USED만 구분 */
+    /** 상품 상태: 신상(NEW) / 중고(USED) */
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "item_condition", nullable = false, length = 10)
     private ItemCondition itemCondition;
 
-    /** TODO: 상품 상태(신상/중고/단종) 팀 논의 후 확정. 지금은 단종 여부를 따로 둠 */
+    /** 단종 여부 (신상·중고와 별개). 판매를 멈출 때 삭제 대신 true로 바꾼다. */
     @Column(name = "is_discontinued", nullable = false)
     private boolean isDiscontinued;
 
@@ -68,8 +68,8 @@ public class Product extends BaseTimeEntity {
                     ItemCondition itemCondition) {
         this.category = category;
         this.name = name;
-        this.description = description;
-        this.thumbnailUrl = thumbnailUrl;
+        this.description = blankToNull(description);
+        this.thumbnailUrl = blankToNull(thumbnailUrl);
         this.itemCondition = itemCondition;
         this.isDiscontinued = false;
         this.avgRating = BigDecimal.ZERO.setScale(1);
@@ -79,6 +79,38 @@ public class Product extends BaseTimeEntity {
     public static Product create(Category category, String name, String description, String thumbnailUrl,
                                  ItemCondition itemCondition) {
         return new Product(category, name, description, thumbnailUrl, itemCondition);
+    }
+
+    /**
+     * 상품 정보 수정 (관리자). null인 값은 바꾸지 않는다.
+     * description·thumbnailUrl은 빈 문자열("")을 주면 값을 지운다(null로 저장).
+     */
+    public void update(Category category, String name, String description, String thumbnailUrl,
+                       ItemCondition itemCondition) {
+        if (category != null) {
+            this.category = category;
+        }
+        if (name != null) {
+            this.name = name;
+        }
+        if (description != null) {
+            this.description = blankToNull(description);
+        }
+        if (thumbnailUrl != null) {
+            this.thumbnailUrl = blankToNull(thumbnailUrl);
+        }
+        if (itemCondition != null) {
+            this.itemCondition = itemCondition;
+        }
+    }
+
+    /** 단종 처리(true) 또는 판매 재개(false) */
+    public void changeDiscontinued(boolean discontinued) {
+        this.isDiscontinued = discontinued;
+    }
+
+    private static String blankToNull(String value) {
+        return (value == null || value.isBlank()) ? null : value;
     }
 
     /** 리뷰 평균 평점·개수 갱신 (ReviewService에서만 호출) */
