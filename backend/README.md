@@ -19,10 +19,12 @@ copy .env.example .env
 | 키 | 설명 |
 |---|---|
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | MySQL 접속 정보 (DB 이름 `shop`) |
-| `TOKEN_STORE` | `memory`(기본). 개발 중에는 Redis 없이 memory로 사용합니다. Redis는 배포 단계에서 필요할 때 `redis`로 켭니다 |
+| `TOKEN_STORE` | `memory`(기본). 개발 중에는 Redis 없이 memory로 사용합니다. Redis는 배포 단계에서 필요할 때 `redis`로 켭니다. 로그인 실패 횟수 저장소도 같이 바뀝니다 |
 | `REDIS_HOST`, `REDIS_PORT` | `TOKEN_STORE=redis`일 때만 사용 (개발 중에는 신경 쓰지 않아도 됨) |
-| `JWT_SECRET` | 32자 이상. 비어 있으면 서버가 시작되지 않습니다. `.env.example` 값은 로컬 개발용이므로 **배포 시 반드시 변경** |
+| `JWT_SECRET` | 32바이트(영문·숫자 32자) 이상. 비어 있거나 짧으면 서버가 시작되지 않습니다. `.env.example` 값은 로컬 개발용이므로 **배포 시 반드시 변경** |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | 값이 있으면 서버 시작 시 관리자 계정을 한 번 만듭니다 |
+| `CORS_ALLOWED_ORIGINS` | (선택) 프론트 주소, 쉼표로 여러 개. 없으면 `http://localhost:5173`. `.env.example`에는 주석으로만 있습니다. 빈 값으로 두면 모든 주소가 막힙니다 |
+| `SWAGGER_ENABLED` | (배포 전용) prod 프로필에서 Swagger를 켤지. 기본 `false` |
 
 ### 2. MySQL 준비
 
@@ -81,6 +83,9 @@ com.shop
 <br>
 
 ## 🧩 공통 규칙 사용법
+
+> 상황별 정리(로그인 회원 꺼내기, URL 권한 요청, 탈퇴 검사, traceId로 로그 찾기)는 [docs/backend-common-guide.md](../docs/backend-common-guide.md),
+> 프론트 토큰 처리(재발급 인터셉터, 에러 코드별 화면)는 [docs/frontend-auth-guide.md](../docs/frontend-auth-guide.md)를 보세요.
 
 ### 1. 공통 응답 `ApiResponse<T>`
 
@@ -154,6 +159,7 @@ public enum ProductErrorCode implements ErrorCode {
 | AUTH_003 | 401 | 유효하지 않은 토큰입니다. | 변조·로그아웃·재사용된 토큰 |
 | AUTH_004 | 403 | 접근 권한이 없습니다. | |
 | AUTH_005 | 401 | 로그인이 필요합니다. | 토큰 없음 |
+| AUTH_006 | 429 | 로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요. | 12/07 추가. 같은 이메일+IP로 5번 연속 실패 → 10분 차단 |
 
 ### 4. 예외 던지기 `CustomException`
 
@@ -272,7 +278,7 @@ PR이 merge되면 다시 `git merge origin/develop`을 하고 다음 작업을 �
 
 - `.env`는 커밋하지 않습니다. 새로 필요한 값이 생기면 `.env.example`에 **키 이름과 주석만** 추가합니다.
 - DB 비밀번호 등 실제 값은 디스코드로 공유합니다. 코드, 문서, 개발일지에 쓰지 않습니다.
-- `.env.example`의 `JWT_SECRET`은 로컬 개발용 임시 값입니다. 배포 환경에서는 반드시 새 값(32자 이상)으로 바꿉니다.
+- `.env.example`의 `JWT_SECRET`은 로컬 개발용 임시 값입니다. 배포 환경에서는 반드시 새 값(32바이트 이상)으로 바꿉니다.
 
 <br>
 
@@ -282,12 +288,15 @@ PR이 merge되면 다시 `git merge origin/develop`을 하고 다음 작업을 �
 
 - [ ] **`JWT_SECRET`을 새 키로 설정**
   - `.env.example`의 값은 GitHub에 공개된 개발용이라, 그대로 쓰면 누구나 토큰을 위조할 수 있습니다.
-  - 32자 이상의 무작위 값을 새로 만듭니다. 예 (PowerShell): `$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)`
+  - 32바이트 이상의 무작위 값을 새로 만듭니다. (아래 명령은 48바이트 → Base64 64자) 예 (PowerShell): `$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)`
   - 서버가 여러 대면 **모든 서버에 같은 키**를 넣습니다. 다르면 한 서버에서 받은 토큰이 다른 서버에서 거부됩니다.
   - 키를 바꾸면 **이미 발급된 토큰이 모두 무효**가 되어 전원 다시 로그인해야 합니다. 바꿀 때는 미리 공지합니다.
 - [ ] **`JWT_SECRET`이 없으면 서버가 시작되지 않는지 확인**
   - prod 프로필에서는 `JWT_SECRET`에 기본값을 두지 않습니다.
-  - 지금 `application.yml`은 `${JWT_SECRET:}`(빈 값)이고, `JwtProvider`가 값이 비어 있거나 32자보다 짧으면 시작할 때 에러를 냅니다. 이 동작을 유지하고, prod 설정을 따로 만들 때도 기본값을 넣지 않습니다.
+  - `application-prod.yml`은 `${JWT_SECRET}`(기본값 없음)이라 환경변수가 없으면 시작되지 않습니다. 값이 있어도 32바이트보다 짧으면 `JwtProvider`가 시작할 때 에러를 냅니다.
 - [ ] **`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 배포용 값으로 설정**: root 대신 `shop` DB 권한만 있는 계정을 씁니다.
 - [ ] **`ADMIN_EMAIL`, `ADMIN_PASSWORD`를 배포용 값으로 설정**: 로컬과 다른 값을 쓰고, 비밀번호는 회원 규칙(영문·숫자 포함 8~20자)을 따릅니다.
+- [ ] **`SPRING_PROFILES_ACTIVE=prod`로 실행**: `application-prod.yml`이 켜지고, `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`·`JWT_SECRET`·`CORS_ALLOWED_ORIGINS`가 없으면 서버가 시작되지 않습니다.
+- [ ] **`CORS_ALLOWED_ORIGINS`에 실제 프론트 주소만** 넣습니다. (예: `https://shop.example.com`, `*` 불가)
+- [ ] **Swagger는 꺼 둡니다**: prod에서는 `SWAGGER_ENABLED`를 넣지 않으면 꺼집니다. 필요할 때만 `true`.
 - [ ] 배포용 실제 값은 저장소·문서에 쓰지 않고, 배포 담당자만 관리합니다.

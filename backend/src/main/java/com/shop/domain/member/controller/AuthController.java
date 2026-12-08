@@ -62,11 +62,15 @@ public class AuthController {
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
                     description = "AUTH_001 이메일 또는 비밀번호 불일치 (없는 이메일·탈퇴 회원도 같은 코드)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
+                    description = "AUTH_006 같은 이메일·IP로 5번 연속 실패 → 10분 차단 (맞는 비밀번호여도 차단)",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class)))
     })
     @PostMapping("/login")
-    public ApiResponse<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
-        return ApiResponse.success(authService.login(request));
+    public ApiResponse<TokenResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        // X-Forwarded-For는 조작할 수 있어 쓰지 않는다. 프록시 뒤 배포 시 LoginAttemptService의 TODO 참고
+        return ApiResponse.success(authService.login(request, httpRequest.getRemoteAddr()));
     }
 
     @Operation(summary = "토큰 재발급",

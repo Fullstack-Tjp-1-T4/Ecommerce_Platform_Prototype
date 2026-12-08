@@ -1,0 +1,22 @@
+# 배포(prod) 프로필: 서버에서 SPRING_PROFILES_ACTIVE=prod 로 켠다.
+# 이 파일에는 실제 값을 쓰지 않는다. 모든 값은 ${...} 자리표시자이고, 배포 서버 환경변수로 넣는다.
+# 기본값(:...)이 없는 항목은 환경변수가 없으면 서버가 시작되지 않는다. (실수로 개발용 값으로 뜨는 것 방지)
+# 배포 서버에는 backend/.env 파일을 두지 않는다. (README "배포 전 체크리스트")
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+springdoc:
+  # Swagger는 기본으로 끈다. 꼭 필요할 때만 SWAGGER_ENABLED=true
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}

@@ -5,10 +5,12 @@ import com.shop.global.jwt.JwtAuthenticationEntryPoint;
 import com.shop.global.jwt.JwtAuthenticationFilter;
 import com.shop.global.jwt.JwtProvider;
 import com.shop.global.jwt.TokenStore;
+import com.shop.global.log.MdcTraceIdFilter;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -82,13 +84,22 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    /**
+     * CORS: 허용 origin은 CORS_ALLOWED_ORIGINS(쉼표 구분, 기본 http://localhost:5173).
+     * 쿠키·인증 헤더를 보낼 수 있게 allowCredentials=true라서 origin에 "*"는 쓸 수 없다. (주소를 정확히 적는다)
+     * 프론트가 응답 헤더 X-Trace-Id를 읽을 수 있게 노출한다.
+     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(corsProperties.allowedOrigins());
+        config.setAllowedOrigins(corsProperties.allowedOrigins().stream()
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("*"));
-        config.setExposedHeaders(List.of("Authorization", "X-Trace-Id"));
+        config.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT,
+                "X-Requested-With"));
+        config.setExposedHeaders(List.of(MdcTraceIdFilter.TRACE_ID_HEADER));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 
