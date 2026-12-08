@@ -6,6 +6,9 @@ import com.shop.domain.review.dto.ReviewUpdateRequest;
 import com.shop.domain.review.service.ReviewService;
 import com.shop.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +33,22 @@ public class ReviewController {
     private final ReviewService reviewService;
 
     @Operation(summary = "리뷰 등록", description = "구매 확정된 본인 주문 상품만, 주문 상품당 1개. 응답 data는 reviewId입니다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "등록 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "COMMON_001 입력값 오류 / REVIEW_003 구매 확정된 본인 주문 상품이 아님 "
+                            + "(주문 상품 없음 · 본인 주문 아님 · 다른 상품 · 취소됨 · 구매 확정 전)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+                    description = "AUTH_004 USER만 작성 가능",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "PRODUCT_001 상품 없음",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+                    description = "REVIEW_002 이미 리뷰를 작성한 주문 상품",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
     @PostMapping
     public ResponseEntity<ApiResponse<Long>> createReview(@AuthenticationPrincipal Long memberId,
                                                           @Valid @RequestBody ReviewCreateRequest request) {
