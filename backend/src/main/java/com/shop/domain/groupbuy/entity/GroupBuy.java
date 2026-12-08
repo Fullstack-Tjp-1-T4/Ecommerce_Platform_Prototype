@@ -62,7 +62,10 @@ public class GroupBuy {
     @Column(name = "target_count", nullable = false)
     private int targetCount;
 
-    /** 현재 참여 인원. TODO: 참여 시 증가 로직은 백엔드C 담당 */
+    /**
+     * 현재 참여 인원 (회원 기준: 한 회원이 여러 번 주문해도 1명).
+     * 결제 승인 때 늘고 마감 전 참여 취소 때 줄어든다. (백엔드C GroupBuyStockRepository의 조건부 UPDATE)
+     */
     @Column(name = "participant_count", nullable = false)
     private int participantCount;
 
@@ -70,7 +73,10 @@ public class GroupBuy {
     @Column(name = "max_count", nullable = false)
     private int maxCount;
 
-    /** 판매 수량. TODO: 주문 시 증가 로직은 백엔드C 담당 */
+    /**
+     * 판매 수량 (결제 완료된 수량 합). 결제 승인 때 늘고 마감 전 참여 취소 때 줄어든다.
+     * 한정 수량을 넘지 않도록 조건부 UPDATE로만 바꾼다. (백엔드C GroupBuyStockRepository)
+     */
     @Column(name = "current_count", nullable = false)
     private int currentCount;
 
@@ -80,7 +86,7 @@ public class GroupBuy {
     @Column(name = "end_at", nullable = false)
     private LocalDateTime endAt;
 
-    /** TODO: 마감(end_at) 시 SUCCESS/FAILED로 바꾸는 처리는 아직 없음 */
+    /** 모집 상태. 마감 시각(end_at)이 지나면 백엔드C 스케줄러가 close()로 SUCCESS/FAILED로 바꾼다. */
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 10)
@@ -91,7 +97,10 @@ public class GroupBuy {
     @Column(name = "shipping_status", nullable = false, length = 20)
     private ShippingStatus shippingStatus;
 
-    /** 배송 완료 시각 (배송 전에는 null). 백엔드C의 7일 자동 구매 확정에 쓰임. TODO: 값을 넣는 로직은 백엔드C 담당 */
+    /**
+     * 배송 완료 시각 (배송 전에는 null). 배송 단계가 DELIVERED로 바뀔 때 changeShippingStatus가 기록한다.
+     * 백엔드C의 7일 자동 구매 확정에 쓰임.
+     */
     @Column(name = "delivered_at")
     private LocalDateTime deliveredAt;
 
@@ -148,5 +157,33 @@ public class GroupBuy {
     /** 지금 담거나 참여할 수 있는지 (모집 중이고 기간 안) */
     public boolean isPurchasable(LocalDateTime now) {
         return status == GroupBuyStatus.OPEN && !now.isBefore(startAt) && now.isBefore(endAt);
+    }
+
+    /**
+     * 마감 처리 (백엔드C 스케줄러가 마감 시각이 지난 뒤 호출).
+     * 참여 인원이 목표 인원 이상이면 SUCCESS, 미달이면 FAILED. (실패한 공동구매의 환불은 스케줄러가 이어서 한다)
+     */
+    public void close() {
+        if (status != GroupBuyStatus.OPEN) {
+            throw new IllegalStateException("모집 중인 공동구매만 마감할 수 있습니다: " + status);
+        }
+        this.status = participantCount >= targetCount ? GroupBuyStatus.SUCCESS : GroupBuyStatus.FAILED;
+    }
+
+    /** 배송 단계를 next로 바꿀 수 있는지: 목표 달성(SUCCESS)한 공동구매만, 바로 다음 단계로만 (건너뛰기·되돌리기 불가) */
+    public boolean canChangeShippingStatusTo(ShippingStatus next) {
+        return status == GroupBuyStatus.SUCCESS && next != null && next.isNextOf(shippingStatus);
+    }
+
+    /** 배송 단계 변경 (관리자, 백엔드C). DELIVERED가 되면 배송 완료 시각을 남긴다. */
+    public void changeShippingStatus(ShippingStatus next, LocalDateTime now) {
+        if (!canChangeShippingStatusTo(next)) {
+            throw new IllegalStateException(
+                    "배송 단계를 바꿀 수 없습니다: " + status + " / " + shippingStatus + " -> " + next);
+        }
+        this.shippingStatus = next;
+        if (next == ShippingStatus.DELIVERED) {
+            this.deliveredAt = now;
+        }
     }
 }
