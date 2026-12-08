@@ -6,6 +6,9 @@ import com.shop.domain.cart.dto.CartResponse;
 import com.shop.domain.cart.service.CartService;
 import com.shop.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +33,16 @@ public class CartController {
     private final CartService cartService;
 
     @Operation(summary = "장바구니 담기", description = "이미 담긴 공동구매면 수량이 더해집니다. 응답 data는 cartItemId입니다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "담기 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "COMMON_001 입력값 오류 / GROUP_BUY_004 참여할 수 없는 공동구매 (모집 중이 아니거나 기간 밖. "
+                            + "통합 설계서 8장에 없는 추가 코드) / CART_003 남은 수량 초과",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "GROUP_BUY_001 공동구매 없음",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
     @PostMapping
     public ResponseEntity<ApiResponse<Long>> addCartItem(@AuthenticationPrincipal Long memberId,
                                                          @Valid @RequestBody CartItemAddRequest request) {

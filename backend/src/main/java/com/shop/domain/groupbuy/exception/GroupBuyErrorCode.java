@@ -5,15 +5,15 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
-/** 공동구매(GROUPBUY) 에러 코드 */
+/** 공동구매(GROUP_BUY) 에러 코드 (통합 설계서 8장) */
 @Getter
 @RequiredArgsConstructor
 public enum GroupBuyErrorCode implements ErrorCode {
 
-    GROUP_BUY_NOT_FOUND(HttpStatus.NOT_FOUND, "GROUPBUY_001", "공동구매를 찾을 수 없습니다."),
-    INVALID_PERIOD(HttpStatus.BAD_REQUEST, "GROUPBUY_002", "공동구매 기간이 올바르지 않습니다."),
-    NOT_PURCHASABLE(HttpStatus.BAD_REQUEST, "GROUPBUY_003", "참여할 수 없는 공동구매입니다."),
-    INVALID_MAX_COUNT(HttpStatus.BAD_REQUEST, "GROUPBUY_004", "한정 수량은 목표 인원 이상이어야 합니다.");
+    GROUP_BUY_NOT_FOUND(HttpStatus.NOT_FOUND, "GROUP_BUY_001", "공동구매를 찾을 수 없습니다."),
+    INVALID_PERIOD(HttpStatus.BAD_REQUEST, "GROUP_BUY_002", "공동구매 기간이 올바르지 않습니다."),
+    INVALID_MAX_COUNT(HttpStatus.BAD_REQUEST, "GROUP_BUY_003", "목표 인원은 한정 수량보다 클 수 없습니다."),
+    NOT_PURCHASABLE(HttpStatus.BAD_REQUEST, "GROUP_BUY_004", "참여할 수 없는 공동구매입니다.");
 
     private final HttpStatus status;
     private final String code;
