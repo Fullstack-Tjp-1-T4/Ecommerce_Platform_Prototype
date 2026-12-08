@@ -179,7 +179,7 @@ Product product = productRepository.findById(productId)
 | 상황 | 응답 |
 |---|---|
 | `CustomException` | 에러 코드의 HTTP 상태 + 코드 |
-| `@Valid` 검증 실패 | 400 `COMMON_001`, 메시지 `"필드명: 이유"` |
+| `@Valid` 검증 실패 | 400 `COMMON_001`, 메시지 `"필드명: 이유"` (여러 개면 필드 이름순으로 `" / "` 구분) |
 | 잘못된 JSON, 타입 불일치, 필수 파라미터 누락 | 400 `COMMON_001` |
 | 없는 URL / 지원하지 않는 메서드 | 404 `COMMON_003` / 405 `COMMON_004` |
 | 그 외 모든 예외 | 500 `COMMON_002` (error 로그 기록) |

@@ -39,11 +39,11 @@ const page = res.data.data; // { content, page, size, totalElements, totalPages,
 // 401 로그인 실패
 { "success": false, "code": "AUTH_001", "message": "이메일 또는 비밀번호가 일치하지 않습니다.", "data": null }
 
-// 400 입력값 오류: 여러 칸이 틀리면 ", "로 이어 붙임
+// 400 입력값 오류: 여러 칸이 틀리면 필드 이름순으로 " / "로 이어 붙임
 {
   "success": false,
   "code": "COMMON_001",
-  "message": "email: 이메일 형식이 올바르지 않습니다., password: 비밀번호는 영문과 숫자를 포함해 공백 없이 8~20자로 입력해 주세요.",
+  "message": "email: 이메일 형식이 올바르지 않습니다. / password: 비밀번호는 영문과 숫자를 포함해 공백 없이 8~20자로 입력해 주세요.",
   "data": null
 }
 
@@ -52,7 +52,7 @@ const page = res.data.data; // { content, page, size, totalElements, totalPages,
 ```
 
 - 실패하면 `message`는 사용자에게 그대로 보여 줘도 되는 문장입니다.
-- 입력값 오류(`COMMON_001`)의 `message`는 `"필드명: 이유"` 형식입니다. 칸이 여러 개면 `", "`로 이어 붙습니다. `:` 앞으로 어느 입력칸인지 알 수 있습니다.
+- 입력값 오류(`COMMON_001`)의 `message`는 `"필드명: 이유"` 형식입니다. 칸이 여러 개면 필드 이름순으로 `" / "`로 이어 붙습니다. `message.split(' / ')`로 나눈 뒤 `:` 앞으로 어느 입력칸인지 알 수 있습니다.
 
 ## 2. 로그인과 토큰 저장
 
