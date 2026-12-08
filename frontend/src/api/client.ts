@@ -26,9 +26,8 @@ export const ERROR_CODE = {
 } as const;
 
 // 화면에 보여줄 안내 문구 (없는 코드는 백엔드 message를 그대로 사용)
-// GROUP_BUY_001, 002는 의미가 정해지면 여기에 추가
 const ERROR_MESSAGES: Record<string, string> = {
-    [ERROR_CODE.CATEGORY_NOT_FOUND]: "상품을 찾을 수 없어요. 전체 목록을 보여드릴게요.",
+    [ERROR_CODE.CATEGORY_NOT_FOUND]: "카테고리가 없는 상품입니다.",
     [ERROR_CODE.GROUP_BUY_TARGET_OVER_LIMIT]: "목표 인원이 한정 수량보다 많아요.",
     [ERROR_CODE.GROUP_BUY_NOT_JOINABLE]: "참여할 수 없는 공동구매예요.",
 };
@@ -44,7 +43,7 @@ export function isAbortError(error: unknown) {
 
 type QueryParams = Record<string, string | number | boolean | undefined | null>;
 
-// GET 요청: 값이 비어 있는 파라미터는 보내지 않음
+// GET 요청: 값이 비어 있는 파라미터는 보내지 않고, 응답 { success, code, message, data } 에서 data만 돌려줌
 export async function apiGet<T>(path: string, params: QueryParams = {}, signal?: AbortSignal): Promise<T> {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
@@ -53,10 +52,20 @@ export async function apiGet<T>(path: string, params: QueryParams = {}, signal?:
     const qs = query.toString();
 
     const res = await fetch(`${API_BASE_URL}${path}${qs ? `?${qs}` : ""}`, { signal });
-    if (!res.ok) {
-        // 에러 본문이 JSON이 아니어도 status로 처리할 수 있게 함
-        const body = await res.json().catch(() => ({}));
-        throw new ApiError(res.status, body.code ?? "", body.message ?? `요청에 실패했어요. (${res.status})`);
+    // 에러 본문이 JSON이 아니어도 status로 처리할 수 있게 함
+    const body = (await res.json().catch(() => null)) as Partial<ApiResponse<T>> | null;
+
+    // HTTP 에러이거나, 200이어도 success=false 면 실패로 처리
+    if (!res.ok || !body || body.success === false) {
+        throw new ApiError(res.status, body?.code ?? "", body?.message ?? `요청에 실패했어요. (${res.status})`);
     }
-    return res.json();
+    return body.data as T;
 }
+
+// 백엔드 공통 응답: 실제 내용은 data 안에 있음
+export type ApiResponse<T> = {
+    success: boolean;
+    code: string;
+    message: string;
+    data: T;
+};
