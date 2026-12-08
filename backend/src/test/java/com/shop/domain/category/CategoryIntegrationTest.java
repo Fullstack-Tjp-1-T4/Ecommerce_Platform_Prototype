@@ -10,6 +10,7 @@ import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.exception.CategoryErrorCode;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.category.service.CategoryService;
+import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.global.exception.CustomException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -26,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(TestClockConfig.class)
 class CategoryIntegrationTest {
 
     @Autowired

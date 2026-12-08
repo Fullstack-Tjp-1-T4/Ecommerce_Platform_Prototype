@@ -13,6 +13,7 @@ import com.shop.domain.groupbuy.service.GroupBuyService;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.service.MemberService;
 import com.shop.global.exception.CustomException;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -28,13 +29,14 @@ public class CartService {
     private final CartItemRepository cartItemRepository;
     private final MemberService memberService;
     private final GroupBuyService groupBuyService;
+    private final Clock clock;
 
     /** 장바구니 담기. 이미 담긴 공동구매면 수량을 더한다. 반환값은 cartItemId */
     @Transactional
     public Long addCartItem(Long memberId, CartItemAddRequest request) {
         Member member = memberService.findMember(memberId);
         GroupBuy groupBuy = groupBuyService.findGroupBuy(request.groupBuyId());
-        if (!groupBuy.isPurchasable(LocalDateTime.now())) {
+        if (!groupBuy.isPurchasable(LocalDateTime.now(clock))) {
             throw new CustomException(GroupBuyErrorCode.NOT_PURCHASABLE);
         }
 
@@ -51,7 +53,7 @@ public class CartService {
 
     /** 내 장바구니 조회 */
     public CartResponse getCart(Long memberId) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         return CartResponse.from(cartItemRepository.findAllWithGroupBuyByMemberId(memberId).stream()
                 .map(cartItem -> CartItemResponse.of(cartItem, now))
                 .toList());
