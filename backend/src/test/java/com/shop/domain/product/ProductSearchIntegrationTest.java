@@ -210,6 +210,17 @@ class ProductSearchIntegrationTest {
                 "groupBuyStatus", "sortBy", "page", "size");
         assertThat(byName.get("page").at("/schema/default").asInt()).isEqualTo(0);
         assertThat(byName.get("size").at("/schema/default").asInt()).isEqualTo(12);
+
+        // 상품 상태 필터 설명과 예시
+        assertThat(byName.get("itemCondition").get("description").asText())
+                .contains("NEW(신상)", "USED(중고)", "비우면 전체");
+        assertThat(byName.get("discontinued").get("description").asText())
+                .contains("true면 단종만", "false면 판매 중만", "비우면 전체");
+        assertThat(objectMapper.readTree(body).at("/paths/~1api~1products/get/description").asText())
+                .contains("?itemCondition=USED&discontinued=true");
+        // 공동구매 추가 코드 GROUP_BUY_004는 장바구니 담기 응답 설명에 명시
+        assertThat(objectMapper.readTree(body).at("/paths/~1api~1cart-items/post/responses/400/description").asText())
+                .contains("GROUP_BUY_004");
     }
 
     @Test
