@@ -1,11 +1,14 @@
 package com.shop.domain.order.service;
 
+import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.exception.GroupBuyErrorCode;
 import com.shop.domain.order.entity.Order;
 import com.shop.domain.order.entity.OrderItem;
 import com.shop.domain.order.exception.OrderErrorCode;
 import com.shop.domain.order.repository.GroupBuyStockRepository;
 import com.shop.domain.order.repository.OrderItemRepository;
 import com.shop.global.exception.CustomException;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -25,19 +28,25 @@ public class GroupBuyParticipationService {
 
     private final GroupBuyStockRepository groupBuyStockRepository;
     private final OrderItemRepository orderItemRepository;
+    private final EntityManager entityManager;
 
     /**
      * 결제 승인 시 참여 처리. 조건부 UPDATE가 0건이면 ORDER_002(남은 수량 부족) 또는
-     * ORDER_003(마감·모집 중 아님)을 던져 전체를 롤백한다.
+     * GROUP_BUY_004(마감·모집 중 아님)을 던져 전체를 롤백한다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void join(Order order, LocalDateTime now) {
         Long memberId = order.getMember().getId();
         for (OrderItem item : order.getActiveItems()) {
-            Long groupBuyId = item.getGroupBuy().getId();
+            GroupBuy groupBuy = item.getGroupBuy();
+            Long groupBuyId = groupBuy.getId();
             if (groupBuyStockRepository.increaseCurrentCount(groupBuyId, item.getQuantity(), now) == 0) {
-                throw new CustomException(groupBuyStockRepository.isJoinable(groupBuyId, now)
-                        ? OrderErrorCode.QUANTITY_EXCEEDED : OrderErrorCode.GROUP_BUY_NOT_JOINABLE);
+                // 이유를 가리려면 최신 상태가 필요하다 (그사이 스케줄러가 마감했을 수 있음). 검사는 장바구니와 같은 isPurchasable
+                entityManager.refresh(groupBuy);
+                if (groupBuy.isPurchasable(now)) {
+                    throw new CustomException(OrderErrorCode.QUANTITY_EXCEEDED);
+                }
+                throw new CustomException(GroupBuyErrorCode.NOT_PURCHASABLE);
             }
             if (!orderItemRepository.existsOtherParticipation(memberId, groupBuyId, order.getId())) {
                 groupBuyStockRepository.increaseParticipantCount(groupBuyId);

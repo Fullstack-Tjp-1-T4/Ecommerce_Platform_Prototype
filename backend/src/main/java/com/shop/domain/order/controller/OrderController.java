@@ -47,7 +47,7 @@ public class OrderController {
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "주문 생성 (PENDING)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
-                    description = "COMMON_001 입력값 오류 (수량 1 미만, 전화번호 형식, 같은 공동구매 중복 등)",
+                    description = "COMMON_001 입력값 오류 (수량 1 미만, 전화번호 형식, 같은 공동구매 중복 등) / GROUP_BUY_004 참여할 수 없는 공동구매 (모집 중 아님·기간 아님)",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
                     description = "AUTH_002 / AUTH_003 / AUTH_005",
@@ -56,7 +56,7 @@ public class OrderController {
                     description = "GROUP_BUY_001 공동구매 없음 / MEMBER_002 회원 없음",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-                    description = "ORDER_002 남은 수량 부족 / ORDER_003 참여할 수 없는 공동구매 (모집 중 아님·기간 아님)",
+                    description = "ORDER_002 남은 수량 부족",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class)))
     })
     @PostMapping

@@ -34,7 +34,7 @@ public class PaymentController {
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "승인 성공 (PAID)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
-                    description = "PAYMENT_001 결제 금액 불일치 / COMMON_001 입력값 오류",
+                    description = "PAYMENT_001 결제 금액 불일치 / COMMON_001 입력값 오류 / GROUP_BUY_004 참여할 수 없는 공동구매 (모집 중 아님·기간 아님)",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
                     description = "AUTH_002 / AUTH_003 / AUTH_005",
@@ -46,7 +46,7 @@ public class PaymentController {
                     description = "ORDER_001 주문 없음",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-                    description = "PAYMENT_002 이미 처리된 결제 / ORDER_002 남은 수량 부족 / ORDER_003 참여할 수 없는 공동구매",
+                    description = "PAYMENT_002 이미 처리된 결제 / ORDER_002 남은 수량 부족",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
                     description = "PAYMENT_003 토스 결제 승인 실패 (메시지에 토스 사유 포함)",

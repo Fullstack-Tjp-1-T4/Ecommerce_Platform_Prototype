@@ -354,7 +354,7 @@ class OrderPaymentIntegrationTest {
     }
 
     @Test
-    @DisplayName("결제 전에 마감 시각이 지나면 409 ORDER_003, 토스를 부르지 않는다")
+    @DisplayName("결제 전에 마감 시각이 지나면 400 GROUP_BUY_004, 토스를 부르지 않는다")
     void closedBeforeConfirm() throws Exception {
         Buyer buyer = buyer("buyer1");
         GroupBuy groupBuy = openGroupBuy(3, 10);
@@ -362,8 +362,8 @@ class OrderPaymentIntegrationTest {
         moveEndAtToPast(groupBuy);
 
         confirmRequest(buyer, paymentKey(order), order, order.get("totalPrice").asInt())
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ORDER_003"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_004"));
 
         verify(tossPaymentsClient, never()).confirm(anyString(), anyString(), anyLong(), anyString());
         assertThat(orderStatus(order)).isEqualTo(OrderStatus.FAILED);
@@ -695,7 +695,7 @@ class OrderPaymentIntegrationTest {
     }
 
     @Test
-    @DisplayName("주문 입력 검증: 같은 공동구매 중복·수량 0·빈 목록·전화번호 400, 수량 초과 409 ORDER_002, 시작 전 409 ORDER_003, 없는 공동구매 404")
+    @DisplayName("주문 입력 검증: 같은 공동구매 중복·수량 0·빈 목록·전화번호 400, 수량 초과 409 ORDER_002, 시작 전 400 GROUP_BUY_004, 없는 공동구매 404")
     void createOrderValidation() throws Exception {
         Buyer buyer = buyer("buyer1");
         GroupBuy groupBuy = openGroupBuy(3, 5);
@@ -716,8 +716,8 @@ class OrderPaymentIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ORDER_002"));
         createOrderRequest(buyer, List.of(item(notStarted, 1)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ORDER_003"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_004"));
         createOrderRequest(buyer, List.of(Map.of("groupBuyId", 999_999L, "quantity", 1)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("GROUP_BUY_001"));

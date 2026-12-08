@@ -1,6 +1,7 @@
 package com.shop.domain.order.service;
 
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.exception.GroupBuyErrorCode;
 import com.shop.domain.groupbuy.service.GroupBuyService;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.service.MemberService;
@@ -79,7 +80,7 @@ public class OrderService {
         for (OrderItemRequest itemRequest : request.items()) {
             GroupBuy groupBuy = groupBuyService.findGroupBuy(itemRequest.groupBuyId());
             if (!groupBuy.isPurchasable(now)) {
-                throw new CustomException(OrderErrorCode.GROUP_BUY_NOT_JOINABLE);
+                throw new CustomException(GroupBuyErrorCode.NOT_PURCHASABLE);
             }
             if (itemRequest.quantity() > groupBuy.getRemainingQuantity()) {
                 throw new CustomException(OrderErrorCode.QUANTITY_EXCEEDED);

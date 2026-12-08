@@ -62,7 +62,7 @@ public class PaymentService {
      * 주문 잠금 → 금액 비교 → 판매 수량·참여 인원 증가 → 토스 승인 → 결제 저장·PAID → 장바구니 비움
      * <ul>
      *   <li>금액이 다르면 토스를 부르지 않고 PAYMENT_001</li>
-     *   <li>수량 부족·마감이면 토스를 부르지 않고 ORDER_002 / ORDER_003</li>
+     *   <li>수량 부족·마감이면 토스를 부르지 않고 ORDER_002 / GROUP_BUY_004</li>
      *   <li>토스 승인이 거절되면 PAYMENT_003</li>
      *   <li>실패하면 전체 롤백 후 주문 FAILED + payment_log FAIL.
      *       토스에서 승인됐을 수 있으면(응답 없음·승인 후 오류) 토스 취소 API로 보상한다.</li>
