@@ -48,7 +48,10 @@ CREATE DATABASE shop DEFAULT CHARACTER SET utf8mb4;
 ### 4. API 확인 (Swagger)
 
 - http://localhost:8080/swagger-ui.html
-- 로그인 API로 받은 `accessToken`을 오른쪽 위 **Authorize** 버튼에 넣으면 로그인이 필요한 API도 시험할 수 있습니다. (`Bearer` 없이 토큰만)
+- 로그인 API로 받은 `accessToken`을 오른쪽 위 **Authorize** 버튼에 넣으면 로그인이 필요한 API도 시험할 수 있습니다.
+  - **토큰 값만** 넣습니다 (`eyJhbGciOi...`). Swagger가 `Authorization: Bearer <토큰>`으로 `Bearer `를 붙여 보냅니다. (HTTP bearer 방식)
+  - `Bearer eyJ...`처럼 앞에 `Bearer`까지 넣으면 `Bearer Bearer eyJ...`로 보내져 **401 AUTH_003**이 납니다.
+  - 자물쇠 표시: 회원가입·로그인·재발급과 공개 조회 API(카테고리·상품·공동구매 조회, 상품 리뷰 목록)는 자물쇠가 없고 토큰 없이 호출됩니다. 공개 조회 API의 자물쇠는 `SwaggerConfig`가 `SecurityConfig`의 공개 GET 경로(`GET_PUBLIC`) 기준으로 한 번에 뺍니다.
 
 ### 테스트
 
@@ -176,7 +179,7 @@ Product product = productRepository.findById(productId)
 | 상황 | 응답 |
 |---|---|
 | `CustomException` | 에러 코드의 HTTP 상태 + 코드 |
-| `@Valid` 검증 실패 | 400 `COMMON_001`, 메시지 `"필드명: 이유"` |
+| `@Valid` 검증 실패 | 400 `COMMON_001`, 메시지 `"필드명: 이유"` (여러 개면 필드 이름순으로 `" / "` 구분) |
 | 잘못된 JSON, 타입 불일치, 필수 파라미터 누락 | 400 `COMMON_001` |
 | 없는 URL / 지원하지 않는 메서드 | 404 `COMMON_003` / 405 `COMMON_004` |
 | 그 외 모든 예외 | 500 `COMMON_002` (error 로그 기록) |
@@ -229,9 +232,12 @@ public class Product extends BaseTimeEntity {   // created_at, updated_at 자동
 |---|---|
 | `/api/auth/signup`, `/api/auth/login`, `/api/auth/reissue` | 누구나 |
 | Swagger, `/error` | 누구나 |
-| `GET /api/categories`, `GET /api/products/**`, `GET /api/group-buys/**` | 누구나 (조회만) |
+| `GET /api/categories`, `GET /api/products/**`(상품 리뷰 목록 포함), `GET /api/group-buys/**` | 누구나 (조회만) |
 | `/api/admin/**` | ADMIN |
-| `/api/reviews/**` | USER |
+| `/api/reviews/**` (리뷰 작성·수정·삭제) | USER (ADMIN은 403). 수정·삭제는 작성자만 (리뷰 서비스에서 확인) |
+| 그 외 전부 (장바구니·주문·결제·내 정보·로그아웃) | 로그인 (USER·ADMIN) |
+
+API별 실제 권한은 `SecurityAccessTest`가 확인합니다. 새 API를 만들면 그 테스트 목록에도 한 줄 추가해 주세요.
 
 `SecurityConfig`는 직접 고치지 말고, **URL과 HTTP 메서드, 이유**를 적어 팀장에게 디스코드로 요청해 주세요.
 
@@ -298,7 +304,11 @@ PR이 merge되면 다시 `git merge origin/develop`을 하고 다음 작업을 �
   - prod 프로필에서는 `JWT_SECRET`에 기본값을 두지 않습니다.
   - `application-prod.yml`은 `${JWT_SECRET}`(기본값 없음)이라 환경변수가 없으면 시작되지 않습니다. 값이 있어도 32바이트보다 짧으면 `JwtProvider`가 시작할 때 에러를 냅니다.
   - prod 프로필에서 `JWT_SECRET`이 `.env.example`의 개발용 키와 같으면 서버가 시작되지 않습니다. (`DevJwtSecretGuard`, 해시로 비교)
-- [ ] **`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 배포용 값으로 설정**: root 대신 `shop` DB 권한만 있는 계정을 씁니다.
+- [ ] **`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 배포용 값으로 설정**: root 대신 `shop` DB 권한만 있는 계정을 씁니다. `DB_URL`에 **`serverTimezone=Asia/Seoul`**을 꼭 넣습니다. (예: `.env.example`의 `DB_URL` 형식)
+- [ ] **서버 시간은 한국 시간(Asia/Seoul)으로 고정됩니다** (`ServerTimeZone`)
+  - 배포 서버·컨테이너가 UTC여도 앱이 시작할 때 JVM 기본 시간대를 Asia/Seoul로 바꿉니다. 따로 `-Duser.timezone`을 줄 필요는 없습니다.
+  - `LocalDateTime.now()`, 주입받은 `Clock`, DB 저장(`hibernate.jdbc.time_zone`), JSON(`spring.jackson.time-zone`)이 모두 한국 시각입니다.
+  - 확인: 서버 로그의 시각이 한국 시각인지 봅니다.
 - [ ] **`ADMIN_EMAIL`, `ADMIN_PASSWORD`를 배포용 값으로 설정**: 로컬과 다른 값을 쓰고, 비밀번호는 회원 규칙(영문·숫자 포함 8~20자)을 따릅니다.
 - [ ] **`SPRING_PROFILES_ACTIVE=prod`로 실행**: `application-prod.yml`이 켜지고, `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`·`JWT_SECRET`·`CORS_ALLOWED_ORIGINS`가 없으면 서버가 시작되지 않습니다.
 - [ ] **`CORS_ALLOWED_ORIGINS`에 실제 프론트 주소만** 넣습니다. (예: `https://shop.example.com`, `*` 불가)
