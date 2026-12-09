@@ -2,6 +2,8 @@ package com.shop.domain.product;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,8 +17,14 @@ import com.shop.domain.member.repository.MemberRepository;
 import com.shop.domain.member.service.DevUserInitializer;
 import com.shop.domain.product.repository.ProductRepository;
 import com.shop.domain.product.service.DevCatalogInitializer;
+import com.shop.domain.product.service.ProductImageService;
+import com.shop.global.file.FileStorageProperties;
+import com.shop.global.file.FileStorageService;
 import com.shop.support.MutableClock;
 import jakarta.persistence.EntityManager;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -30,6 +38,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -38,6 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(TestClockConfig.class)
+@TestPropertySource(properties = "app.file.upload-dir=build/test-uploads")
 class DevCatalogInitializerTest {
 
     @Autowired MockMvc mockMvc;
@@ -50,6 +60,9 @@ class DevCatalogInitializerTest {
     @Autowired GroupBuyRepository groupBuyRepository;
     @Autowired CartItemRepository cartItemRepository;
     @Autowired MemberRepository memberRepository;
+    @Autowired ProductImageService productImageService;
+    @Autowired FileStorageService fileStorageService;
+    @Autowired FileStorageProperties fileStorageProperties;
 
     DevCatalogInitializer initializer;
 
@@ -57,7 +70,7 @@ class DevCatalogInitializerTest {
     void setUp() {
         cleanUp();
         initializer = new DevCatalogInitializer(categoryRepository, productRepository, groupBuyRepository,
-                cartItemRepository, memberRepository, jdbcTemplate, entityManager, clock);
+                cartItemRepository, memberRepository, productImageService, jdbcTemplate, entityManager, clock);
     }
 
     @AfterEach
@@ -85,8 +98,10 @@ class DevCatalogInitializerTest {
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from group_buy where shipping_status = 'NONE' and status <> 'SUCCESS'",
                 Long.class)).isEqualTo(7);
+        assertThat(count("product_image")).isEqualTo(33);
         assertThat(jdbcTemplate.queryForList("select thumbnail_url from product", String.class))
-                .allSatisfy(url -> assertThat(url).startsWith("https://placehold.co/"));
+                .hasSize(11)
+                .allSatisfy(url -> assertThat(url).matches("/uploads/products/\\d+/[0-9a-f-]{36}\\.png"));
     }
 
     @Test
@@ -156,6 +171,43 @@ class DevCatalogInitializerTest {
                 .containsExactly(DevUserInitializer.class.getAnnotation(Profile.class).value());
     }
 
+    @Test
+    @DisplayName("6. 예시 이미지: 상품 11개 모두 3장(순서 1~3), 썸네일은 첫 장, 파일 저장·GET 200 image/png, 다시 실행해도 파일 그대로")
+    void sampleImages() throws Exception {
+        seed();
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "select p.product_id, p.thumbnail_url, i.image_url, i.sort_order from product p"
+                        + " join product_image i on i.product_id = p.product_id order by p.product_id, i.sort_order");
+        Map<Object, List<Map<String, Object>>> byProduct = rows.stream().collect(
+                java.util.stream.Collectors.groupingBy(r -> r.get("product_id")));
+        assertThat(byProduct).hasSize(11);
+        byProduct.forEach((productId, images) -> {
+            assertThat(images).extracting(r -> ((Number) r.get("sort_order")).intValue()).containsExactly(1, 2, 3);
+            assertThat(images.get(0).get("thumbnail_url")).isEqualTo(images.get(0).get("image_url"));
+            assertThat(images).allSatisfy(r -> assertThat((String) r.get("image_url"))
+                    .startsWith("/uploads/products/" + productId + "/"));
+        });
+
+        List<String> urls = rows.stream().map(r -> (String) r.get("image_url")).toList();
+        assertThat(urls).doesNotHaveDuplicates().allSatisfy(url -> assertThat(storedFile(url)).isRegularFile());
+        mockMvc.perform(get(urls.get(0)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"))
+                .andExpect(content().bytes(Files.readAllBytes(storedFile(urls.get(0)))));
+
+        // 상품 상세 API의 갤러리(images)에도 3장
+        Object productId = rows.get(0).get("product_id");
+        mockMvc.perform(get("/api/products/" + productId))
+                .andExpect(jsonPath("$.data.images.length()").value(3))
+                .andExpect(jsonPath("$.data.images[0].imageUrl").value(urls.get(0)));
+
+        long filesBefore = countStoredFiles();
+        seed();
+        assertThat(count("product_image")).isEqualTo(33);
+        assertThat(countStoredFiles()).isEqualTo(filesBefore);
+    }
+
     private void seed() {
         transactionTemplate.executeWithoutResult(status -> initializer.seed());
     }
@@ -170,6 +222,20 @@ class DevCatalogInitializerTest {
         mockMvc.perform(request)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(expected));
+    }
+
+    private Path storedFile(String url) {
+        return fileStorageProperties.uploadRoot().resolve(url.substring("/uploads/".length()));
+    }
+
+    private long countStoredFiles() throws IOException {
+        Path products = fileStorageProperties.uploadRoot().resolve("products");
+        if (!Files.exists(products)) {
+            return 0;
+        }
+        try (var paths = Files.walk(products)) {
+            return paths.filter(Files::isRegularFile).count();
+        }
     }
 
     private long count(String table) {
@@ -190,6 +256,9 @@ class DevCatalogInitializerTest {
         jdbcTemplate.update("delete from order_item");
         jdbcTemplate.update("delete from orders");
         jdbcTemplate.update("delete from cart_item");
+        // 시드가 업로드 폴더(build/test-uploads)에 복사한 예시 이미지도 지운다
+        jdbcTemplate.queryForList("select image_url from product_image", String.class)
+                .forEach(fileStorageService::delete);
         jdbcTemplate.update("delete from product_image");
         groupBuyRepository.deleteAllInBatch();
         productRepository.deleteAllInBatch();
