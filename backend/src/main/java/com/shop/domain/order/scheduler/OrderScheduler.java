@@ -1,0 +1,71 @@
+package com.shop.domain.order.scheduler;
+
+import com.shop.domain.order.service.GroupBuyStatusService;
+import com.shop.domain.order.service.OrderService;
+import com.shop.domain.payment.service.PaymentService;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Profile;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * 공동구매 마감·자동 환불·자동 구매 확정 스케줄러 (설계서 9-3, 백엔드C).
+ * 한 건씩 따로 트랜잭션으로 처리해서, 한 건이 실패해도 나머지는 계속 처리한다.
+ * 실행 주기는 application.yml에 app.order.close-cron / app.order.auto-confirm-cron을 넣으면 바꿀 수 있다.
+ */
+@Slf4j
+@Component
+@Profile("!test")
+@RequiredArgsConstructor
+public class OrderScheduler {
+
+    private final GroupBuyStatusService groupBuyStatusService;
+    private final PaymentService paymentService;
+    private final OrderService orderService;
+    private final Clock clock;
+
+    /**
+     * 1분마다: 마감 시각이 지난 공동구매를 마감(목표 인원 이상 SUCCESS, 미달 FAILED)하고,
+     * FAILED 공동구매의 결제 완료 주문을 자동 환불한다. 환불이 실패한 상품은 10분 뒤 다시 시도한다.
+     */
+    @Scheduled(cron = "${app.order.close-cron:0 * * * * *}")
+    public void closeGroupBuysAndRefund() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        for (Long groupBuyId : groupBuyStatusService.findExpiredOpenIds(now)) {
+            try {
+                groupBuyStatusService.close(groupBuyId, now);
+            } catch (RuntimeException e) {
+                log.error("공동구매 마감 실패 (다음 실행에서 다시 시도): groupBuyId={}", groupBuyId, e);
+            }
+        }
+        for (Long orderItemId : paymentService.findRefundTargetIds()) {
+            try {
+                paymentService.refundFailedGroupBuyItem(orderItemId, LocalDateTime.now(clock));
+            } catch (RuntimeException e) {
+                log.warn("자동 환불 실패 (10분 뒤 다시 시도): orderItemId={}, reason={}", orderItemId, e.getMessage());
+            }
+        }
+    }
+
+    /** 매일 03:00: 배송 완료 후 7일이 지난 결제 완료 주문을 자동 구매 확정한다. */
+    @Scheduled(cron = "${app.order.auto-confirm-cron:0 0 3 * * *}")
+    public void autoConfirmPurchases() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        int confirmed = 0;
+        for (Long orderId : orderService.findAutoConfirmTargetIds(now)) {
+            try {
+                if (orderService.autoConfirm(orderId, now)) {
+                    confirmed++;
+                }
+            } catch (RuntimeException e) {
+                log.error("자동 구매 확정 실패: orderId={}", orderId, e);
+            }
+        }
+        if (confirmed > 0) {
+            log.info("자동 구매 확정 {}건", confirmed);
+        }
+    }
+}
