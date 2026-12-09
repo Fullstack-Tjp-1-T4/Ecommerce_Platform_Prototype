@@ -1,5 +1,6 @@
 package com.shop.global.config;
 
+import com.shop.global.file.LocalFileStorageService;
 import com.shop.global.jwt.JwtAccessDeniedHandler;
 import com.shop.global.jwt.JwtAuthenticationEntryPoint;
 import com.shop.global.jwt.JwtAuthenticationFilter;
@@ -47,9 +48,11 @@ public class SecurityConfig {
     /**
      * 비회원도 GET 조회 가능 (상품 리뷰 목록 GET /api/products/{productId}/reviews 포함).
      * SwaggerConfig도 이 목록으로 자물쇠를 빼므로, 여기만 고치면 문서도 같이 맞춰진다.
+     * /uploads/**: 업로드한 이미지 파일 (GET만 공개, 업로드는 ADMIN API로만)
      */
     static final String[] GET_PUBLIC = {
-            "/api/categories", "/api/products/**", "/api/group-buys/**"
+            "/api/categories", "/api/products/**", "/api/group-buys/**",
+            LocalFileStorageService.URL_PATH + "/**"
     };
 
     private final JwtProvider jwtProvider;
