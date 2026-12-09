@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  * dev 프로필 시연용 카테고리·상품·공동구매·장바구니 데이터 (백엔드B).
  * - category·product가 모두 비어 있을 때만 넣는다. 날짜는 서버 시작 시각 기준이라, 시연 직전에는 DB를 비우고 다시 실행한다.
  * - 회원 시드(DevUserInitializer, ApplicationRunner)가 끝난 뒤 실행되도록 ApplicationReadyEvent에서 돈다.
+ *   주문·리뷰 시드(DevOrderReviewInitializer, @Order(2))보다 먼저 돈다 (@Order(1)).
  * - 참여 인원·판매 수량은 원래 결제 승인(백엔드C GroupBuyParticipationService)에서만 바뀌지만,
  *   시연 데이터는 주문 없이 JDBC로 직접 넣는다. 상태 변경은 GroupBuy의 close()·changeShippingStatus()를 그대로 쓴다.
  */
@@ -42,6 +44,11 @@ public class DevCatalogInitializer {
     /** 장바구니를 넣을 시연 회원 (DevUserInitializer가 만든다) */
     static final String CART_MEMBER_EMAIL = "user1@test.com";
 
+    /** 주문·리뷰 시드(DevOrderReviewInitializer)가 공동구매를 찾을 때 쓰는 상품명 */
+    public static final String SHIPPING_PRODUCT_NAME = "시카 진정 크림";
+    public static final String DELIVERED_PRODUCT_NAME = "무쇠 주물 냄비";
+    public static final String FAILED_PRODUCT_NAME = "구형 블루투스 스피커";
+
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final GroupBuyRepository groupBuyRepository;
@@ -52,6 +59,7 @@ public class DevCatalogInitializer {
     private final Clock clock;
 
     @EventListener(ApplicationReadyEvent.class)
+    @Order(1)
     @Transactional
     public void onApplicationReady() {
         seed();
@@ -88,11 +96,11 @@ public class DevCatalogInitializer {
                 "프랑스", 32000, 100000, 18000, 10, 40, 12, 15, now.minusDays(20), now.minusDays(5));
         closeAndShip(readyGroupBuy, now, ShippingStatus.READY);
         // 목표 달성 + 배송 중
-        GroupBuy shippingGroupBuy = groupBuy(product(beauty, "시카 진정 크림", "Cream", ItemCondition.NEW, false),
+        GroupBuy shippingGroupBuy = groupBuy(product(beauty, SHIPPING_PRODUCT_NAME, "Cream", ItemCondition.NEW, false),
                 "독일", 28000, 80000, 16000, 10, 30, 10, 11, now.minusDays(25), now.minusDays(10));
         closeAndShip(shippingGroupBuy, now, ShippingStatus.READY, ShippingStatus.SHIPPING);
         // 목표 달성 + 배송 완료 (3일 전). 구매 확정·리뷰 시연용
-        GroupBuy deliveredGroupBuy = groupBuy(product(living, "무쇠 주물 냄비", "Pot", ItemCondition.NEW, false),
+        GroupBuy deliveredGroupBuy = groupBuy(product(living, DELIVERED_PRODUCT_NAME, "Pot", ItemCondition.NEW, false),
                 "프랑스", 129000, 240000, 60000, 12, 30, 18, 20, now.minusDays(30), now.minusDays(15));
         closeAndShip(deliveredGroupBuy, now.minusDays(3),
                 ShippingStatus.READY, ShippingStatus.SHIPPING, ShippingStatus.DELIVERED);
@@ -105,7 +113,7 @@ public class DevCatalogInitializer {
                 now.minusDays(1), now.plusDays(14));
 
         // 실패 (단종된 중고 상품)
-        closeAndShip(groupBuy(product(living, "구형 블루투스 스피커", "Speaker", ItemCondition.USED, true),
+        closeAndShip(groupBuy(product(living, FAILED_PRODUCT_NAME, "Speaker", ItemCondition.USED, true),
                 "미국", 39000, 90000, 20000, 10, 30, 3, 3, now.minusDays(20), now.minusDays(2)), now);
 
         // 공동구매 없는 상품 (단종 1, 판매 중 1)
