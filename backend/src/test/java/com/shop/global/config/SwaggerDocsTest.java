@@ -1,0 +1,142 @@
+package com.shop.global.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** Swagger 문서(/v3/api-docs)가 토큰 없이 열리고, 회원 API 설명이 들어 있는지 확인 */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class SwaggerDocsTest {
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    ObjectMapper objectMapper;
+
+    @Test
+    @DisplayName("공개 API는 자물쇠(security) 없음, 로그인 API는 전역 bearerAuth, 에러 코드 설명 포함")
+    void apiDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode docs = objectMapper.readTree(body);
+        JsonNode paths = docs.get("paths");
+
+        assertThat(docs.at("/components/securitySchemes/bearerAuth/scheme").asText()).isEqualTo("bearer");
+
+        // 공개 API: 빈 security 배열 → Swagger UI에 자물쇠가 안 보임
+        for (String path : new String[] {"/api/auth/signup", "/api/auth/login", "/api/auth/reissue"}) {
+            JsonNode security = paths.get(path).get("post").get("security");
+            assertThat(security).as(path).isNotNull();
+            assertThat(security.isEmpty()).as(path).isTrue();
+        }
+        // 로그인 필요한 API: 전역 security 사용 (operation에 security 없음)
+        assertThat(paths.get("/api/members/me").get("get").has("security")).isFalse();
+
+        // 성공 응답 스키마와 에러 코드 설명이 함께 있다
+        JsonNode signup = paths.get("/api/auth/signup").get("post").get("responses");
+        assertThat(signup.get("201").has("content")).isTrue();
+        assertThat(signup.get("409").get("description").asText()).contains("MEMBER_001", "MEMBER_003");
+
+        JsonNode password = paths.get("/api/members/me/password").get("patch").get("responses");
+        assertThat(password.get("400").get("description").asText()).contains("MEMBER_004");
+        JsonNode withdraw = paths.get("/api/members/me").get("delete");
+        assertThat(withdraw.get("responses").get("400").get("description").asText())
+                .contains("MEMBER_004", "MEMBER_005");
+        assertThat(withdraw.get("description").asText()).contains("axios.delete(url, { data: { password } })");
+        assertThat(paths.get("/api/admin/members").get("get").get("responses").get("403")
+                .get("description").asText()).contains("AUTH_004");
+    }
+
+    @Test
+    @DisplayName("Authorize는 HTTP bearer 방식: 토큰만 넣으면 Swagger UI가 'Bearer '를 붙인다 (README·프론트 안내와 일치)")
+    void bearerSchemeAddsPrefix() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode scheme = objectMapper.readTree(body).at("/components/securitySchemes/bearerAuth");
+
+        assertThat(scheme.get("type").asText()).isEqualTo("http");
+        assertThat(scheme.get("scheme").asText()).isEqualTo("bearer");
+        assertThat(scheme.get("bearerFormat").asText()).isEqualTo("JWT");
+    }
+
+    @Test
+    @DisplayName("Authorize에 'Bearer 토큰'까지 넣으면 헤더가 'Bearer Bearer …'가 되어 401 AUTH_003")
+    void doubleBearerPrefixIsRejected() throws Exception {
+        mockMvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer Bearer abc.def.ghi"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_003"));
+    }
+
+    @Test
+    @DisplayName("공개 조회 API(카테고리·상품·공동구매·상품 리뷰 목록)는 자물쇠 없음, 같은 경로의 로그인 API는 자물쇠 유지")
+    void publicGetApisHaveNoLock() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode paths = objectMapper.readTree(body).get("paths");
+
+        for (String path : new String[] {"/api/categories", "/api/products", "/api/products/{productId}",
+                "/api/products/{productId}/reviews", "/api/group-buys", "/api/group-buys/{groupBuyId}"}) {
+            JsonNode security = paths.get(path).get("get").get("security");
+            assertThat(security).as("GET " + path).isNotNull();
+            assertThat(security.isEmpty()).as("GET " + path).isTrue();
+        }
+        // 로그인·관리자 API는 전역 자물쇠 그대로 (operation에 security 없음)
+        for (String[] api : new String[][] {{"/api/cart-items", "get"}, {"/api/orders/me", "get"},
+                {"/api/admin/members", "get"}, {"/api/admin/group-buys", "post"}, {"/api/reviews", "post"}}) {
+            assertThat(paths.get(api[0]).get(api[1]).has("security")).as(api[1] + " " + api[0]).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("자물쇠가 없는 GET API는 모두 토큰 없이 호출된다 (문서와 SecurityConfig가 같은 기준)")
+    void unlockedGetApisArePublic() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode paths = objectMapper.readTree(body).get("paths");
+
+        paths.fields().forEachRemaining(path -> {
+            JsonNode getOperation = path.getValue().get("get");
+            if (getOperation == null || !getOperation.has("security") || !getOperation.get("security").isEmpty()) {
+                return;
+            }
+            String url = path.getKey().replaceAll("\\{[^}]+}", "999999"); // 없는 ID: 404여도 401이 아니면 공개
+            try {
+                int status = mockMvc.perform(get(url)).andReturn().getResponse().getStatus();
+                assertThat(status).as("GET " + path.getKey()).isNotEqualTo(401);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
+    @Test
+    @DisplayName("모든 API가 태그(컨트롤러 묶음)에 들어 있다")
+    void everyOperationHasTag() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode paths = objectMapper.readTree(body).get("paths");
+
+        paths.fields().forEachRemaining(path -> path.getValue().fields().forEachRemaining(operation ->
+                assertThat(operation.getValue().get("tags"))
+                        .as(operation.getKey().toUpperCase() + " " + path.getKey())
+                        .isNotNull()
+                        .isNotEmpty()));
+    }
+}

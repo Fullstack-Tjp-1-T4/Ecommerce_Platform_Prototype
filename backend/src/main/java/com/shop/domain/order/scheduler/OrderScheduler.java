@@ -3,7 +3,6 @@ package com.shop.domain.order.scheduler;
 import com.shop.domain.order.service.GroupBuyStatusService;
 import com.shop.domain.order.service.OrderService;
 import com.shop.domain.payment.service.PaymentService;
-import java.time.Clock;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,7 +24,6 @@ public class OrderScheduler {
     private final GroupBuyStatusService groupBuyStatusService;
     private final PaymentService paymentService;
     private final OrderService orderService;
-    private final Clock clock;
 
     /**
      * 1분마다: 마감 시각이 지난 공동구매를 마감(목표 인원 이상 SUCCESS, 미달 FAILED)하고,
@@ -33,7 +31,7 @@ public class OrderScheduler {
      */
     @Scheduled(cron = "${app.order.close-cron:0 * * * * *}")
     public void closeGroupBuysAndRefund() {
-        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime now = LocalDateTime.now();
         for (Long groupBuyId : groupBuyStatusService.findExpiredOpenIds(now)) {
             try {
                 groupBuyStatusService.close(groupBuyId, now);
@@ -43,7 +41,7 @@ public class OrderScheduler {
         }
         for (Long orderItemId : paymentService.findRefundTargetIds()) {
             try {
-                paymentService.refundFailedGroupBuyItem(orderItemId, LocalDateTime.now(clock));
+                paymentService.refundFailedGroupBuyItem(orderItemId, LocalDateTime.now());
             } catch (RuntimeException e) {
                 log.warn("자동 환불 실패 (10분 뒤 다시 시도): orderItemId={}, reason={}", orderItemId, e.getMessage());
             }
@@ -53,7 +51,7 @@ public class OrderScheduler {
     /** 매일 03:00: 배송 완료 후 7일이 지난 결제 완료 주문을 자동 구매 확정한다. */
     @Scheduled(cron = "${app.order.auto-confirm-cron:0 0 3 * * *}")
     public void autoConfirmPurchases() {
-        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime now = LocalDateTime.now();
         int confirmed = 0;
         for (Long orderId : orderService.findAutoConfirmTargetIds(now)) {
             try {
