@@ -4,6 +4,7 @@ import ProductList from "./pages/ProductList";
 import ProductDetail from "./pages/ProductDetail";
 import MyPage from "./pages/MyPage";
 import Signup from "./pages/Signup";
+import Login from "./pages/Login";
 import Cart from "./pages/Cart";
 import Order from "./pages/Order";
 import OrderHistory from "./pages/OrderHistory";
@@ -19,6 +20,7 @@ function App() {
       <Route path="/products/detail" element={<ProductDetail />} />
       <Route path="/mypage" element={<MyPage />} />
       <Route path="/review" element={<MyPage />} />
+      <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
       <Route path="/cart" element={<Cart />} />
       <Route path="/order" element={<Order />} />

@@ -39,6 +39,8 @@
     padding: 0 13px;
     border: none;
     border-radius: 8px;
+    background-color: #F7F5FF; /* Tailwind preflight가 input 배경을 투명으로 바꾸므로 직접 지정 */
+    color: #1F1B2E;
     outline: none;
     font-family: inherit;
     font-size: 22px;
