@@ -37,13 +37,20 @@ public class GroupBuyService {
                 .orElseThrow(() -> new CustomException(GroupBuyErrorCode.GROUP_BUY_NOT_FOUND));
     }
 
-    /** 공동구매 등록 (관리자) */
+    /**
+     * 공동구매 등록 (관리자).
+     * 같은 상품에 status=OPEN인 공동구매가 있으면 GROUP_BUY_005 (마감 시각이 지났어도 스케줄러가 아직 닫지 않았으면 막는다).
+     * SUCCESS·FAILED로 끝난 뒤에는 다시 열 수 있다. 동시 등록은 상품 행 잠금으로 한 번에 하나씩 확인한다.
+     */
     @Transactional
     public Long createGroupBuy(GroupBuyCreateRequest request) {
-        Product product = productService.findProduct(request.productId());
+        Product product = productService.findProductForUpdate(request.productId());
         validatePeriod(request.startAt(), request.endAt());
         if (request.maxCount() < request.targetCount()) {
             throw new CustomException(GroupBuyErrorCode.INVALID_MAX_COUNT);
+        }
+        if (groupBuyRepository.existsByProductIdAndStatus(product.getId(), GroupBuyStatus.OPEN)) {
+            throw new CustomException(GroupBuyErrorCode.ALREADY_OPEN);
         }
 
         GroupBuy groupBuy = GroupBuy.create(product, request.originCountry(), request.itemPrice(),

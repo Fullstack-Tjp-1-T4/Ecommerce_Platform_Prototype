@@ -144,6 +144,17 @@ public class GroupBuy {
         return Math.max(0, soloShippingFee - getPerPersonShippingFee());
     }
 
+    /**
+     * 배송비 절감률(%) = 절감액 / 개별 배송비 x 100, 내림 (실제보다 크게 보이지 않게).
+     * 예: 개별 38,000원 → 1인 9,500원이면 75. 개별 배송비가 0이면 0.
+     */
+    public int getSavingRate() {
+        if (soloShippingFee <= 0) {
+            return 0;
+        }
+        return (int) ((long) getSavedShippingFee() * 100 / soloShippingFee);
+    }
+
     /** 남은 수량 = 한정 수량(max_count) - 판매 수량(current_count) */
     public int getRemainingQuantity() {
         return maxCount - currentCount;
