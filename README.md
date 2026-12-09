@@ -109,4 +109,5 @@ copy .env.example .env      # .env를 열어 DB 비밀번호 등 채우기 (JWT_
 
 - `main`, `develop` 브랜치에는 직접 push하지 않습니다.
 - 각자 **자기 이름 브랜치**에서 작업한 뒤 `develop`으로 PR을 올립니다.
+- 프론트 PR은 올리기 전에 `frontend` 폴더에서 `npm run build`가 성공하는지 확인합니다. (PR에서 `frontend-ci`가 같은 검사를 합니다)
 - PR은 팀원 1명 이상의 승인을 받은 뒤 **팀장이 merge**합니다.
