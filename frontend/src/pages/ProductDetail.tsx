@@ -1,65 +1,24 @@
-import { useState } from "react";
-import "./Home.css";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import "./ProductDetail.css";
-import HeaderIcon from "../components/HeaderIcon";
-import { Search, Image as ImageIcon } from "lucide-react";
-import Category from "../components/Category";
-
-
-const product = {
-  name: "한정판 상품명 [상품명]",
-  status: "신상",
-  recruit: "모집 중",
-  price: 89000,
-  joined: 18,
-  goal: 30,
-  deadline: "2026-12-13",
-  shippingSolo: 38000,  
-  shippingGroup: 9500,   
-  images: ["", "", "", ""], 
-};
-
-
-const summary = {
-  avgSaving: 27300, 
-  satisfaction: 4.6, 
-};
-
-
-const reviews = [
-  {
-    id: 1,
-    nickname: "구매자 닉네임",
-    rating: 5,
-    date: "2026.11.20",
-    saving: 28500,
-    images: ["", ""],
-    content: "택배 상자가 단단히 포장되어 왔고, 합배송 덕분에 배송비를 많이 아꼈어요.\n배송도 예상보다 빨랐어요.",
-  },
-  {
-    id: 2,
-    nickname: "구매자 닉네임",
-    rating: 5,
-    date: "2026.11.18",
-    saving: 28500,
-    images: ["", ""],
-    content: "공동구매라 걱정했는데 상태도 좋고 배송비 부담이 확 줄었어요.",
-  },
-];
-const reviewTotal = 128;
-
+import { Image as ImageIcon } from "lucide-react";
+import PcHeader from "../components/PcHeader";
+import ComingSoon from "./ComingSoon";
+import { MobileHeader } from "../components/MobileLayout";
+import useIsMobile from "../hooks/useIsMobile";
+import ReviewList from "../components/ReviewList";
+import {
+  conditionText,
+  ddayText,
+  fetchProductDetail,
+  recruitText,
+  shippingCompareText,
+  type ProductDetail as ProductDetailData,
+  type RatingBucket,
+} from "../api/products";
+import { getErrorMessage, isAbortError, resolveImageUrl } from "../api/client";
 
 const placeholderColors = ["gray"];
-
-function getDday(deadline: string) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const end = new Date(`${deadline}T00:00:00`);
-  const diff = Math.round((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-  if (diff > 0) return `D-${diff}`;
-  if (diff === 0) return "D-Day";
-  return "마감";
-}
 
 function Photo({ src, index, className }: { src: string; index: number; className: string }) {
   return src ? (
@@ -69,49 +28,252 @@ function Photo({ src, index, className }: { src: string; index: number; classNam
       className={`${className} photo-empty`}
       style={{ backgroundColor: placeholderColors[index % placeholderColors.length] }}
     >
-      <ImageIcon size={className === "detail-main-photo" ? 22 : 18} />
+      <ImageIcon size={className === "detail-main-photo" || className === "m-detail-photo" ? 26 : 18} />
     </div>
   );
 }
 
+// 별 5개 (점수만큼 칠함, 4.6이면 4개 + 0.6개)
+function Stars({ value, size = 18 }: { value: number; size?: number }) {
+  return (
+    <span className="m-stars" style={{ fontSize: size }} aria-label={`5점 만점에 ${value}점`}>
+      <span className="m-stars-base">★★★★★</span>
+      <span className="m-stars-fill" style={{ width: `${(value / 5) * 100}%` }}>★★★★★</span>
+    </span>
+  );
+}
+
+// 평점 분포: 5점부터 1점까지 5칸, 백엔드가 준 percent를 바 너비로 그대로 사용
+function RatingBars({ buckets }: { buckets: RatingBucket[] }) {
+  if (!buckets?.length) return null;
+  return (
+    <ul className="mt-2 flex flex-col gap-1">
+      {buckets.map((b) => (
+        <li key={b.rating} className="flex items-center gap-2 text-xs text-[#6b6880]">
+          <span className="w-6 shrink-0">{b.rating}점</span>
+          <div className="summary-bar flex-1 !mt-0">
+            <div className="summary-bar-fill" style={{ width: `${Math.min(Math.max(b.percent, 0), 100)}%` }} />
+          </div>
+          <span className="w-12 shrink-0 text-right">{b.count}명</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// 주소의 상품 id로 화면을 그림 (숫자가 아니면 "잘못된 주소" 안내)
+// 상품이 바뀌면 key로 화면 상태(사진 선택 등)를 처음부터 다시 시작
 export default function ProductDetail() {
-  const [title, setTitle] = useState("");
+  const { productId } = useParams();
+  const id = Number(productId);
+  if (!Number.isInteger(id) || id <= 0) {
+    return <ComingSoon title="잘못된 상품 주소예요" message="상품 목록에서 다시 찾아 주세요." />;
+  }
+  return <ProductDetailView key={id} productId={id} />;
+}
+
+// 상품 상세 데이터: GET /api/products/{id}
+//   공동구매(groupBuy, 카드와 같은 형식, 없으면 null)와 평점 분포(ratingDistribution)도 같이 옴
+// 200이면 정상, 그 외는 에러 화면
+type DetailState =
+  | { status: "loading" }
+  | { status: "error"; error: unknown }
+  | { status: "ok"; product: ProductDetailData };
+
+function useProductDetail(productId: number, retry: number): DetailState {
+  const [state, setState] = useState<DetailState & { key?: string }>({ status: "loading" });
+  const key = `${productId}|${retry}`;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchProductDetail(productId, controller.signal)
+      .then((product) => setState({ key, status: "ok", product }))
+      .catch((error: unknown) => {
+        if (!isAbortError(error)) setState({ key, status: "error", error });
+      });
+    return () => controller.abort();
+  }, [productId, key]);
+
+  return state.key === key ? state : { status: "loading" };
+}
+
+function ProductDetailView({ productId }: { productId: number }) {
+  const isMobile = useIsMobile();
+  const navigate = useNavigate();
   const [liked, setLiked] = useState(false);
   const [mainIndex, setMainIndex] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const detail = useProductDetail(productId, retry);
 
-  const percent = Math.min(Math.round((product.joined / product.goal) * 100), 100);
-  const saving = product.shippingSolo - product.shippingGroup;
-  const savingRate = Math.round((saving / product.shippingSolo) * 100);
-
-  return (
-    <>
-      <header className="App-header">
-        <div className="header-left">
-          <p className="logo">로고</p>
-          <div className="search-box">
-            <Search size={10} className="search-icon" />
-            <input className="search-input"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="품번, 키워드로 검색" />
+  // ---------------- 불러오는 중 / 에러 ----------------
+  if (detail.status !== "ok") {
+    const message =
+      detail.status === "loading" ? (
+        <p className="detail-progress-text">상품 정보를 불러오는 중이에요...</p>
+      ) : (
+        <div className="flex flex-col items-center gap-3 py-16 text-center">
+          <p className="font-bold">상품 정보를 불러오지 못했어요</p>
+          <p className="text-sm text-[#6b6880]">{getErrorMessage(detail.error)}</p>
+          <div className="flex gap-2">
+            <button type="button" className="px-4 h-10 text-sm rounded-lg border border-[#e4e0f5] bg-white cursor-pointer" onClick={() => navigate("/products")}>
+              상품 목록으로
+            </button>
+            <button type="button" className="px-4 h-10 text-sm font-bold text-white rounded-lg bg-[#6c47ff] cursor-pointer" onClick={() => setRetry((n) => n + 1)}>
+              다시 시도
+            </button>
           </div>
         </div>
+      );
+    return isMobile ? (
+      <div className="m-detail">
+        <MobileHeader onBack={() => navigate(-1)} />
+        <main className="m-detail-body">{message}</main>
+      </div>
+    ) : (
+      <>
+        <PcHeader />
+        <main className="detail">{message}</main>
+      </>
+    );
+  }
 
-         <nav className="header-right">
-                  <HeaderIcon />
-                </nav>
-              </header>
-              <div>
-              <Category />
+  const { product } = detail;
+  const g = product.groupBuy;
+
+  // 사진: images(sortOrder 순) → 없으면 썸네일 → 없으면 빈 자리 1개
+  const images = [...product.images].sort((a, b) => a.sortOrder - b.sortOrder).map((img) => resolveImageUrl(img.imageUrl));
+  if (images.length === 0) images.push(resolveImageUrl(product.thumbnailUrl));
+
+  const status = conditionText(product);
+  const recruit = g ? recruitText(g) : null;
+  const canJoin = recruit === "모집 중";
+  const percent = g ? Math.min(Math.round(g.achievementRate), 100) : 0;
+  const rating = Number(product.avgRating) || 0;
+
+  const badges = (
+    <div className="detail-badges">
+      <span className="detail-badge purple">{status}</span>
+      {recruit && <span className="detail-badge green">{recruit}</span>}
+      {g?.country && <span className="detail-badge purple">원산지 {g.country}</span>}
+    </div>
+  );
+
+  // 공동구매가 없는 상품은 공동구매 정보(가격·모집현황·배송비 계산)를 숨김
+  const progress = g && (
+    <>
+      <div className="detail-progress-bar">
+        <div className="detail-progress-fill" style={{ width: `${percent}%` }} />
+      </div>
+      <p className="detail-progress-text">
+        <strong>{percent}%</strong> · {g.participantCount}/{g.targetCount}명 모집
+        {!isMobile && ` · 남은 수량 ${g.remainingQuantity}개`} · {ddayText(g)}
+      </p>
+    </>
+  );
+
+  const calc = g && (
+    <div className="detail-calc">
+      <p className="detail-calc-title">배송비 절감 계산</p>
+      <div className="detail-calc-row">
+        <span>개별 구매 예상 배송비</span>
+        <span>₩{g.soloShippingFee.toLocaleString()}</span>
+      </div>
+      <div className="detail-calc-row">
+        <span>공동구매 실제 배송비</span>
+        <span>₩{g.perPersonShippingFee.toLocaleString()}</span>
+      </div>
+      <div className="detail-calc-row total">
+        <span>절감액</span>
+        <span>₩{g.savedShippingFee.toLocaleString()} ({Math.round(g.savingRate)}%)</span>
+      </div>
+      <p className="mt-1 text-xs text-[#6b6880]">{shippingCompareText(g)}</p>
+    </div>
+  );
+
+  const ratingBars = <RatingBars buckets={product.ratingDistribution} />;
+
+  const actions = (
+    <>
+      <button
+        type="button"
+        className={`detail-like ${liked ? "active" : ""}`}
+        onClick={() => setLiked((v) => !v)}
+      >
+        {liked ? "♥ 찜" : "♡ 찜"}
+      </button>
+      <button type="button" className="detail-join" disabled={!canJoin}>
+        {canJoin ? "공동구매 참여하기" : g ? "모집이 끝난 공동구매예요" : "진행 중인 공동구매가 없어요"}
+      </button>
+    </>
+  );
+
+  const description = product.description && (
+    <p className="text-sm text-[#4b4567] whitespace-pre-line">{product.description}</p>
+  );
+
+  // ---------------- 모바일 (M3) ----------------
+  if (isMobile) {
+    return (
+      <div className="m-detail">
+        <MobileHeader onBack={() => navigate(-1)} />
+
+        <Photo src={images[0]} index={0} className="m-detail-photo" />
+
+        <main className="m-detail-body">
+          {badges}
+          <h1 className="m-detail-name">{product.name}</h1>
+
+          {g && (
+            <div>
+              <p className="m-detail-price-label">공동구매가</p>
+              <p className="m-detail-price">₩{g.itemPrice.toLocaleString()}</p>
+            </div>
+          )}
+
+          {/* 모집현황: 퍼센트 + 인원 + D-day (남은 수량 없음) */}
+          {progress && <div>{progress}</div>}
+          {calc}
+          {description}
+
+          {/* 배송 후기: 만족도는 항목 1개, 별 5개로 표시 */}
+          <section>
+            <h2 className="m-detail-title">배송 후기</h2>
+            <div className="m-detail-summary">
+              {g && (
+                <div className="summary-card">
+                  <p className="summary-label">1인당 배송비 절감액</p>
+                  <p className="summary-value green">₩{g.savedShippingFee.toLocaleString()}</p>
+                </div>
+              )}
+              <div className="summary-card">
+                <p className="summary-label">공동구매 만족도</p>
+                <p className="summary-value">{rating} / 5</p>
+                <Stars value={rating} />
+                {ratingBars}
               </div>
+            </div>
+          </section>
+
+          <ReviewList productId={product.productId} titleClassName="m-detail-title" photoClassName="m-review-photo" />
+        </main>
+
+        {/* 하단 고정 버튼 */}
+        <div className="m-detail-actions">{actions}</div>
+      </div>
+    );
+  }
+
+  // ---------------- PC ----------------
+  return (
+    <>
+      <PcHeader />
 
       <main className="detail">
         <section className="detail-top">
           <div className="detail-gallery">
-            <Photo src={product.images[mainIndex]} index={mainIndex} className="detail-main-photo" />
+            <Photo src={images[mainIndex] ?? ""} index={mainIndex} className="detail-main-photo" />
             <div className="detail-thumbs">
-              {product.images.map((src, i) =>
+              {images.map((src, i) =>
                 i === mainIndex ? null : (
                   <button key={i} type="button" className="detail-thumb-btn" onClick={() => setMainIndex(i)}>
                     <Photo src={src} index={i} className="detail-thumb" />
@@ -122,98 +284,38 @@ export default function ProductDetail() {
           </div>
 
           <div className="detail-info">
-            <div className="detail-badges">
-              <span className="detail-badge purple">{product.status}</span>
-              <span className="detail-badge green">{product.recruit}</span>
-            </div>
+            {badges}
             <h1 className="detail-name">{product.name}</h1>
-            <p className="detail-price">₩{product.price.toLocaleString()}</p>
+            {g && <p className="detail-price">₩{g.itemPrice.toLocaleString()}</p>}
 
-            <div className="detail-progress">
-              <div className="detail-progress-bar">
-                <div className="detail-progress-fill" style={{ width: `${percent}%` }} />
-              </div>
-              <p className="detail-progress-text">
-                <strong>{percent}%</strong> · {product.joined}/{product.goal}명 모집 · {getDday(product.deadline)}
-              </p>
-            </div>
+            {progress && <div className="detail-progress">{progress}</div>}
+            {calc}
+            {description}
 
-            <div className="detail-calc">
-              <p className="detail-calc-title">배송비 절감 계산</p>
-              <div className="detail-calc-row">
-                <span>개별 구매 예상 배송비</span>
-                <span>₩{product.shippingSolo.toLocaleString()}</span>
-              </div>
-              <div className="detail-calc-row">
-                <span>공동구매 실제 배송비</span>
-                <span>₩{product.shippingGroup.toLocaleString()}</span>
-              </div>
-              <div className="detail-calc-row total">
-                <span>절감액</span>
-                <span>₩{saving.toLocaleString()} ({savingRate}%)</span>
-              </div>
-            </div>
-
-            <div className="detail-actions">
-              <button
-                type="button"
-                className={`detail-like ${liked ? "active" : ""}`}
-                onClick={() => setLiked((v) => !v)}
-              >
-                {liked ? "♥ 찜" : "♡ 찜"}
-              </button>
-              <button type="button" className="detail-join">공동구매 참여하기</button>
-            </div>
+            <div className="detail-actions">{actions}</div>
           </div>
         </section>
 
         <section className="detail-section">
           <h2 className="detail-section-title">배송 후기</h2>
           <div className="detail-summary">
-            <div className="summary-card">
-              <p className="summary-label">평균 배송비 절감액</p>
-              <p className="summary-value green">₩{summary.avgSaving.toLocaleString()}</p>
-            </div>
+            {g && (
+              <div className="summary-card">
+                <p className="summary-label">1인당 배송비 절감액</p>
+                <p className="summary-value green">₩{g.savedShippingFee.toLocaleString()}</p>
+              </div>
+            )}
             <div className="summary-card">
               <p className="summary-label">공동구매 만족도</p>
               <p className="summary-value">
-                <span className="summary-star">★</span> {summary.satisfaction} / 5
+                <span className="summary-star">★</span> {rating} / 5
               </p>
-              <div className="summary-bar">
-                <div className="summary-bar-fill" style={{ width: `${(summary.satisfaction / 5) * 100}%` }} />
-              </div>
+              {ratingBars}
             </div>
           </div>
         </section>
 
-        <section className="detail-section">
-          <h2 className="detail-section-title">실제 구매자 리뷰 ({reviewTotal})</h2>
-          <ul className="review-list">
-            {reviews.map((r, ri) => (
-              <li key={r.id} className="review">
-                <div className="review-head">
-                  <span
-                    className="review-avatar"
-                    style={{ backgroundColor: placeholderColors[ri % placeholderColors.length] }}
-                  />
-                  <div>
-                    <p className="review-nickname">{r.nickname}</p>
-                    <p className="review-meta">
-                      <span className="review-stars">{"★".repeat(r.rating)}{"☆".repeat(5 - r.rating)}</span> {r.date}
-                    </p>
-                  </div>
-                </div>
-                <span className="review-saving">배송비 ₩{r.saving.toLocaleString()} 절감 인증</span>
-                <div className="review-photos">
-                  {r.images.map((src, i) => (
-                    <Photo key={i} src={src} index={ri + i + 2} className="review-photo" />
-                  ))}
-                </div>
-                <p className="review-content">{r.content}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <ReviewList productId={product.productId} titleClassName="detail-section-title" photoClassName="review-photo" />
       </main>
     </>
   );

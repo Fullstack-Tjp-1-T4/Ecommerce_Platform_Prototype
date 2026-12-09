@@ -54,6 +54,7 @@
 .filter-box.yellow { background-color: #fdf1c7; }
 .filter-box.green { background-color: #dcfce7; }
 .filter-box.purple { background-color: #ebe8ff; }
+.filter-box.gray { background-color: #ecebf1; }
 
 .product-search {
   display: flex;
@@ -158,14 +159,25 @@
   color: #6c47ff;
 }
 
-.filter-item.active {
-  font-weight: bold;
-  color: #6c47ff;
+/* 준비 중인 필터: 누를 수 없음 */
+.filter-item.disabled {
+  color: #b5b1c6;
+  cursor: default;
+}
+.filter-item.disabled:hover {
+  color: #b5b1c6;
+}
+.filter-pending {
+  margin-left: 4px;
+  font-size: 11px;
+  font-weight: normal;
+  color: #9a96ad;
 }
 
-.filter-item.active .filter-box {
-  outline: 2px solid #6c47ff;
-  outline-offset: 1px;
+/* 선택된 항목: 박스는 그대로 두고 이름만 파란 글씨 */
+.filter-item.active {
+  font-weight: bold;
+  color: #2563eb;
 }
 
 /* 에러 안내 (CATEGORY_001 등) */
@@ -259,4 +271,53 @@
 .product-pagination button:disabled {
   color: #c4c0d4;
   cursor: not-allowed;
+}
+
+/* ===================== 모바일 (M2) ===================== */
+.m-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.m-list .product-search-btn {
+  width: 64px;
+}
+
+.m-list .product-toolbar {
+  margin: 0;
+}
+
+.m-list .product-alert,
+.m-list .product-notice {
+  margin-top: 0;
+}
+
+.m-list .product-pagination {
+  margin-top: 16px;
+}
+
+.m-list .product-pagination button {
+  min-width: 40px;
+  height: 36px;
+  border-radius: 999px;
+  background-color: #f7f5ff;
+}
+
+.m-list .product-pagination button.active {
+  background-color: #6c47ff;
+}
+
+/* 카드 전체를 상세 링크로 감쌀 때: 카드 레이아웃은 그대로 */
+.product-card-link {
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+}
+
+.product-card-link > :first-child {
+  width: 100%;
+  margin-top: 0;
 }

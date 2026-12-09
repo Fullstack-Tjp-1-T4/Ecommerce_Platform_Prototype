@@ -5,68 +5,81 @@ type ImageProps = {
     status?: string;     // 상태 (신상 / 중고 / 단종)
     recruit?: string;    // 모집 상태
     price?: number;      // 공동구매가
-    saving?: number;     // 배송비 절감액
+    shippingText?: string; // 배송비 비교  "개별 ₩38,000 → 공동 ₩9,500, 75% 절감" (없으면 숨김)
     joined?: number;     // 현재 모집 인원
     goal?: number;       // 목표 인원 (넘기지 않으면 모집현황을 표시하지 않음)
     deadline?: string;   // 모집 마감일 (예: "2026-12-13")
     hasGroupBuy?: boolean; // false면 공동구매 없는 상품 (판매가만 표시)
+    showRemaining?: boolean; // false면 남은 수량 숨김 (모바일 카드)
+    // 백엔드가 계산해 주는 값 (있으면 직접 계산하지 않고 이 값을 씀)
+    rate?: number;       // 달성률 0~100
+    remaining?: number;  // 남은 수량
+    dDay?: number;       // 마감까지 남은 일수
+    dDayText?: string;  // 마감 표시 문구 (있으면 dDay 대신 사용, 예: 마감 시각이 지났으면 "마감")
+    country?: string;  // 원산지 (예: 일본, 없으면 숨김)
 };
 
-// 마감일까지 남은 날짜를 "D-5" / "D-Day" / "마감" 으로 변환
+
+function formatDday(days: number) {
+    if (days > 0) return `D-${days}`;
+    if (days === 0) return "D-Day";
+    return "마감";
+}
+
 function getDday(deadline: string) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const end = new Date(`${deadline}T00:00:00`);
-    const diff = Math.round((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    if (diff > 0) return `D-${diff}`;
-    if (diff === 0) return "D-Day";
-    return "마감";
+    return formatDday(Math.round((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
 }
 
 export default function Image({
-    image = "/doll1.jpg",
-    name = "단종 굿즈 세트",
+    // 기본값은 비워 둠 (값이 빠졌을 때 가짜 상품 정보가 보이지 않게)
+    image = "",
+    name = "",
     category,
-    status = "신상",
-    recruit = "모집 중",
-    price = 89000,
-    saving = 28000,
+    status,
+    recruit,
+    price,
+    shippingText,
     joined = 0,
     goal,
     deadline,
     hasGroupBuy = true,
+    showRemaining = true,
+    rate,
+    remaining: remainingProp,
+    dDay,
+    dDayText,
+    country,
 }: ImageProps) {
     const imgClass = "aspect-square w-[300px] object-cover rounded-lg mt-8 ml-1";
-    const remaining = goal ? Math.max(goal - joined, 0) : 0;            
-    const percent = goal ? Math.min((joined / goal) * 100, 100) : 0;   
+    const remaining = remainingProp ?? (goal ? Math.max(goal - joined, 0) : 0);
+    const percent = Math.min(rate ?? (goal ? (joined / goal) * 100 : 0), 100);
+    const ddayLabel = dDayText ?? (dDay !== undefined ? formatDday(dDay) : deadline ? getDday(deadline) : "");
 
     return (
         <>
             {image ? (
-                <img src={image} alt={name} className={imgClass} />
+                <img src={image} alt={name || "상품 사진"} className={imgClass} />
             ) : (
                 <div className={`${imgClass} bg-gray-100 flex items-center justify-center text-gray-400 text-sm`}>
                     이미지 준비 중
                 </div>
             )}
-            <div className="flex flex-row gap-3 mt-2 ml-1">
+            <div className="flex flex-row flex-wrap gap-2 md:gap-3 mt-2 ml-1">
                 {category && <p className="category-badge">{category}</p>}
-                <p className="newproduct">{status}</p>
-                {hasGroupBuy && <p className="stating">{recruit}</p>}
+                {status && <p className="newproduct">{status}</p>}
+                {hasGroupBuy && recruit && <p className="stating">{recruit}</p>}
             </div>
             <div className="flex flex-col text-md gap-0.5 justify-center ml-1 mt-2">
                 <p>{name}</p>
-                {hasGroupBuy ? (
+                {/* 공동구매가 없는 상품(groupBuy=null)은 공동구매 정보를 통째로 숨김 */}
+                {hasGroupBuy && (
                     <>
-                        <p className="font-bold">공동구매가 ￦{price.toLocaleString()}</p>
-                        {saving > 0 && (
-                            <p className="text-green-600 text-sm">배송비 약 ￦{saving.toLocaleString()} 절감</p>
-                        )}
-                    </>
-                ) : (
-                    <>
-                        <p className="font-bold">판매가 ￦{price.toLocaleString()}</p>
-                        <p className="text-gray-400 text-sm">진행 중인 공동구매가 없어요</p>
+                        {price != null && <p className="font-bold">공동구매가 ￦{price.toLocaleString()}</p>}
+                        {shippingText && <p className="text-green-600 text-sm">{shippingText}</p>}
+                        {country && <p className="text-gray-500 text-sm">원산지 {country}</p>}
                     </>
                 )}
             </div>
@@ -79,8 +92,8 @@ export default function Image({
                         />
                     </div>
                     <p className="mt-1.5 text-xs text-gray-500">
-                        {joined}/{goal}명 모집 · 남은 수량 {remaining}개
-                        {deadline && ` · ${getDday(deadline)}`}
+                        {Math.round(percent)}% · {joined}/{goal}명 모집{showRemaining && ` · 남은 수량 ${remaining}개`}
+                        {ddayLabel && ` · ${ddayLabel}`}
                     </p>
                 </div>
             )}
