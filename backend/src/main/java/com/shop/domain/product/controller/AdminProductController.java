@@ -2,7 +2,9 @@ package com.shop.domain.product.controller;
 
 import com.shop.domain.product.dto.ProductCreateRequest;
 import com.shop.domain.product.dto.ProductDetailResponse;
+import com.shop.domain.product.dto.ProductImageResponse;
 import com.shop.domain.product.dto.ProductUpdateRequest;
+import com.shop.domain.product.service.ProductImageService;
 import com.shop.domain.product.service.ProductService;
 import com.shop.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -11,15 +13,19 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @Tag(name = "Admin - Product", description = "관리자 상품 관리")
 @RestController
@@ -28,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminProductController {
 
     private final ProductService productService;
+    private final ProductImageService productImageService;
 
     @Operation(summary = "상품 등록",
             description = "응답 data는 생성된 productId입니다. 단종 여부는 false로 시작합니다.<br>"
@@ -71,5 +78,33 @@ public class AdminProductController {
     public ApiResponse<ProductDetailResponse> updateProduct(@PathVariable Long productId,
                                                             @Valid @RequestBody ProductUpdateRequest request) {
         return ApiResponse.success(productService.updateProduct(productId, request));
+    }
+
+    @Operation(summary = "상품 이미지 업로드",
+            description = "multipart/form-data의 files에 이미지 1~10개를 담아 보냅니다.<br>"
+                    + "형식: jpg·jpeg·png·webp (확장자·Content-Type·파일 내용이 모두 맞아야 함), 파일당 5MB 이하.<br>"
+                    + "기존 이미지 뒤에 순서대로 붙고, 상품에 썸네일이 없으면 첫 이미지가 썸네일이 됩니다.<br>"
+                    + "하나라도 잘못되면 아무것도 저장하지 않습니다. 응답 data는 이번에 추가된 이미지 목록입니다.<br>"
+                    + "imageUrl은 /uploads/... 상대 경로라 API 주소를 앞에 붙여 씁니다 (http로 시작하면 그대로).")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "업로드 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "PRODUCT_002 지원하지 않는 이미지 형식 / PRODUCT_003 이미지 크기 초과 / "
+                            + "COMMON_001 파일 없음·10개 초과·빈 파일·5MB 초과(\"파일은 5MB 이하만 올릴 수 있어요.\")",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+                    description = "AUTH_004 관리자만 가능",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "PRODUCT_001 상품 없음",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
+    @PostMapping(value = "/{productId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<List<ProductImageResponse>>> uploadImages(
+            @PathVariable Long productId,
+            @RequestPart(value = "files", required = false) List<MultipartFile> files) {
+        // files가 없을 때 공통 500 대신 COMMON_001을 주려고 required = false로 받고 서비스에서 검사한다
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(productImageService.uploadImages(productId, files)));
     }
 }

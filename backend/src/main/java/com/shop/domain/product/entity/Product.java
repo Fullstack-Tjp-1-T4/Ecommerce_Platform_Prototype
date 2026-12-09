@@ -109,6 +109,13 @@ public class Product extends BaseTimeEntity {
         this.isDiscontinued = discontinued;
     }
 
+    /** 썸네일이 비어 있을 때만 지정한다 (이미지 업로드 시 첫 이미지). 이미 있으면 그대로 둔다 */
+    public void assignThumbnailIfEmpty(String thumbnailUrl) {
+        if (this.thumbnailUrl == null) {
+            this.thumbnailUrl = thumbnailUrl;
+        }
+    }
+
     private static String blankToNull(String value) {
         return (value == null || value.isBlank()) ? null : value;
     }
