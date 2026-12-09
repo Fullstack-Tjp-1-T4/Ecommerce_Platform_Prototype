@@ -2,8 +2,10 @@ package com.shop.domain.product.service;
 
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.service.CategoryService;
+import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.product.dto.ProductCreateRequest;
 import com.shop.domain.product.dto.ProductDetailResponse;
+import com.shop.domain.product.dto.ProductGroupBuySummary;
 import com.shop.domain.product.dto.ProductListResponse;
 import com.shop.domain.product.dto.ProductSearchCondition;
 import com.shop.domain.product.dto.ProductUpdateRequest;
@@ -28,6 +30,7 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final CategoryService categoryService;
+    private final GroupBuyRepository groupBuyRepository;
     private final ProductImageRepository productImageRepository;
     private final Clock clock;
 
@@ -76,15 +79,22 @@ public class ProductService {
             product.changeDiscontinued(request.discontinued());
         }
         productRepository.flush(); // updated_at을 반영한 뒤 응답을 만든다
-        return ProductDetailResponse.of(product,
-                productImageRepository.findByProductIdOrderBySortOrderAsc(productId));
+        return toDetail(product);
     }
 
     /** 상품 상세 */
     public ProductDetailResponse getProduct(Long productId) {
         Product product = productRepository.findWithCategoryById(productId)
                 .orElseThrow(() -> new CustomException(ProductErrorCode.PRODUCT_NOT_FOUND));
+        return toDetail(product);
+    }
+
+    /** 상세 응답: 이미지(순서대로) + 대표 공동구매(가장 최근 1건, 없으면 null) */
+    private ProductDetailResponse toDetail(Product product) {
+        ProductGroupBuySummary groupBuy = groupBuyRepository.findFirstByProductIdOrderByIdDesc(product.getId())
+                .map(g -> ProductGroupBuySummary.of(g, LocalDate.now(clock)))
+                .orElse(null);
         return ProductDetailResponse.of(product,
-                productImageRepository.findByProductIdOrderBySortOrderAsc(productId));
+                productImageRepository.findByProductIdOrderBySortOrderAsc(product.getId()), groupBuy);
     }
 }

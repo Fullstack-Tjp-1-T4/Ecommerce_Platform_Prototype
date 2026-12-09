@@ -3,6 +3,7 @@ package com.shop.domain.product.dto;
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.entity.ProductImage;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -16,6 +17,8 @@ public record ProductDetailResponse(
         String description,
         String thumbnailUrl,
         List<ProductImageResponse> images,
+        @Schema(description = "대표 공동구매 (가장 최근 1건, 상품 목록 카드와 같은 형식). 공동구매가 없으면 null")
+        ProductGroupBuySummary groupBuy,
         ItemCondition itemCondition,
         boolean discontinued,
         BigDecimal avgRating,
@@ -23,7 +26,8 @@ public record ProductDetailResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
-    public static ProductDetailResponse of(Product product, List<ProductImage> images) {
+    public static ProductDetailResponse of(Product product, List<ProductImage> images,
+                                           ProductGroupBuySummary groupBuy) {
         return new ProductDetailResponse(
                 product.getId(),
                 product.getCategory().getId(),
@@ -32,6 +36,7 @@ public record ProductDetailResponse(
                 product.getDescription(),
                 product.getThumbnailUrl(),
                 images.stream().map(ProductImageResponse::from).toList(),
+                groupBuy,
                 product.getItemCondition(),
                 product.isDiscontinued(),
                 product.getAvgRating(),

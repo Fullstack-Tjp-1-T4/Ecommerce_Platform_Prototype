@@ -1,6 +1,7 @@
 package com.shop.domain.groupbuy.dto;
 
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
 import com.shop.domain.groupbuy.entity.ShippingStatus;
 import java.time.LocalDateTime;
@@ -17,6 +18,8 @@ public record GroupBuyDetailResponse(
         int soloShippingFee,
         int perPersonShippingFee,
         int savedShippingFee,
+        @Schema(description = "배송비 절감률(%) = 절감액 / 개별 배송비 x 100, 내림", example = "75")
+        int savingRate,
         int targetCount,
         int participantCount,
         int achievementRate,
@@ -42,6 +45,7 @@ public record GroupBuyDetailResponse(
                 groupBuy.getSoloShippingFee(),
                 groupBuy.getPerPersonShippingFee(),
                 groupBuy.getSavedShippingFee(),
+                groupBuy.getSavingRate(),
                 groupBuy.getTargetCount(),
                 groupBuy.getParticipantCount(),
                 groupBuy.getAchievementRate(),
