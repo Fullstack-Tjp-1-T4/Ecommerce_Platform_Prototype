@@ -62,8 +62,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * - 공동구매 마감: API가 아니라 스케줄러가 하는 일이라, 스케줄러가 부르는 서비스 메서드를 직접 부른다. (test 프로필은 스케줄러 꺼짐)
  * - 토스 결제: 주문·결제 테스트와 같이 TossPaymentsClient를 Mockito로 대신한다. (실제 결제 요청은 나가지 않음)
  * 시간: 공통 시계(TestClockConfig의 MutableClock)를 실제 현재 시각까지 맞춘 뒤 advance()로 움직인다.
- * (주문·결제·배송은 아직 시스템 시각 LocalDateTime.now()를 쓴다. 시간대는 ServerTimeZone이 Asia/Seoul로
- *  고정하므로 CI(UTC)에서도 같지만, 공통 시계는 고정된 날짜에서 시작하므로 시각은 맞춰 줘야 한다)
+ * (주문·결제·배송도 공통 시계를 쓴다. 다만 생성 시각(@CreatedDate)·JWT 만료는 시스템 시각이라,
+ *  고정된 날짜에서 시작하는 공통 시계를 실제 현재 시각에 맞춰 둬야 둘이 어긋나지 않는다)
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -231,7 +231,7 @@ class PurchaseFlowIntegrationTest {
 
     /**
      * 공통 시계가 실제 현재 시각보다 뒤처져 있으면 현재 시각까지 앞으로 보낸다.
-     * (공동구매 등록·장바구니는 공통 시계, 주문·결제는 시스템 시각을 써서 둘을 맞춰야 기간 검사가 어긋나지 않는다)
+     * (기간 검사는 모두 공통 시계를 쓰지만, 생성 시각(@CreatedDate)·JWT 만료는 시스템 시각이라 둘을 맞춰 둔다)
      */
     private void alignClockWithSystemTime() {
         Duration behind = Duration.between(clock.instant(), Instant.now());

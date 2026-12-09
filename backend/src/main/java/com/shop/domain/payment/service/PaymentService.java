@@ -22,9 +22,9 @@ import com.shop.domain.payment.exception.RefundFailedException;
 import com.shop.domain.payment.repository.PaymentLogRepository;
 import com.shop.domain.payment.repository.PaymentRepository;
 import com.shop.global.exception.CustomException;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,6 +56,7 @@ public class PaymentService {
     private final TossPaymentsClient tossPaymentsClient;
     private final PaymentLogService paymentLogService;
     private final TransactionRunner transactionRunner;
+    private final Clock clock;
 
     /**
      * 결제 승인 (POST /api/payments/confirm, 설계서 9-3 흐름 ④~⑤). 한 트랜잭션으로 처리한다.
@@ -83,7 +84,7 @@ public class PaymentService {
 
     private PaymentConfirmResponse confirmInTransaction(Long memberId, PaymentConfirmRequest request,
                                                         ConfirmAttempt attempt) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         Order order = orderRepository.findByOrderNumberForUpdate(request.orderId())
                 .orElseThrow(() -> new CustomException(OrderErrorCode.ORDER_NOT_FOUND));
         if (!order.isOwnedBy(memberId)) {
@@ -293,9 +294,9 @@ public class PaymentService {
         return PaymentErrorCode.APPROVAL_FAILED.getMessage() + " (" + reason + ")";
     }
 
-    /** 토스 승인 시각(+09:00 같은 시간대 포함)을 서버 시간대의 LocalDateTime으로 바꾼다. */
-    private static LocalDateTime toLocalDateTime(OffsetDateTime time, LocalDateTime fallback) {
-        return time == null ? fallback : time.atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+    /** 토스 승인 시각(+09:00 같은 시간대 포함)을 주입받은 Clock의 시간대 LocalDateTime으로 바꾼다. */
+    private LocalDateTime toLocalDateTime(OffsetDateTime time, LocalDateTime fallback) {
+        return time == null ? fallback : time.atZoneSameInstant(clock.getZone()).toLocalDateTime();
     }
 
     /** 결제 승인 시도 상태. 승인 트랜잭션이 실패한 뒤 handleConfirmFailure에서 읽는다. */
