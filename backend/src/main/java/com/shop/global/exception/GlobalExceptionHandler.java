@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /** 컨트롤러에서 발생한 예외를 공통 응답(ApiResponse)으로 바꾼다. */
@@ -81,6 +82,18 @@ public class GlobalExceptionHandler {
             message = "요청 본문(JSON) 형식이 올바르지 않습니다.";
         }
         return invalidInput(message);
+    }
+
+    /** 업로드 크기 제한 초과 메시지 (application.yml spring.servlet.multipart 제한과 맞춘다. 파일·요청 크기 초과 모두 같은 메시지) */
+    static final String UPLOAD_SIZE_EXCEEDED_MESSAGE = "이미지는 장당 5MB, 한 번에 10장까지 올릴 수 있어요.";
+
+    /**
+     * 업로드 파일이 spring.servlet.multipart 제한(파일 5MB, 요청 55MB)을 넘음 → 400 COMMON_001.
+     * 컨트롤러에 오기 전에 Spring이 막는 경우라, 서비스의 크기 검사(예: PRODUCT_003)보다 먼저 걸린다.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(MaxUploadSizeExceededException e) {
+        return invalidInput(UPLOAD_SIZE_EXCEEDED_MESSAGE);
     }
 
     /** 없는 URL → 404 */

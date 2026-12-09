@@ -153,7 +153,8 @@ class SecurityAccessTest {
         return Stream.of(
                 Arguments.of("GET", "/api/admin/members"),
                 Arguments.of("POST", "/api/admin/group-buys"),
-                Arguments.of("PATCH", "/api/admin/group-buys/1/shipping-status"));
+                Arguments.of("PATCH", "/api/admin/group-buys/1/shipping-status"),
+                Arguments.of("POST", "/api/admin/products/{p}/images"));
     }
 
     @ParameterizedTest(name = "{0} {1} → 200")

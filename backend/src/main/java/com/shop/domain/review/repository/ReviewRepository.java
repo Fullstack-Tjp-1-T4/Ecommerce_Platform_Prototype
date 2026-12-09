@@ -1,6 +1,7 @@
 package com.shop.domain.review.repository;
 
 import com.shop.domain.review.entity.Review;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,4 +22,8 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     Double findAverageRatingByProductId(@Param("productId") Long productId);
 
     long countByProductId(Long productId);
+
+    /** 상품의 점수별 리뷰 수 (평점 분포용). 각 행은 [rating(Integer), count(Long)], 리뷰가 없는 점수는 행이 없다 */
+    @Query("select r.rating, count(r) from Review r where r.product.id = :productId group by r.rating")
+    List<Object[]> countByRating(@Param("productId") Long productId);
 }

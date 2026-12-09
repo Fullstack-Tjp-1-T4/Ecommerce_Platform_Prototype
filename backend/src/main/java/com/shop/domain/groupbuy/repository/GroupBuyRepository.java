@@ -21,6 +21,15 @@ public interface GroupBuyRepository extends JpaRepository<GroupBuy, Long> {
     Page<GroupBuy> search(@Param("status") GroupBuyStatus status, @Param("productId") Long productId,
                           Pageable pageable);
 
+    /** 상품의 대표 공동구매 = 가장 최근 1건 (상품 목록의 대표 공동구매와 같은 기준: id가 가장 큰 것) */
+    Optional<GroupBuy> findFirstByProductIdOrderByIdDesc(Long productId);
+
+    /** 상품명으로 가장 최근 공동구매 1건 (dev 시연 주문·리뷰 시드에서 시연 공동구매를 찾을 때만 쓴다) */
+    Optional<GroupBuy> findFirstByProductNameOrderByIdDesc(String productName);
+
+    /** 상품에 해당 상태의 공동구매가 있는지 (등록 시 OPEN 중복 확인) */
+    boolean existsByProductIdAndStatus(Long productId, GroupBuyStatus status);
+
     @Query("select g from GroupBuy g join fetch g.product where g.id = :groupBuyId")
     Optional<GroupBuy> findWithProductById(@Param("groupBuyId") Long groupBuyId);
 }
