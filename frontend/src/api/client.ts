@@ -4,6 +4,14 @@
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
 export const USE_MOCK = !API_BASE_URL;
 
+// 이미지 주소: 백엔드가 "/uploads/..."(상대 주소) 또는 "https://..."(시연 데이터)로 줌
+// http로 시작하면 그대로, 아니면 API_BASE_URL을 앞에 붙임 (blob:/data: 미리보기 주소도 그대로)
+export function resolveImageUrl(url: string | null | undefined): string {
+    if (!url) return "";
+    if (/^(https?:|blob:|data:)/i.test(url)) return url;
+    return `${API_BASE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
 // 백엔드 에러 응답: { code: "CATEGORY_001", message: "..." }
 export class ApiError extends Error {
     status: number;
@@ -23,6 +31,16 @@ export const ERROR_CODE = {
     GROUP_BUY_002: "GROUP_BUY_002",
     GROUP_BUY_TARGET_OVER_LIMIT: "GROUP_BUY_003",  // 목표 인원 > 한정 수량
     GROUP_BUY_NOT_JOINABLE: "GROUP_BUY_004",       // 참여할 수 없는 공동구매
+    REVIEW_DUPLICATED: "REVIEW_002",               // 409 같은 주문 상품으로 이미 리뷰를 씀
+    REVIEW_NOT_ALLOWED: "REVIEW_003",              // 400 구매 확정한 본인 주문 상품이 아님
+    INVALID_INPUT: "COMMON_001",                   // 400 입력값 오류 (message에 이유가 옴)
+    TOKEN_EXPIRED: "AUTH_002",                     // 401 토큰 만료
+    TOKEN_INVALID: "AUTH_003",                     // 401 유효하지 않은 토큰
+    ACCESS_DENIED: "AUTH_004",                     // 403 권한 없음 (리뷰는 일반 회원만, 상품 등록은 관리자만)
+    LOGIN_REQUIRED: "AUTH_005",                    // 401 토큰 없음
+    PRODUCT_NOT_FOUND: "PRODUCT_001",              // 404 상품 없음
+    REVIEW_NOT_FOUND: "REVIEW_001",                // 404 리뷰 없음 (이미 삭제됨)
+    NOT_REVIEW_WRITER: "REVIEW_004",               // 403 본인 리뷰만 수정·삭제 가능
 } as const;
 
 // 화면에 보여줄 안내 문구 (없는 코드는 백엔드 message를 그대로 사용)
@@ -30,11 +48,71 @@ const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.CATEGORY_NOT_FOUND]: "카테고리가 없는 상품입니다.",
     [ERROR_CODE.GROUP_BUY_TARGET_OVER_LIMIT]: "목표 인원이 한정 수량보다 많아요.",
     [ERROR_CODE.GROUP_BUY_NOT_JOINABLE]: "참여할 수 없는 공동구매예요.",
+    [ERROR_CODE.REVIEW_DUPLICATED]: "이미 리뷰를 작성한 주문 상품이에요.",
+    [ERROR_CODE.REVIEW_NOT_ALLOWED]: "구매 확정한 본인 주문 상품만 리뷰를 쓸 수 있어요. (취소됐거나 아직 구매 확정 전인 주문은 쓸 수 없어요)",
+    [ERROR_CODE.TOKEN_EXPIRED]: "로그인이 만료됐어요. 다시 로그인해 주세요.",
+    [ERROR_CODE.TOKEN_INVALID]: "로그인 정보가 올바르지 않아요. 다시 로그인해 주세요.",
+    [ERROR_CODE.LOGIN_REQUIRED]: "로그인이 필요해요.",
+    // 화면마다 뜻이 달라서 기본은 일반 문구 (리뷰: REVIEW_ERRORS, 상품 등록·수정: PRODUCT_CREATE/UPDATE_ERRORS)
+    [ERROR_CODE.ACCESS_DENIED]: "권한이 없어요.",
+    [ERROR_CODE.PRODUCT_NOT_FOUND]: "상품을 찾을 수 없어요.",
+    [ERROR_CODE.REVIEW_NOT_FOUND]: "이미 삭제된 리뷰예요.",
+    [ERROR_CODE.NOT_REVIEW_WRITER]: "본인이 쓴 리뷰만 수정·삭제할 수 있어요.",
+    // COMMON_001은 백엔드 message에 "필드: 이유"가 담겨 오므로 그대로 보여줌
 };
 
-export function getErrorMessage(error: unknown): string {
-    if (error instanceof ApiError) return ERROR_MESSAGES[error.code] ?? error.message;
+// 코드가 없을 때 HTTP 상태로 고르는 문구
+const STATUS_MESSAGES: Record<number, string> = {
+    400: "입력값을 다시 확인해 주세요.",
+    401: "로그인이 필요해요.",
+    403: "권한이 없어요.",
+    404: "대상을 찾을 수 없어요.",
+    409: "이미 처리된 요청이에요.",
+};
+
+// COMMON_001 message: "content: 리뷰 내용을 입력해 주세요., rating: 평점은 1~5 사이로…"
+// → 영어 필드명은 빼고 "리뷰 내용을 입력해 주세요. / 평점은 1~5 사이로…"
+function formatInvalidInput(message: string) {
+    return message
+        .split(", ")
+        .map((part) => part.replace(/^[\w.[\]]+: /, ""))
+        .join(" / ");
+}
+
+// overrides: 같은 코드라도 화면마다 문구가 다를 때 (예: AUTH_004 → 상품 등록에서는 "관리자만…")
+export function getErrorMessage(error: unknown, overrides: Record<string, string> = {}): string {
+    if (error instanceof ApiError) {
+        if (overrides[error.code]) return overrides[error.code];
+        if (error.code === ERROR_CODE.INVALID_INPUT) return formatInvalidInput(error.message);
+        return ERROR_MESSAGES[error.code] ?? (error.code ? error.message : (STATUS_MESSAGES[error.status] ?? error.message));
+    }
     return "서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.";
+}
+
+// 로그인 토큰 (Authorization: Bearer xxx)
+// ※ 로그인 화면이 아직 없어서, 로그인 기능을 만들 때 localStorage "accessToken"에 저장하면 자동으로 붙음
+const TOKEN_KEY = "accessToken";
+export function getAccessToken(): string | null {
+    try {
+        return localStorage.getItem(TOKEN_KEY);
+    } catch {
+        return null;
+    }
+}
+
+// 로그인한 회원 id: 토큰(JWT)의 sub 값 (백엔드가 memberId를 넣어 줌). 로그인 안 했으면 null
+// 화면에서 "내 리뷰"인지 가려 수정·삭제 버튼을 보여줄 때만 씀 (실제 권한 확인은 백엔드가 함)
+export function getMyMemberId(): number | null {
+    const token = getAccessToken();
+    if (!token) return null;
+    try {
+        const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const { sub } = JSON.parse(atob(payload)) as { sub?: string };
+        const id = Number(sub);
+        return Number.isFinite(id) ? id : null;
+    } catch {
+        return null;
+    }
 }
 
 export function isAbortError(error: unknown) {
@@ -61,6 +139,46 @@ export async function apiGet<T>(path: string, params: QueryParams = {}, signal?:
     }
     return body.data as T;
 }
+
+// POST·PATCH·DELETE 요청 (JSON 본문, 로그인 토큰이 있으면 같이 보냄). 응답 처리는 apiGet과 같음
+// 성공은 200/201 모두 res.ok 로 처리
+async function apiSend<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+    const token = getAccessToken();
+    const res = await fetch(`${API_BASE_URL}${path}`, {
+        method,
+        headers: {
+            ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal,
+    });
+    const json = (await res.json().catch(() => null)) as Partial<ApiResponse<T>> | null;
+    if (!res.ok || !json || json.success === false) {
+        throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`);
+    }
+    return json.data as T;
+}
+
+// 파일 업로드 (multipart/form-data). Content-Type은 브라우저가 boundary와 함께 넣으므로 직접 지정하지 않음
+export async function apiPostForm<T>(path: string, form: FormData, signal?: AbortSignal): Promise<T> {
+    const token = getAccessToken();
+    const res = await fetch(`${API_BASE_URL}${path}`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: form,
+        signal,
+    });
+    const json = (await res.json().catch(() => null)) as Partial<ApiResponse<T>> | null;
+    if (!res.ok || !json || json.success === false) {
+        throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`);
+    }
+    return json.data as T;
+}
+
+export const apiPost =<T>(path: string, body: unknown, signal?: AbortSignal) => apiSend<T>("POST", path, body, signal);
+export const apiPatch = <T>(path: string, body: unknown, signal?: AbortSignal) => apiSend<T>("PATCH", path, body, signal);
+export const apiDelete = <T>(path: string, signal?: AbortSignal) => apiSend<T>("DELETE", path, undefined, signal);
 
 // 백엔드 공통 응답: 실제 내용은 data 안에 있음
 export type ApiResponse<T> = {
