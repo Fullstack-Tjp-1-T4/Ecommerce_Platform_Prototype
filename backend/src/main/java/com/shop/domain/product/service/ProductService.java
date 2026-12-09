@@ -9,15 +9,19 @@ import com.shop.domain.product.dto.ProductGroupBuySummary;
 import com.shop.domain.product.dto.ProductListResponse;
 import com.shop.domain.product.dto.ProductSearchCondition;
 import com.shop.domain.product.dto.ProductUpdateRequest;
+import com.shop.domain.product.dto.RatingCountResponse;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.exception.ProductErrorCode;
 import com.shop.domain.product.repository.ProductImageRepository;
 import com.shop.domain.product.repository.ProductRepository;
+import com.shop.domain.review.repository.ReviewRepository;
 import com.shop.global.exception.CustomException;
 import com.shop.global.response.PageResponse;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -31,6 +35,7 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final CategoryService categoryService;
     private final GroupBuyRepository groupBuyRepository;
+    private final ReviewRepository reviewRepository;
     private final ProductImageRepository productImageRepository;
     private final Clock clock;
 
@@ -89,12 +94,15 @@ public class ProductService {
         return toDetail(product);
     }
 
-    /** 상세 응답: 이미지(순서대로) + 대표 공동구매(가장 최근 1건, 없으면 null) */
+    /** 상세 응답: 이미지(순서대로) + 대표 공동구매(가장 최근 1건, 없으면 null) + 평점 분포(5칸) */
     private ProductDetailResponse toDetail(Product product) {
         ProductGroupBuySummary groupBuy = groupBuyRepository.findFirstByProductIdOrderByIdDesc(product.getId())
                 .map(g -> ProductGroupBuySummary.of(g, LocalDate.now(clock)))
                 .orElse(null);
+        Map<Integer, Long> countByRating = reviewRepository.countByRating(product.getId()).stream()
+                .collect(Collectors.toMap(row -> ((Number) row[0]).intValue(), row -> ((Number) row[1]).longValue()));
         return ProductDetailResponse.of(product,
-                productImageRepository.findByProductIdOrderBySortOrderAsc(product.getId()), groupBuy);
+                productImageRepository.findByProductIdOrderBySortOrderAsc(product.getId()), groupBuy,
+                RatingCountResponse.distribution(countByRating));
     }
 }

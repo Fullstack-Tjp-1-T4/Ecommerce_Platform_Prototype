@@ -10,9 +10,13 @@ import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.groupbuy.support.TestClockConfig;
+import com.shop.domain.member.entity.Member;
+import com.shop.domain.member.repository.MemberRepository;
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
+import com.shop.domain.review.entity.Review;
+import com.shop.domain.review.repository.ReviewRepository;
 import com.shop.support.MutableClock;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.AfterEach;
@@ -27,7 +31,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** 배송비 절감 필드(목록 카드·상세·공동구매)와 상품 상세의 대표 공동구매 */
+/** 배송비 절감 필드(목록 카드·상세·공동구매), 상품 상세의 대표 공동구매와 평점 분포 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -40,6 +44,8 @@ class ProductSavingIntegrationTest {
     @Autowired CategoryRepository categoryRepository;
     @Autowired ProductRepository productRepository;
     @Autowired GroupBuyRepository groupBuyRepository;
+    @Autowired MemberRepository memberRepository;
+    @Autowired ReviewRepository reviewRepository;
 
     Product figure;
     Product tumbler;
@@ -108,6 +114,39 @@ class ProductSavingIntegrationTest {
         mockMvc.perform(get("/api/group-buys/{id}", openGroupBuy.getId()))
                 .andExpect(jsonPath("$.data.savedShippingFee").value(28500))
                 .andExpect(jsonPath("$.data.savingRate").value(75));
+    }
+
+    @Test
+    @DisplayName("5. 상품 상세 평점 분포: 리뷰 5·5·4·1 → 5칸(5점 2개 50%, 4점 1개 25%, 1점 1개 25%), 다른 상품 리뷰는 안 셈")
+    void ratingDistribution() throws Exception {
+        Member member = memberRepository.save(Member.createUser("buyer@test.com", "encoded", "구매자", "구매자닉", null));
+        // 분포 집계만 확인하므로 리뷰를 직접 저장한다 (작성 조건은 ReviewPurchaseIntegrationTest에서 확인)
+        long orderItemId = 1000;
+        for (int rating : new int[]{5, 5, 4, 1}) {
+            reviewRepository.save(Review.create(member, figure, orderItemId++, rating, "후기"));
+        }
+        reviewRepository.save(Review.create(member, tumbler, orderItemId, 3, "다른 상품"));
+
+        mockMvc.perform(get("/api/products/{id}", figure.getId()))
+                .andExpect(jsonPath("$.data.ratingDistribution.length()").value(5))
+                .andExpect(jsonPath("$.data.ratingDistribution[0].rating").value(5))
+                .andExpect(jsonPath("$.data.ratingDistribution[0].count").value(2))
+                .andExpect(jsonPath("$.data.ratingDistribution[0].percent").value(50))
+                .andExpect(jsonPath("$.data.ratingDistribution[1].count").value(1))
+                .andExpect(jsonPath("$.data.ratingDistribution[1].percent").value(25))
+                .andExpect(jsonPath("$.data.ratingDistribution[2].count").value(0))
+                .andExpect(jsonPath("$.data.ratingDistribution[3].count").value(0))
+                .andExpect(jsonPath("$.data.ratingDistribution[4].rating").value(1))
+                .andExpect(jsonPath("$.data.ratingDistribution[4].percent").value(25));
+    }
+
+    @Test
+    @DisplayName("6. 리뷰가 없으면 평점 분포 5칸 모두 0")
+    void emptyRatingDistribution() throws Exception {
+        mockMvc.perform(get("/api/products/{id}", tumbler.getId()))
+                .andExpect(jsonPath("$.data.ratingDistribution.length()").value(5))
+                .andExpect(jsonPath("$.data.ratingDistribution[*].count", org.hamcrest.Matchers.everyItem(
+                        org.hamcrest.Matchers.is(0))));
     }
 
     private void cleanUp() {

@@ -23,11 +23,14 @@ public record ProductDetailResponse(
         boolean discontinued,
         BigDecimal avgRating,
         int reviewCount,
+        @Schema(description = "평점 분포: 5점부터 1점까지 항상 5칸")
+        List<RatingCountResponse> ratingDistribution,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
     public static ProductDetailResponse of(Product product, List<ProductImage> images,
-                                           ProductGroupBuySummary groupBuy) {
+                                           ProductGroupBuySummary groupBuy,
+                                           List<RatingCountResponse> ratingDistribution) {
         return new ProductDetailResponse(
                 product.getId(),
                 product.getCategory().getId(),
@@ -41,6 +44,7 @@ public record ProductDetailResponse(
                 product.isDiscontinued(),
                 product.getAvgRating(),
                 product.getReviewCount(),
+                ratingDistribution,
                 product.getCreatedAt(),
                 product.getUpdatedAt()
         );
