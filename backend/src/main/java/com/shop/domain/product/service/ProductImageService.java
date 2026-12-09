@@ -27,7 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class ProductImageService {
 
-    /** 한 번에 올릴 수 있는 최대 이미지 수 (application.yml max-request-size 50MB = 5MB × 10장) */
+    /** 한 번에 올릴 수 있는 최대 이미지 수 (application.yml max-request-size 55MB = 5MB × 10장 + 구분자 여유분) */
     static final int MAX_FILES_PER_REQUEST = 10;
 
     private final ProductService productService;

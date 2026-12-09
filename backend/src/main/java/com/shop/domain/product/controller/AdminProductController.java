@@ -90,7 +90,7 @@ public class AdminProductController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "업로드 성공"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
                     description = "PRODUCT_002 지원하지 않는 이미지 형식 / PRODUCT_003 이미지 크기 초과 / "
-                            + "COMMON_001 파일 없음·10개 초과·빈 파일·5MB 초과(\"파일은 5MB 이하만 올릴 수 있어요.\")",
+                            + "COMMON_001 파일 없음·10개 초과·빈 파일·5MB·전체 55MB 초과(\"이미지는 장당 5MB, 한 번에 10장까지 올릴 수 있어요.\")",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
                     description = "AUTH_004 관리자만 가능",

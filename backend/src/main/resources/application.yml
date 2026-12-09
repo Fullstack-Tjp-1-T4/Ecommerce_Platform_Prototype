@@ -34,11 +34,11 @@ spring:
   jackson:
     time-zone: Asia/Seoul
 
-  # 파일 업로드 제한 (이미지 파일당 5MB, 한 번에 10장 기준 50MB). 넘으면 400 COMMON_001 (GlobalExceptionHandler)
+  # 파일 업로드 제한 (이미지 파일당 5MB, 한 번에 10장: 5MB × 10 + multipart 구분자 여유분 = 55MB). 넘으면 400 COMMON_001 (GlobalExceptionHandler)
   servlet:
     multipart:
       max-file-size: 5MB
-      max-request-size: 50MB
+      max-request-size: 55MB
 
 # 에러 응답에 스택트레이스·예외 메시지를 넣지 않는다 (Spring 기본값이지만 명시)
 server:

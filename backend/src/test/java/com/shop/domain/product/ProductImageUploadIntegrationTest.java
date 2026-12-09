@@ -304,9 +304,19 @@ class ProductImageUploadIntegrationTest {
         assertThat(tooLarge.statusCode()).isEqualTo(400);
         JsonNode body = objectMapper.readTree(tooLarge.body());
         assertThat(body.get("code").asText()).isEqualTo("COMMON_001");
-        assertThat(body.get("message").asText()).isEqualTo("파일은 5MB 이하만 올릴 수 있어요.");
+        assertThat(body.get("message").asText()).isEqualTo("이미지는 장당 5MB, 한 번에 10장까지 올릴 수 있어요.");
         assertThat(productImageRepository.count()).isEqualTo(1);
         assertThat(storedFiles()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("11. 실제 HTTP: 장당 딱 5MB 이미지 10장을 한 번에 올리면 201 (요청 제한 55MB 안)")
+    void maxFilesAtMaxSize() throws Exception {
+        HttpResponse<String> response = httpUpload(adminToken, "five.jpg", jpg(5 * MB), 10);
+
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(objectMapper.readTree(response.body()).get("data")).hasSize(10);
+        assertThat(productImageRepository.count()).isEqualTo(10);
     }
 
     // ---- 이미지 바이트 (시그니처 + 채움) ----
@@ -353,12 +363,20 @@ class ProductImageUploadIntegrationTest {
 
     /** 실제 Tomcat으로 보낸다. Content-Length를 붙여 보낸다 (chunked면 크기 초과 응답 중 연결이 끊길 수 있음) */
     private HttpResponse<String> httpUpload(String token, String filename, byte[] bytes) throws Exception {
+        return httpUpload(token, filename, bytes, 1);
+    }
+
+    /** 같은 파일을 count장 담아 보낸다 */
+    private HttpResponse<String> httpUpload(String token, String filename, byte[] bytes, int count) throws Exception {
         String boundary = "----image-upload-test";
         ByteArrayOutputStream body = new ByteArrayOutputStream();
-        body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"files\"; filename=\"" + filename
-                + "\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        body.write(bytes);
-        body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        for (int i = 0; i < count; i++) {
+            body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"files\"; filename=\"" + filename
+                    + "\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            body.write(bytes);
+            body.write("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        body.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         HttpRequest request = HttpRequest.newBuilder(
                         URI.create("http://localhost:" + port + "/api/admin/products/" + product.getId() + "/images"))
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)

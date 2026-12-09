@@ -35,7 +35,7 @@ class MaxUploadSizeIntegrationTest {
     ObjectMapper objectMapper;
 
     @Test
-    @DisplayName("파일 하나가 5MB를 넘는 multipart 요청은 컨트롤러 전에 400 COMMON_001 \"파일은 5MB 이하만 올릴 수 있어요.\"")
+    @DisplayName("파일 하나가 5MB를 넘는 multipart 요청은 컨트롤러 전에 400 COMMON_001 \"이미지는 장당 5MB, 한 번에 10장까지 올릴 수 있어요.\"")
     void overFileSizeLimit() throws Exception {
         // multipart 해석은 컨트롤러를 찾기 전에 일어나므로, 비회원도 호출 가능한 URL로 공통 처리만 확인한다
         HttpResponse<String> response = postFile("/api/auth/login", 5 * MB + 1, null);
