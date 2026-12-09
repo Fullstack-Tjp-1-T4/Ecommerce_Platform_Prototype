@@ -5,7 +5,7 @@ import java.util.TimeZone;
 
 /**
  * 서버 시간대는 한국 시간(Asia/Seoul)으로 고정한다.
- * 배포 서버·CI가 UTC여도 LocalDateTime.now()와 주입받은 Clock이 같은 한국 시각을 돌려준다.
+ * 배포 서버·CI가 UTC여도 JVM 기본 시간대와 주입받은 Clock이 같은 한국 시각을 쓴다.
  * (공동구매 모집 기간·마감 시각 등 DB에 저장된 LocalDateTime은 모두 한국 시각 기준)
  *
  * 적용 위치 두 곳:

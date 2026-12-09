@@ -35,6 +35,7 @@ import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
 import com.shop.global.exception.CustomException;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -137,6 +138,10 @@ class OrderConcurrencyTest {
 
     @Autowired
     PaymentService paymentService;
+
+    /** 서비스와 같은 공통 시계(ClockConfig). 테스트 데이터의 시각도 이 시계 기준으로 만든다. */
+    @Autowired
+    Clock clock;
 
     private Product product;
     private String encodedPassword;
@@ -282,7 +287,7 @@ class OrderConcurrencyTest {
     }
 
     private GroupBuy openGroupBuy(int targetCount, int maxCount) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         return groupBuyRepository.save(GroupBuy.create(product, "미국", ITEM_PRICE, TOTAL_SHIPPING_FEE, 12_000,
                 targetCount, maxCount, now.minusDays(1), now.plusDays(1)));
     }

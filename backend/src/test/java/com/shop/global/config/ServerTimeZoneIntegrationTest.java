@@ -31,14 +31,14 @@ class ServerTimeZoneIntegrationTest {
     Environment environment;
 
     @Test
-    @DisplayName("JVM 기본 시간대·Clock이 Asia/Seoul이고, LocalDateTime.now()와 Clock 시각이 같은 한국 시각")
+    @DisplayName("JVM 기본 시간대·Clock이 Asia/Seoul이고, 기본 시간대 시계와 Clock 시각이 같은 한국 시각")
     void sameKoreanTime() {
         assertThat(TimeZone.getDefault().getID()).isEqualTo("Asia/Seoul");
         assertThat(clock.getZone()).isEqualTo(ZoneId.of("Asia/Seoul"));
 
-        LocalDateTime systemNow = LocalDateTime.now();
+        LocalDateTime systemNow = LocalDateTime.now(Clock.systemDefaultZone());
         LocalDateTime clockNow = LocalDateTime.now(clock);
-        LocalDateTime koreaNow = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+        LocalDateTime koreaNow = LocalDateTime.now(Clock.system(ZoneId.of("Asia/Seoul")));
         assertThat(Duration.between(systemNow, clockNow).abs()).isLessThan(Duration.ofSeconds(5));
         assertThat(Duration.between(koreaNow, clockNow).abs()).isLessThan(Duration.ofSeconds(5));
     }

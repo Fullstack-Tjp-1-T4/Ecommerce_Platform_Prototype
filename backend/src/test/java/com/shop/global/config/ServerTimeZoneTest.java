@@ -33,7 +33,9 @@ class ServerTimeZoneTest {
                 .postProcessEnvironment(new StandardEnvironment(), new SpringApplication());
 
         assertThat(TimeZone.getDefault().getID()).isEqualTo("Asia/Seoul");
-        assertThat(Duration.between(LocalDateTime.now(), LocalDateTime.now(ServerTimeZone.ZONE)).abs())
+        LocalDateTime defaultZoneNow = LocalDateTime.now(Clock.systemDefaultZone());
+        LocalDateTime seoulNow = LocalDateTime.now(Clock.system(ServerTimeZone.ZONE));
+        assertThat(Duration.between(defaultZoneNow, seoulNow).abs())
                 .isLessThan(Duration.ofSeconds(5));
     }
 

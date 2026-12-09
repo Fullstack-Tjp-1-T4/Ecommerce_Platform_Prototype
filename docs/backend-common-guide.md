@@ -174,7 +174,7 @@ mockMvc.perform(get("/api/cart-items").header(HttpHeaders.AUTHORIZATION, "Bearer
 - 배포 서버나 CI가 UTC여도 앱이 시작할 때 JVM 기본 시간대를 Asia/Seoul로 바꿉니다. `main()`과 테스트(`@SpringBootTest`) 모두 적용됩니다.
 - DB(`hibernate.jdbc.time_zone`, `DB_URL`의 `serverTimezone`)와 JSON(`spring.jackson.time-zone`)도 Asia/Seoul입니다.
 
-**새 코드는 `LocalDateTime.now()` 대신 주입받은 `Clock`을 씁니다.**
+**현재 시각은 모두 주입받은 `Clock`으로 구합니다 (`LocalDateTime.now(clock)`).**
 
 ```java
 @Service
@@ -189,6 +189,6 @@ public class SomeService {
 }
 ```
 
-- 이유: 테스트에서 시간을 움직일 수 있습니다 (`TestClockConfig`의 `MutableClock.advance()`). `LocalDateTime.now()`를 쓰면 테스트 시계와 서버 시각이 어긋나 기간 검사가 엇갈립니다.
+- 이유: 테스트에서 시간을 움직일 수 있습니다 (`TestClockConfig`의 `MutableClock.advance()`). Clock 없이 시스템 시각을 읽으면 테스트 시계와 서버 시각이 어긋나 기간 검사가 엇갈립니다.
 - 테스트: `@Import(TestClockConfig.class)` 후 `MutableClock`을 주입받습니다. 시계는 고정된 날짜에서 시작하므로 테스트 데이터 시각은 `LocalDateTime.now(clock)` 기준으로 만듭니다.
 - 시간대 확인 테스트: `ServerTimeZoneTest`, `ServerTimeZoneIntegrationTest` (`./gradlew test -Duser.timezone=UTC`로 돌려도 통과)
