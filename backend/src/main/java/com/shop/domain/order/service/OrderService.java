@@ -25,6 +25,7 @@ import com.shop.domain.payment.service.TransactionRunner;
 import com.shop.global.exception.CommonErrorCode;
 import com.shop.global.exception.CustomException;
 import com.shop.global.response.PageResponse;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
@@ -63,6 +64,7 @@ public class OrderService {
     private final PaymentService paymentService;
     private final PaymentLogService paymentLogService;
     private final TransactionRunner transactionRunner;
+    private final Clock clock;
 
     /**
      * 주문 생성 (설계서 9-3 흐름 ①~②). 결제 대기(PENDING) 주문을 만든다.
@@ -71,7 +73,7 @@ public class OrderService {
      */
     @Transactional
     public OrderCreateResponse createOrder(Long memberId, OrderCreateRequest request) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         Member member = memberService.findMember(memberId);
         validateNoDuplicateGroupBuy(request.items());
 
@@ -105,7 +107,7 @@ public class OrderService {
         if (!order.isOwnedBy(memberId)) {
             throw new CustomException(OrderErrorCode.NOT_ORDER_OWNER);
         }
-        return toDetail(order, LocalDateTime.now());
+        return toDetail(order, LocalDateTime.now(clock));
     }
 
     /**
@@ -126,7 +128,7 @@ public class OrderService {
     }
 
     private OrderDetailResponse cancelOrderInTransaction(Long memberId, Long orderId, String reason) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         Order order = findOwnedOrderForUpdate(memberId, orderId);
         if (!order.isCancelable(now)) {
             throw new CustomException(OrderErrorCode.NOT_CANCELABLE);
@@ -151,7 +153,7 @@ public class OrderService {
     /** 구매 확정 버튼 (12장 C5). 결제 완료이고 모든 상품이 배송 완료일 때만, 아니면 ORDER_006 */
     @Transactional
     public OrderDetailResponse confirmPurchase(Long memberId, Long orderId) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         Order order = findOwnedOrderForUpdate(memberId, orderId);
         if (!order.isConfirmable()) {
             throw new CustomException(OrderErrorCode.NOT_CONFIRMABLE);

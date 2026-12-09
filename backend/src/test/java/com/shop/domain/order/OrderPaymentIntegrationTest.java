@@ -53,6 +53,7 @@ import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -139,6 +140,10 @@ class OrderPaymentIntegrationTest {
 
     @Autowired
     GroupBuyStatusService groupBuyStatusService;
+
+    /** 서비스와 같은 공통 시계(ClockConfig). 테스트 데이터의 시각도 이 시계 기준으로 만든다. */
+    @Autowired
+    Clock clock;
 
     private Product product;
 
@@ -472,7 +477,7 @@ class OrderPaymentIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ORDER_005"));
 
-        assertThat(groupBuyStatusService.close(groupBuy.getId(), LocalDateTime.now())).contains(GroupBuyStatus.SUCCESS);
+        assertThat(groupBuyStatusService.close(groupBuy.getId(), LocalDateTime.now(clock))).contains(GroupBuyStatus.SUCCESS);
         cancelRequest(buyer, order)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ORDER_005"));
@@ -585,7 +590,7 @@ class OrderPaymentIntegrationTest {
         willThrow(new TossPaymentsException(0, "NETWORK_ERROR", "Read timed out", true))
                 .given(tossPaymentsClient).cancel(anyString(), anyString(), any(), anyString());
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         assertThatThrownBy(() -> paymentService.refundFailedGroupBuyItem(orderItemId, now))
                 .isInstanceOf(RefundFailedException.class);
         assertThat(orderStatus(order)).isEqualTo(OrderStatus.PAID);
@@ -637,7 +642,7 @@ class OrderPaymentIntegrationTest {
         JsonNode order = orderAndPay(buyer, List.of(item(groupBuy, 1)));
         assertThat(groupBuyStatusService.close(groupBuy.getId(), afterEnd(groupBuy))).contains(GroupBuyStatus.SUCCESS);
         deliver(groupBuy);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
 
         assertThat(orderService.findAutoConfirmTargetIds(now.plusDays(6))).isEmpty();
         assertThat(orderService.findAutoConfirmTargetIds(now.plusDays(8))).containsExactly(orderId(order));
@@ -699,7 +704,7 @@ class OrderPaymentIntegrationTest {
     void createOrderValidation() throws Exception {
         Buyer buyer = buyer("buyer1");
         GroupBuy groupBuy = openGroupBuy(3, 5);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         GroupBuy notStarted = groupBuyRepository.save(GroupBuy.create(product, "미국", ITEM_PRICE, TOTAL_SHIPPING_FEE,
                 12_000, 3, 5, now.plusDays(1), now.plusDays(2)));
 
@@ -793,7 +798,7 @@ class OrderPaymentIntegrationTest {
 
     /** 모집 중인 공동구매. 단가 10,000원, 배송비 총액 9,000원 → 1인당 배송비 = ceil(9,000 ÷ 목표 인원) */
     private GroupBuy openGroupBuy(int targetCount, int maxCount) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         return groupBuyRepository.save(GroupBuy.create(product, "미국", ITEM_PRICE, TOTAL_SHIPPING_FEE, 12_000,
                 targetCount, maxCount, now.minusDays(1), now.plusDays(1)));
     }
@@ -801,7 +806,7 @@ class OrderPaymentIntegrationTest {
     /** 마감 시각을 방금 전으로 옮긴다 (마감 시각이 지난 상황 흉내) */
     private void moveEndAtToPast(GroupBuy groupBuy) {
         jdbcTemplate.update("update group_buy set end_at = ? where group_buy_id = ?",
-                LocalDateTime.now().minusSeconds(1), groupBuy.getId());
+                LocalDateTime.now(clock).minusSeconds(1), groupBuy.getId());
     }
 
     /** 스케줄러가 마감 처리를 하는 시점 (마감 시각 1분 뒤) */

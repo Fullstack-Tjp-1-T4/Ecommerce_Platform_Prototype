@@ -8,6 +8,7 @@ import com.shop.domain.order.dto.ShippingStatusResponse;
 import com.shop.domain.order.exception.OrderErrorCode;
 import com.shop.domain.order.repository.GroupBuyStockRepository;
 import com.shop.global.exception.CustomException;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GroupBuyStatusService {
 
     private final GroupBuyStockRepository groupBuyStockRepository;
+    private final Clock clock;
 
     /** 마감 시각이 지났는데 아직 모집 중인 공동구매 ID */
     public List<Long> findExpiredOpenIds(LocalDateTime now) {
@@ -61,7 +63,7 @@ public class GroupBuyStatusService {
                     OrderErrorCode.SHIPPING_STATUS_NOT_CHANGEABLE.getMessage()
                             + " (현재 " + groupBuy.getStatus() + " / " + groupBuy.getShippingStatus() + ")");
         }
-        groupBuy.changeShippingStatus(next, LocalDateTime.now());
+        groupBuy.changeShippingStatus(next, LocalDateTime.now(clock));
         log.info("배송 단계 변경: groupBuyId={}, shippingStatus={}", groupBuyId, next);
         return ShippingStatusResponse.from(groupBuy);
     }
