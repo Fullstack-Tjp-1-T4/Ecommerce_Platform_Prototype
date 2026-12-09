@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./Home.css";
-import HeaderIcon from "../components/HeaderIcon";
-import { Search } from "lucide-react";
-import Category from "../components/Category";
+import "./ProductList.css"; // 상품 카드 그리드(product-grid) 스타일
+import PcHeader from "../components/PcHeader";
 import Step from "../components/Step";
 import Image from "../components/Image";
 import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
@@ -19,23 +18,34 @@ const mobileSteps = [
   { no: 4, label: "리뷰" },
 ];
 
-function MobileHome() {
-  const navigate = useNavigate();
-  const [keyword, setKeyword] = useState("");
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
-  // null = 불러오는 중
+// 메인(PC·모바일 공통): 모집 중인 공동구매 (groupBuyStatus=OPEN, 모집률 높은 순)
+// products가 null이면 불러오는 중
+function useOpenProducts(limit: number) {
   const [products, setProducts] = useState<ProductSummary[] | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchCategories(controller.signal).then(setCategories).catch(() => {});
-    // 모집 중인 공동구매: 모집률 높은 순 4개
     fetchProducts({ groupBuyStatus: "OPEN", sortBy: "ACHIEVEMENT_RATE" }, controller.signal)
-      .then((page) => setProducts(page.content.slice(0, 4)))
+      .then((page) => setProducts(page.content.slice(0, limit)))
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setError(e);
       });
+    return () => controller.abort();
+  }, [limit]);
+
+  return { products, error };
+}
+
+function MobileHome() {
+  const navigate = useNavigate();
+  const [keyword, setKeyword] = useState("");
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const { products, error } = useOpenProducts(4);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchCategories(controller.signal).then(setCategories).catch(() => {});
     return () => controller.abort();
   }, []);
 
@@ -70,7 +80,7 @@ function MobileHome() {
             전체
           </button>
           {categories.map((c) => (
-            <button key={c.id} type="button" className="m-chip" onClick={() => navigate(`/products?categoryId=${c.id}`)}>
+            <button key={c.categoryId} type="button" className="m-chip" onClick={() => navigate(`/products?categoryId=${c.categoryId}`)}>
               {c.name}
             </button>
           ))}
@@ -95,12 +105,14 @@ function MobileHome() {
         ) : products === null ? (
           <p className="m-home-empty">불러오는 중이에요...</p>
         ) : products.length === 0 ? (
-          <p className="m-home-empty">모집 중인 공동구매가 없어요.</p>
+          <p className="m-home-empty">상품이 없습니다</p>
         ) : (
           <ul className="product-grid">
             {products.map((p) => (
               <li key={p.productId} className="product-card">
-                <Image {...toCardProps(p)} category={undefined} showRemaining={false} />
+                <Link to={`/products/${p.productId}`} className="product-card-link">
+                  <Image {...toCardProps(p)} category={undefined} showRemaining={false} />
+                </Link>
               </li>
             ))}
           </ul>
@@ -112,32 +124,32 @@ function MobileHome() {
 }
 
 
+// PC 메인의 "모집 중인 공동구매" 목록
+function OpenGroupBuys() {
+  const { products, error } = useOpenProducts(8);
+  if (error) return <p className="product-empty">{getErrorMessage(error)}</p>;
+  if (products === null) return <p className="product-empty">불러오는 중이에요...</p>;
+  if (products.length === 0) return <p className="product-empty">상품이 없습니다</p>;
+  return (
+    <ul className="product-grid">
+      {products.map((p) => (
+        <li key={p.productId} className="product-card">
+          <Link to={`/products/${p.productId}`} className="product-card-link">
+            <Image {...toCardProps(p)} />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Home() {
   const isMobile = useIsMobile();
-  const [title, setTitle] = useState("");
+  const navigate = useNavigate();
   if (isMobile) return <MobileHome />;
   return (
     <>
-      <header className="App-header">
-        <div className="header-left">
-          <p className="logo">로고</p>
-          <div className="search-box">
-            <Search size={10} className="search-icon" />
-            <input className="search-input"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="품번, 키워드로 검색" />
-          </div>
-        </div>
-
-        <nav className="header-right">
-          <HeaderIcon />
-        </nav>
-      </header>
-      <div>
-      <Category />
-      </div>
+      <PcHeader />
 
     <div className="banner-row">
       <div className="main-box">
@@ -145,7 +157,7 @@ function Home() {
           <h2 className="text-[26px] font-bold leading-snug">해외 한정판,</h2>
           <h2 className="text-[26px] font-bold leading-snug">배송비는 함께 나눠요</h2>
         </div>
-        <button type="button" className="main-btn">공동구매 보기</button>
+        <button type="button" className="main-btn" onClick={() => navigate("/products?groupBuyStatus=OPEN")}>공동구매 보기</button>
       </div>
 
       <div className="price-box">
@@ -161,7 +173,7 @@ function Home() {
 
     <div className="mt-7 ml-7">
      <p className="font-bold text-lg">모집 중인 공동구매</p>
-      <Image />
+      <OpenGroupBuys />
      </div>
       </>
   );

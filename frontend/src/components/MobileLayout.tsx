@@ -33,9 +33,10 @@ export function MobileHeader({ logo, title, onBack, icons = true }: MobileHeader
                     <button type="button" aria-label="검색" className="cursor-pointer" onClick={() => navigate("/products")}>
                         <Search size={21} />
                     </button>
-                    <a href="#" aria-label="장바구니">
+                    {/* 장바구니: 백엔드 /api/cart-items, 화면은 준비 중 */}
+                    <Link to="/cart" aria-label="장바구니">
                         <ShoppingCart size={22} />
-                    </a>
+                    </Link>
                 </div>
             )}
         </header>

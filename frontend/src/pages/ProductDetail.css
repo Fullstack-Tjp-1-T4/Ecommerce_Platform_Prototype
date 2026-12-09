@@ -425,3 +425,9 @@
   height: 48px;
   font-size: 14px;
 }
+
+/* 모집 중이 아니거나 공동구매가 없을 때 참여 버튼 */
+.detail-join:disabled {
+  background-color: #c4b8ff;
+  cursor: not-allowed;
+}

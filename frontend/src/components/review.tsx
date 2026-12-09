@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image as ImageIcon, X } from "lucide-react";
 import { MobileHeader } from "./MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
@@ -22,20 +22,35 @@ type ReviewProps = {
   target: ReviewTarget;
   onCancel: () => void;
   onSubmit: (review: ReviewData) => void;
+  submitting?: boolean;   // 등록 요청 중이면 버튼 비활성화
+  errorMessage?: string;  // 등록 실패 안내 (REVIEW_002 / REVIEW_003 등)
 };
 
 const MAX_LENGTH = 500;
 const MAX_PHOTOS = 4;
 
-export default function Review({ target, onCancel, onSubmit }: ReviewProps) {
+export default function Review({ target, onCancel, onSubmit, submitting = false, errorMessage }: ReviewProps) {
   const isMobile = useIsMobile();
   const [rating, setRating] = useState(0);
   const [hover, setHover] = useState(0);
   const [content, setContent] = useState("");
   const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
 
+  // 미리보기 URL은 화면을 떠날 때 정리 (등록 실패 시에도 미리보기가 유지되도록)
+  const photosRef = useRef(photos);
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
+  useEffect(() => () => photosRef.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
+
   const saving = target.shippingSolo - target.shippingGroup;
-  const canSubmit = rating > 0 && content.trim().length > 0;
+  const canSubmit = rating > 0 && content.trim().length > 0 && !submitting;
+  const submitLabel = submitting ? "등록 중..." : "리뷰 등록";
+  const errorBox = errorMessage && (
+    <p role="alert" className="text-sm text-[#b42318] bg-[#fef3f2] border border-[#fecdca] rounded-lg px-3 py-2">
+      {errorMessage}
+    </p>
+  );
 
 
   const addPhotos = (files: FileList | null) => {
@@ -54,7 +69,6 @@ export default function Review({ target, onCancel, onSubmit }: ReviewProps) {
 
   const handleSubmit = () => {
     if (!canSubmit) return;
-    photos.forEach((p) => URL.revokeObjectURL(p.url));
     onSubmit({ rating, content: content.trim(), photos: photos.map((p) => p.file) });
   };
 
@@ -187,12 +201,13 @@ export default function Review({ target, onCancel, onSubmit }: ReviewProps) {
           {ratingBox}
           {photoBox}
           {contentBox}
+          {errorBox}
         </div>
 
         {/* 하단 고정 등록 버튼 */}
         <div className="fixed bottom-0 inset-x-0 z-40 px-4 py-3 bg-white border-t border-[#eeeaff]">
           <button type="button" className={`w-full ${submitClass}`} disabled={!canSubmit} onClick={handleSubmit}>
-            리뷰 등록
+            {submitLabel}
           </button>
         </div>
       </div>
@@ -224,6 +239,7 @@ export default function Review({ target, onCancel, onSubmit }: ReviewProps) {
           {ratingBox}
           {photoBox}
           {contentBox}
+          {errorBox}
 
           <div className="flex gap-2">
             <button
@@ -239,7 +255,7 @@ export default function Review({ target, onCancel, onSubmit }: ReviewProps) {
               disabled={!canSubmit}
               onClick={handleSubmit}
             >
-              리뷰 등록
+              {submitLabel}
             </button>
           </div>
         </div>

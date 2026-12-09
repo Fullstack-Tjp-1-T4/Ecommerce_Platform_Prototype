@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import "./Home.css";
-import HeaderIcon from "../components/HeaderIcon";
-import { Search, X } from "lucide-react";
-import Category from "../components/Category";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { X } from "lucide-react";
+import PcHeader from "../components/PcHeader";
 import Image from "../components/Image";
 import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
@@ -29,13 +27,17 @@ const statusFilters: FilterItem[] = [
     { name: "중고", color: "pink", param: "itemCondition", value: "USED" },
     { name: "단종", color: "yellow", param: "discontinued", value: "true" },
 ];
-// 배송지: 아직 백엔드 검색 조건이 없어서 주소(shippingRegion)에만 저장하고 서버로는 보내지 않음
+// 배송지: 아직 백엔드 검색 조건이 없어서 "준비 중"으로 보여주고 누를 수 없게 함 (값은 그대로 둠)
 const shippingFilters: FilterItem[] = [
     { name: "국내 일반", color: "green", param: "shippingRegion", value: "DOMESTIC" },
     { name: "제주·도서산간", color: "purple", param: "shippingRegion", value: "REMOTE" },
 ];
 const recruitFilters: FilterItem[] = [
     { name: "모집 중만 보기", color: "green", param: "groupBuyStatus", value: "OPEN" },
+];
+// 원산지: country=일본 처럼 그대로 보냄
+const countryFilters: FilterItem[] = [
+    { name: "일본", color: "pink", param: "country", value: "일본" },
 ];
 const categoryColors = ["pink", "yellow", "green", "purple"];
 
@@ -48,12 +50,13 @@ const mobileStatusChips: { label: string; itemCondition: string | null; disconti
 ];
 
 const sortOptions: { value: SortBy; label: string }[] = [
-    { value: "ACHIEVEMENT_RATE", label: "모집률순" },
     { value: "LATEST", label: "최신순" },
+    { value: "ACHIEVEMENT_RATE", label: "모집률순" },
     { value: "DEADLINE", label: "마감 임박순" },
+    { value: "REMAINING_QUANTITY", label: "남은 수량순" },
     { value: "RATING", label: "평점순" },
 ];
-const DEFAULT_SORT: SortBy = "ACHIEVEMENT_RATE";
+const DEFAULT_SORT: SortBy = "LATEST"; // 백엔드 기본값과 같음
 
 export default function ProductList() {
     const isMobile = useIsMobile();
@@ -101,16 +104,23 @@ export default function ProductList() {
 
     useEffect(() => {
         const params = new URLSearchParams(queryString);
-        const discontinued = params.get("discontinued");
         const controller = new AbortController();
 
+        // ※ 값이 없거나 비어 있으면 undefined → 서버로 안 보냄 → 해당 조건은 "전체"
+        //   (undefined/빈 값 파라미터를 빼는 처리는 api/client.ts apiGet에서 한 번 더 함)
+        const get = (key: string) => params.get(key)?.trim() || undefined;
+        const itemCondition = get("itemCondition");
         fetchProducts(
             {
-                keyword: params.get("keyword") ?? undefined,
-                categoryId: params.get("categoryId") ?? undefined,
-                itemCondition: (params.get("itemCondition") as ItemCondition | null) ?? undefined,
-                discontinued: discontinued === null ? undefined : discontinued === "true",
-                groupBuyStatus: params.get("groupBuyStatus") === "OPEN" ? "OPEN" : undefined,
+                keyword: get("keyword"),
+                categoryId: get("categoryId"),
+                // 신상·중고: NEW/USED 일 때만 보냄, 그 외(빈 값 포함)는 전체
+                itemCondition: itemCondition === "NEW" || itemCondition === "USED" ? (itemCondition as ItemCondition) : undefined,
+                // 단종: "true"일 때만 discontinued=true, 그 외(빈 값 포함)는 전체
+                discontinued: get("discontinued") === "true" ? true : undefined,
+                groupBuyStatus: get("groupBuyStatus") === "OPEN" ? "OPEN" : undefined,
+                // 원산지: 값이 있을 때만 country=일본 처럼 보냄, 비어 있으면 전체
+                country: get("country"),
                 sortBy: (params.get("sortBy") as SortBy | null) ?? DEFAULT_SORT,
                 page: Math.max(Number(params.get("page")) || 1, 1) - 1,
             },
@@ -155,13 +165,14 @@ export default function ProductList() {
         name: c.name,
         color: categoryColors[i % categoryColors.length],
         param: "categoryId",
-        value: String(c.id),
+        value: String(c.categoryId),
     }));
-    const filterGroups = [
+    const filterGroups: { title: string; items: FilterItem[]; pending?: boolean }[] = [
         { title: "카테고리", items: categoryFilters },
         { title: "상태", items: statusFilters },
-        { title: "배송지", items: shippingFilters },
+        { title: "배송지", items: shippingFilters, pending: true }, // 백엔드 검색 조건 생기면 pending 삭제
         { title: "모집", items: recruitFilters },
+        { title: "원산지", items: countryFilters },
     ].filter((g) => g.items.length > 0);
 
     const products = result.page?.content ?? [];
@@ -232,16 +243,19 @@ export default function ProductList() {
             <ul className="product-grid">
                 {products.map((p) => (
                     <li key={p.productId} className="product-card">
-                        {isMobile ? (
-                            // 모바일 카드: 카테고리 뱃지·남은 수량 없이
-                            <Image {...toCardProps(p)} category={undefined} showRemaining={false} />
-                        ) : (
-                            <Image {...toCardProps(p)} />
-                        )}
+                        <Link to={`/products/${p.productId}`} className="product-card-link">
+                            {isMobile ? (
+                                // 모바일 카드: 카테고리 뱃지·남은 수량 없이
+                                <Image {...toCardProps(p)} category={undefined} showRemaining={false} />
+                            ) : (
+                                <Image {...toCardProps(p)} />
+                            )}
+                        </Link>
                     </li>
                 ))}
             </ul>
-            {products.length === 0 && <p className="product-empty">검색 결과가 없어요.</p>}
+            {/* 결과가 없으면 백엔드가 빈 목록을 줌 */}
+            {products.length === 0 && <p className="product-empty">상품이 없습니다</p>}
         </>
     );
 
@@ -332,33 +346,41 @@ export default function ProductList() {
     // ---------- PC ----------
     return (
         <>
-            <header className="App-header">
-                <div className="header-left">
-                    <p className="logo">로고</p>
-                    <div className="search-box">
-                        <Search size={10} className="search-icon" />
-                        <input className="search-input"
-                            type="text"
-                            value={title}
-                            onChange={(e) => setTitle(e.target.value)}
-                            placeholder="품번, 키워드로 검색" />
-                    </div>
-                </div>
-
-                <nav className="header-right">
-                    <HeaderIcon />
-                </nav>
-            </header>
-
-            <div>
-                <Category />
-            </div>
+            {/* 헤더 검색창과 본문 검색창은 같은 값을 씀 */}
+            <PcHeader keyword={title} onKeywordChange={setTitle} onSearch={(k) => updateParams({ keyword: k })} />
             <div className="product-layout">
             <aside className="filter">
                 <h2 className="filter-title">필터</h2>
-                {filterGroups.map(({ title, items }) => (
+                {filterGroups.map(({ title, items, pending }) => {
+                    // 준비 중인 그룹: 항목은 보여주되 누를 수 없음 (백엔드 검색 조건이 생기면 pending만 지우면 됨)
+                    if (pending) {
+                        return (
+                            <div key={title} className="filter-group">
+                                <h3>
+                                    {title} <span className="filter-pending">준비 중</span>
+                                </h3>
+                                {items.map((item) => (
+                                    <p key={`${item.param}-${item.value}`} className="filter-item disabled" aria-disabled="true">
+                                        <span className={`filter-box ${item.color}`} />
+                                        {item.name}
+                                    </p>
+                                ))}
+                            </div>
+                        );
+                    }
+                    // "전체": 이 그룹이 쓰는 파라미터를 모두 지움 (예: 상태 → itemCondition, discontinued)
+                    const groupParams = [...new Set(items.map((item) => item.param))];
+                    const allActive = groupParams.every((param) => !searchParams.get(param));
+                    return (
                     <div key={title} className="filter-group">
                         <h3>{title}</h3>
+                        <p
+                            className={`filter-item ${allActive ? "active" : ""}`}
+                            onClick={() => updateParams(Object.fromEntries(groupParams.map((param) => [param, null])))}
+                        >
+                            <span className="filter-box gray" />
+                            전체
+                        </p>
                         {items.map((item) => {
                             const active = searchParams.get(item.param) === item.value;
                             return (
@@ -373,7 +395,8 @@ export default function ProductList() {
                             );
                         })}
                     </div>
-                ))}
+                    );
+                })}
             </aside>
             <div className="product-main">
                 {searchForm}

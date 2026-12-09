@@ -1,10 +1,12 @@
 import { useState } from "react";
 import "./Home.css";
 import "./Mypage.css";
-import HeaderIcon from "../components/HeaderIcon";
-import { Search, Image as ImageIcon, ChevronRight } from "lucide-react";
-import Category from "../components/Category";
-import Review from "../components/review";
+import { Image as ImageIcon, ChevronRight, X } from "lucide-react";
+import PcHeader from "../components/PcHeader";
+import Review, { type ReviewData } from "../components/review";
+import { shippingLabel, type ShippingStatus } from "../api/products";
+import { createReview, formatDate, REVIEW_ERRORS } from "../api/reviews";
+import { ApiError, getErrorMessage } from "../api/client";
 import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
 
@@ -19,22 +21,36 @@ const menus = ["참여 내역", "계정 설정", "배송지 관리", "알림 설
 
 type OrderStatus = "모집중" | "배송중" | "배송완료";
 
-const initialOrders: {
-  id: number;
+// 참여 내역 (주문 API가 연결되면 응답으로 교체)
+// 배송 단계는 공동구매 상세의 shippingStatus / deliveredAt 기준
+type Order = {
+  id: number;             // 주문 상품 id (리뷰 작성 시 orderItemId로 보냄)
+  productId: number;      // 상품 id (리뷰 작성 시 같이 보냄)
   name: string;
-  status: OrderStatus;
+  shippingStatus: ShippingStatus | null; // NONE(기본값)/null = 아직 배송 전
+  deliveredAt: string | null;            // 배송 완료 시각
+  joinedAt: string;                      // 참여 일시
   saving: number;
-  date: string;
   reviewed: boolean;
   shippingSolo: number;   // 개별 구매 예상 배송비
   shippingGroup: number;  // 공동구매 실제 배송비
   image: string;
-}[] = [
-  { id: 1, name: "해외 한정 키링", status: "모집중", saving: 28500, date: "2026.11.18", reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
-  { id: 2, name: "행사 한정 피규어", status: "배송중", saving: 28500, date: "2026.11.18", reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
-  { id: 3, name: "해외 한정 키링", status: "배송완료", saving: 28500, date: "2026.11.18", reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
-  { id: 4, name: "행사 한정 피규어", status: "배송완료", saving: 28500, date: "2026.11.18", reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
+};
+
+const initialOrders: Order[] = [
+  { id: 1, productId: 1, name: "해외 한정 키링", shippingStatus: "NONE", deliveredAt: null, joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
+  { id: 2, productId: 2, name: "행사 한정 피규어", shippingStatus: "SHIPPING", deliveredAt: null, joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
+  { id: 3, productId: 1, name: "해외 한정 키링", shippingStatus: "DELIVERED", deliveredAt: "2026-12-02T15:20:00", joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
+  { id: 4, productId: 2, name: "행사 한정 피규어", shippingStatus: "DELIVERED", deliveredAt: "2026-12-05T11:00:00", joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
 ];
+
+// READY·SHIPPING → 배송중, DELIVERED → 배송완료, NONE(배송 전)·값 없음 → 모집중
+// date: 배송완료면 배송 완료일, 아니면 참여일
+function toOrderView(o: Order) {
+  const status: OrderStatus = shippingLabel(o.shippingStatus) ?? "모집중";
+  const date = formatDate(status === "배송완료" ? o.deliveredAt : o.joinedAt);
+  return { ...o, status, date };
+}
 
 const tabs: ("전체" | OrderStatus)[] = ["전체", "모집중", "배송중", "배송완료"];
 
@@ -57,10 +73,10 @@ const mobileAccountMenus = [
 
 export default function MyPage() {
   const isMobile = useIsMobile();
-  const [title, setTitle] = useState("");
   const [menu, setMenu] = useState(menus[0]);
   const [tab, setTab] = useState<(typeof tabs)[number]>("전체");
-  const [orders, setOrders] = useState(initialOrders);
+  const [rawOrders, setOrders] = useState(initialOrders);
+  const orders = rawOrders.map(toOrderView);
 
   const totalSaving = orders.reduce((sum, o) => sum + o.saving, 0);
   const deliveredCount = orders.filter((o) => o.status === "배송완료").length;
@@ -71,19 +87,82 @@ export default function MyPage() {
   // 리뷰를 작성 중인 주문 id (null이면 마이페이지 화면)
   const [reviewId, setReviewId] = useState<number | null>(null);
   const reviewOrder = orders.find((o) => o.id === reviewId);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  // 리뷰 화면을 닫고 마이페이지에 띄우는 안내 (등록 성공 / 이미 작성함)
+  const [notice, setNotice] = useState<{ kind: "success" | "info"; text: string } | null>(null);
 
-  // 리뷰 등록 → 작성 완료로 표시하고 마이페이지로 돌아감 (서버 저장은 아직 없음)
-  const submitReview = () => {
-    setOrders((prev) => prev.map((o) => (o.id === reviewId ? { ...o, reviewed: true } : o)));
+  const markReviewed = (id: number) =>
+    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, reviewed: true } : o)));
+
+  const openReview = (id: number) => {
+    setReviewError("");
+    setNotice(null);
+    setReviewId(id);
+  };
+  const closeReview = () => {
+    setReviewError("");
     setReviewId(null);
   };
+
+  // 리뷰 등록 (POST /api/reviews) — 응답별 화면 처리
+  //   201        → 작성 완료로 바꾸고 마이페이지로 돌아가 "등록됐어요" 안내
+  //   409 REVIEW_002 → 이미 쓴 주문: 작성 완료로 맞추고 마이페이지로 돌아가 안내
+  //   400 COMMON_001 → 작성 화면에 그대로 두고 입력값 오류 표시 (고쳐서 다시 등록 가능)
+  //   400 REVIEW_003 / 401 / 403 AUTH_004 / 404 PRODUCT_001 → 작성 화면에 안내 표시
+  const submitReview = async (review: ReviewData) => {
+    if (!reviewOrder || reviewSubmitting) return;
+    const { id, productId } = reviewOrder;
+    setReviewSubmitting(true);
+    setReviewError("");
+    try {
+      await createReview({ orderItemId: id, productId, rating: review.rating, content: review.content });
+      markReviewed(id);
+      setReviewId(null);
+      setNotice({ kind: "success", text: "리뷰가 등록됐어요." });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        markReviewed(id);
+        setReviewId(null);
+        setNotice({ kind: "info", text: getErrorMessage(error, REVIEW_ERRORS) });
+        return;
+      }
+      setReviewError(getErrorMessage(error, REVIEW_ERRORS));
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  const noticeBox = notice && (
+    <div
+      role="status"
+      className={`flex items-center justify-between gap-2 mb-4 px-4 py-3 rounded-lg text-sm border ${
+        notice.kind === "success"
+          ? "bg-[#ecfdf3] border-[#abefc6] text-[#067647]"
+          : "bg-[#f7f5ff] border-[#e4e0f5] text-[#4b4567]"
+      }`}
+    >
+      <span>{notice.text}</span>
+      <button type="button" aria-label="안내 닫기" className="cursor-pointer" onClick={() => setNotice(null)}>
+        <X size={14} />
+      </button>
+    </div>
+  );
+
+  const reviewScreen = reviewOrder && (
+    <Review
+      target={reviewOrder}
+      onCancel={closeReview}
+      onSubmit={submitReview}
+      submitting={reviewSubmitting}
+      errorMessage={reviewError}
+    />
+  );
 
   // ---------------- 모바일 (M5) ----------------
   if (isMobile) {
     // 리뷰 작성 화면 (M6): 자체 헤더가 있어서 그대로 보여줌
-    if (reviewOrder) {
-      return <Review target={reviewOrder} onCancel={() => setReviewId(null)} onSubmit={submitReview} />;
-    }
+    if (reviewScreen) return reviewScreen;
 
     // 참여 내역 외의 메뉴: 아직 준비 중
     if (menu !== "참여 내역") {
@@ -111,6 +190,7 @@ export default function MyPage() {
             </button>
           </div>
 
+          {noticeBox}
           <div className="saving-banner">
             <p className="saving-label">누적 배송비 절감액</p>
             <p className="saving-value">₩{totalSaving.toLocaleString()}</p>
@@ -153,7 +233,7 @@ export default function MyPage() {
                     type="button"
                     className={`order-review-btn ${o.reviewed ? "done" : ""}`}
                     disabled={o.reviewed}
-                    onClick={() => setReviewId(o.id)}
+                    onClick={() => openReview(o.id)}
                   >
                     {o.reviewed ? "작성 완료" : "리뷰 작성"}
                   </button>
@@ -183,33 +263,10 @@ export default function MyPage() {
   // ---------------- PC ----------------
   return (
     <>
-      <header className="App-header">
-        <div className="header-left">
-          <p className="logo">로고</p>
-          <div className="search-box">
-            <Search size={10} className="search-icon" />
-            <input className="search-input"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="품번, 키워드로 검색" />
-          </div>
-        </div>
+      <PcHeader />
 
-        <nav className="header-right">
-          <HeaderIcon />
-        </nav>
-      </header>
-      <div>
-        <Category />
-      </div>
-
-      {reviewOrder ? (
-        <Review
-          target={reviewOrder}
-          onCancel={() => setReviewId(null)}
-          onSubmit={submitReview}
-        />
+      {reviewScreen ? (
+        reviewScreen
       ) : (
       <main className="mypage">
         <aside className="mypage-side">
@@ -245,6 +302,7 @@ export default function MyPage() {
         <section className="mypage-main">
           {menu === "참여 내역" ? (
             <>
+              {noticeBox}
               <div className="saving-banner">
                 <p className="saving-label">누적 배송비 절감액</p>
                 <p className="saving-value">₩{totalSaving.toLocaleString()}</p>
@@ -307,7 +365,7 @@ export default function MyPage() {
                         type="button"
                         className={`order-review-btn ${o.reviewed ? "done" : ""}`}
                         disabled={o.reviewed}
-                        onClick={() => setReviewId(o.id)}
+                        onClick={() => openReview(o.id)}
                       >
                         {o.reviewed ? "작성 완료" : "리뷰 작성"}
                       </button>
