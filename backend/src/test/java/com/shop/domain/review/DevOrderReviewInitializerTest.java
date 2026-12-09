@@ -20,8 +20,10 @@ import com.shop.domain.order.repository.OrderRepository;
 import com.shop.domain.payment.repository.PaymentRepository;
 import com.shop.domain.product.repository.ProductRepository;
 import com.shop.domain.product.service.DevCatalogInitializer;
+import com.shop.domain.product.service.ProductImageService;
 import com.shop.domain.review.service.DevOrderReviewInitializer;
 import com.shop.domain.review.service.ReviewService;
+import com.shop.global.file.FileStorageService;
 import com.shop.support.MutableClock;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
@@ -46,6 +48,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -54,6 +57,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(TestClockConfig.class)
+@TestPropertySource(properties = "app.file.upload-dir=build/test-uploads")
 class DevOrderReviewInitializerTest {
 
     private static final String PASSWORD = "password123";
@@ -74,6 +78,8 @@ class DevOrderReviewInitializerTest {
     @Autowired OrderItemRepository orderItemRepository;
     @Autowired PaymentRepository paymentRepository;
     @Autowired ReviewService reviewService;
+    @Autowired ProductImageService productImageService;
+    @Autowired FileStorageService fileStorageService;
 
     DevCatalogInitializer catalogInitializer;
     DevOrderReviewInitializer orderReviewInitializer;
@@ -82,7 +88,7 @@ class DevOrderReviewInitializerTest {
     void setUp() {
         cleanUp();
         catalogInitializer = new DevCatalogInitializer(categoryRepository, productRepository, groupBuyRepository,
-                cartItemRepository, memberRepository, jdbcTemplate, entityManager, clock);
+                cartItemRepository, memberRepository, productImageService, jdbcTemplate, entityManager, clock);
         orderReviewInitializer = new DevOrderReviewInitializer(orderRepository, paymentRepository, memberRepository,
                 groupBuyRepository, reviewService, jdbcTemplate, clock);
     }
@@ -245,6 +251,9 @@ class DevOrderReviewInitializerTest {
         jdbcTemplate.update("delete from order_item");
         jdbcTemplate.update("delete from orders");
         jdbcTemplate.update("delete from cart_item");
+        // 시드가 업로드 폴더(build/test-uploads)에 복사한 예시 이미지도 지운다
+        jdbcTemplate.queryForList("select image_url from product_image", String.class)
+                .forEach(fileStorageService::delete);
         jdbcTemplate.update("delete from product_image");
         groupBuyRepository.deleteAllInBatch();
         productRepository.deleteAllInBatch();
