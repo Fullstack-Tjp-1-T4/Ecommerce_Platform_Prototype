@@ -50,6 +50,15 @@ public class ProductService {
     }
 
     /**
+     * 상품 엔티티를 잠금 조회한다 (트랜잭션 안에서만). 트랜잭션이 끝날 때까지 같은 상품의 잠금 조회는 기다린다.
+     * 예: 공동구매 등록의 OPEN 중복 확인. 없으면 PRODUCT_001
+     */
+    public Product findProductForUpdate(Long productId) {
+        return productRepository.findByIdForUpdate(productId)
+                .orElseThrow(() -> new CustomException(ProductErrorCode.PRODUCT_NOT_FOUND));
+    }
+
+    /**
      * 상품 목록 검색 (조건이 null이면 적용하지 않음). 카드에 대표 공동구매(가장 최근 1건) 요약을 붙인다.
      * 없는 categoryId면 CATEGORY_001
      */
