@@ -1,8 +1,10 @@
 // 백엔드 호출 공통 코드
-// .env.local 에 VITE_API_BASE_URL=http://localhost:8080 처럼 넣으면 실제 백엔드를 호출하고,
-// 비워두면 각 api 파일의 예시 데이터(mock)로 동작함
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
-export const USE_MOCK = !API_BASE_URL;
+// .env.local 에 VITE_API_BASE_URL=http://localhost:8080 처럼 넣으면 그 백엔드를 호출함
+// 비워두면:
+//   - 개발 서버(npm run dev): 각 api 파일의 예시 데이터(mock)로 동작
+//   - 배포 빌드(npm run build): 같은 도메인의 /api, /uploads 를 호출 (EC2 Caddy가 백엔드로 넘겨 줌)
+export const API_BASE_URL = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "").trim().replace(/\/+$/, "");
+export const USE_MOCK = !API_BASE_URL && import.meta.env.DEV;
 
 // 이미지 주소: 백엔드가 "/uploads/..."(상대 주소) 또는 "https://..."(시연 데이터)로 줌
 // http로 시작하면 그대로, 아니면 API_BASE_URL을 앞에 붙임 (blob:/data: 미리보기 주소도 그대로)
