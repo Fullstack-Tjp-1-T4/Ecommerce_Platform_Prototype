@@ -1,0 +1,88 @@
+# 프론트 자동 배포 (EC2 Caddy, https://team4-shop.duckdns.org)
+# - develop에 frontend/** 변경이 머지(push)되면 빌드하고, EC2의 self-hosted runner(team4-ec2)가 /opt/team4/frontend 를 교체한다.
+# - 수동 실행: Actions → frontend-deploy → Run workflow (Branch: develop). develop이 아닌 브랜치에서 실행하면 빌드만 하고 배포는 건너뛴다.
+# - 공개 저장소라서 pull_request·pull_request_target 트리거는 절대 넣지 않는다. (외부 PR 코드가 서버에서 돌면 안 됨)
+#   self-hosted runner(team4-ec2)를 쓰는 워크플로는 backend-deploy와 이 파일 둘뿐이어야 한다.
+# - VITE_API_BASE_URL은 비워서 빌드한다 → 같은 도메인의 /api, /uploads 를 호출 (Caddy가 백엔드 :8080으로 넘김)
+# - 서버 쪽: /opt/team4/deploy-frontend.sh 가 /opt/team4/incoming-frontend/dist.tar.gz 를 받아 frontend.prev 백업 → 교체,
+#   https로 홈·/products·JS 파일이 200이 아니면 frontend.prev로 되돌리고 실패로 끝난다. (github-runner는 이 스크립트만 sudo 가능)
+name: frontend-deploy
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'frontend/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 배포가 겹치지 않게 한 번에 하나씩. 진행 중인 배포는 취소하지 않고, 대기 중인 것은 가장 최근 것만 남는다.
+concurrency:
+  group: frontend-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@v7
+
+      - name: Node 20 + npm 캐시
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 패키지 설치 (package-lock.json 그대로)
+        run: npm ci
+
+      - name: 빌드 (같은 도메인 API)
+        env:
+          VITE_API_BASE_URL: ''
+        run: npm run build
+
+      - name: dist 묶기 (tar.gz 하나)
+        run: |
+          set -euo pipefail
+          test -f dist/index.html
+          mkdir -p ../deploy-frontend
+          tar -C dist -czf ../deploy-frontend/dist.tar.gz .
+          sha256sum dist/index.html | cut -c1-16
+          ls -l ../deploy-frontend/dist.tar.gz
+
+      - name: dist 업로드 (artifact)
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: deploy-frontend/dist.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    name: deploy
+    needs: build
+    if: github.ref == 'refs/heads/develop' && github.repository == 'Fullstack-Tjp-1-T4/Ecommerce_Platform_Prototype'
+    runs-on: [self-hosted, team4-ec2]
+    timeout-minutes: 10
+    steps:
+      # 저장소 코드는 체크아웃하지 않는다. 빌드된 dist만 받아서 서버 스크립트에 넘긴다.
+      - name: dist 받기 (artifact)
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: ${{ runner.temp }}/frontend-dist
+
+      - name: 배포 (/opt/team4/deploy-frontend.sh)
+        run: |
+          set -euo pipefail
+          install -m 644 "$RUNNER_TEMP/frontend-dist/dist.tar.gz" /opt/team4/incoming-frontend/dist.tar.gz
+          sudo -n /opt/team4/deploy-frontend.sh
