@@ -53,7 +53,7 @@ const sortOptions: { value: SortBy; label: string }[] = [
     { value: "LATEST", label: "최신순" },
     { value: "ACHIEVEMENT_RATE", label: "모집률순" },
     { value: "DEADLINE", label: "마감 임박순" },
-    { value: "REMAINING_QUANTITY", label: "남은 수량순" },
+    { value: "REMAINING", label: "남은 수량순" },
     { value: "RATING", label: "평점순" },
 ];
 const DEFAULT_SORT: SortBy = "LATEST"; // 백엔드 기본값과 같음
@@ -120,7 +120,7 @@ export default function ProductList() {
                 discontinued: get("discontinued") === "true" ? true : undefined,
                 groupBuyStatus: get("groupBuyStatus") === "OPEN" ? "OPEN" : undefined,
                 // 원산지: 값이 있을 때만 country=일본 처럼 보냄, 비어 있으면 전체
-                country: get("country"),
+                originCountry: get("country"),
                 sortBy: (params.get("sortBy") as SortBy | null) ?? DEFAULT_SORT,
                 page: Math.max(Number(params.get("page")) || 1, 1) - 1,
             },

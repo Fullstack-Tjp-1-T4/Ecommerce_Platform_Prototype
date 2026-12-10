@@ -150,7 +150,7 @@ export default function ReviewList({ productId, titleClassName, photoClassName }
                     const editing = editingId === r.reviewId;
                     const busy = busyId === r.reviewId;
                     const rating = Math.round(r.rating);
-                    const edited = r.updateAt && r.updateAt !== r.createdAt;
+                    const edited = r.updatedAt && r.updatedAt !== r.createdAt;
                     return (
                         <li key={r.reviewId} className="review">
                             <div className="review-head">

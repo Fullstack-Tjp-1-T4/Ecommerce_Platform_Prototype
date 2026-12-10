@@ -4,7 +4,7 @@ import { apiGet, apiPatch, apiPost, apiPostForm, ApiError, ERROR_CODE, resolveIm
 // ※ 응답 필드 이름은 Swagger(GET /api/products, GET /api/categories)를 보고 맞춰야 함
 export type ItemCondition = "NEW" | "USED";
 // 최신순(기본) / 모집률순 / 마감 임박순 / 남은 수량순 / 평점순
-export type SortBy = "LATEST" | "ACHIEVEMENT_RATE" | "DEADLINE" | "REMAINING_QUANTITY" | "RATING";
+export type SortBy = "LATEST" | "ACHIEVEMENT_RATE" | "DEADLINE" | "REMAINING" | "RATING";
 
 export type Category = {
     categoryId: number;
@@ -40,10 +40,10 @@ export type GroupBuy = {
     participantCount: number;     // 현재 참여 인원
     targetCount: number;          // 목표 인원
     endAt: string;                // 마감 일시
-    achievementRate: number;      // 모집률 (0~100 퍼센트로 가정)
+    achievementRate: number;      // 모집률 (%), 목표 초과 시 100을 넘을 수 있음 (예: 120) → 진행 바 너비는 100으로 제한
     remainingQuantity: number;    // 남은 수량
     dDay: number;                 // 마감까지 남은 일수 (0 = 오늘 마감, 음수 = 지남)
-    country: string | null;       // 원산지 (예: "일본")
+    originCountry: string | null;       // 원산지 (예: "일본")
     shippingStatus?: ShippingStatus | null; // 배송 단계 (공동구매 상세에만 있음)
     deliveredAt?: string | null;            // 배송 완료 시각 (공동구매 상세에만 있음)
 };
@@ -78,7 +78,7 @@ export type ProductQuery = {
     itemCondition?: ItemCondition;   // 신상 NEW / 중고 USED
     discontinued?: boolean;          // 단종 true
     groupBuyStatus?: "OPEN";         // 모집 중만
-    country?: string;                // 원산지 (예: 일본)
+    originCountry?: string;                // 원산지 (예: 일본)
     sortBy?: SortBy;                 // 생략하면 백엔드 기본값 최신순
     page?: number;                   // 0부터
 };
@@ -89,7 +89,9 @@ export const PAGE_SIZE = 12; // 백엔드 기본값
 // GET /api/products (로그인 불필요) → 없는 categoryId면 404 CATEGORY_001, 결과가 없으면 빈 목록
 export async function fetchProducts(query: ProductQuery, signal?: AbortSignal): Promise<Page<ProductSummary>> {
     if (USE_MOCK) return mockFetchProducts(query);
-    const data = await apiGet<Page<ProductSummary> | ProductSummary[]>("/api/products", query, signal);
+    // 백엔드 원산지 파라미터 이름은 country
+    const { originCountry, ...rest } = query;
+    const data = await apiGet<Page<ProductSummary> | ProductSummary[]>("/api/products", { ...rest, country: originCountry }, signal);
     return toPage(data);
 }
 
@@ -143,10 +145,7 @@ function withAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
 }
 
 // ---------------- 상품 등록 (관리자) ----------------
-// ※ 경로·요청 필드 이름은 Swagger를 보고 맞춰야 함
-//   (백엔드 폴더에 아직 없어서 공동구매 등록 /api/admin/group-buys 에 맞춰 가정)
 export const PRODUCT_CREATE_PATH = "/api/admin/products";
-export const PRODUCT_IMAGE_UPLOAD_PATH = "/api/admin/products/images";
 
 export type ProductCreateRequest = {
     categoryId: number;
@@ -154,13 +153,24 @@ export type ProductCreateRequest = {
     description?: string;
     itemCondition: ItemCondition;   // NEW(신상) / USED(중고)
     thumbnailUrl?: string;          // 업로드 API가 돌려준 주소 그대로 ("/uploads/..." 상대 주소)
-    imageUrls?: string[];           // 상세 사진 (순서 = sortOrder)
+    imageUrls?: string[];           // ※ 백엔드에서 안 받음 (요청에서 빠짐) → 등록 후 uploadProductImages()로 올림
     // 단종 여부는 보내지 않음: 등록 시 항상 false, 이후 수정 API의 discontinued로 변경
 };
 
+// 등록 화면(ProductForm)이 고른 새 사진을 createProduct에 넘기는 자리
+// ProductForm이 저장 직전에 넣고, createProduct가 등록 후 꺼내서 올림 (저장이 끝나면 ProductForm이 비움)
+let pendingCreateImages: File[] = [];
+export function setPendingProductImages(files: File[]) {
+    pendingCreateImages = files;
+}
+
 // POST 상품 등록 → 201, data = 생성된 productId
+// 사진은 등록 후 POST /api/admin/products/{productId}/images로 따로 올림 (썸네일이 없으면 첫 사진이 썸네일)
+// 사진 업로드가 실패해도 상품은 이미 만들어졌으므로 productId를 돌려줌 (다시 눌러 중복 등록되지 않게)
 // 400 COMMON_001 입력값 오류(message "필드: 이유") / 403 AUTH_004 관리자만 / 404 CATEGORY_001 없는 카테고리
 export async function createProduct(body: ProductCreateRequest, signal?: AbortSignal): Promise<number> {
+    const files = pendingCreateImages;
+    pendingCreateImages = [];
     if (USE_MOCK) {
         if (!mockCategories.some((c) => c.categoryId === body.categoryId)) {
             throw new ApiError(404, ERROR_CODE.CATEGORY_NOT_FOUND, "카테고리를 찾을 수 없습니다.");
@@ -170,12 +180,26 @@ export async function createProduct(body: ProductCreateRequest, signal?: AbortSi
         mockProducts.push({
             productId, name: body.name, categoryId: body.categoryId,
             categoryName: mockCategories.find((c) => c.categoryId === body.categoryId)?.name ?? "",
-            itemCondition: body.itemCondition, discontinued: false, thumbnailUrl: body.thumbnailUrl ?? null,
+            itemCondition: body.itemCondition, discontinued: false,
+            thumbnailUrl: body.thumbnailUrl ?? (files[0] ? URL.createObjectURL(files[0]) : null),
             avgRating: 0, reviewCount: 0, createdAt: new Date().toISOString().slice(0, 19), groupBuy: null,
         });
         return productId;
     }
-    return apiPost<number>(PRODUCT_CREATE_PATH, body, signal);
+    // imageUrls는 백엔드가 받지 않으므로 빼고 보냄
+    const payload: Omit<ProductCreateRequest, "imageUrls"> = {
+        categoryId: body.categoryId, name: body.name, description: body.description,
+        thumbnailUrl: body.thumbnailUrl, itemCondition: body.itemCondition,
+    };
+    const productId = await apiPost<number>(PRODUCT_CREATE_PATH, payload, signal);
+    if (files.length > 0) {
+        try {
+            await uploadProductImages(productId, files, signal);
+        } catch (e) {
+            console.warn("상품은 등록됐지만 사진 업로드에 실패했어요. 상품 수정에서 다시 올려 주세요.", e);
+        }
+    }
+    return productId;
 }
 
 // 상품 등록 화면 에러 문구: getErrorMessage(e, PRODUCT_CREATE_ERRORS)
@@ -185,18 +209,36 @@ export const PRODUCT_CREATE_ERRORS: Record<string, string> = {
     [ERROR_CODE.CATEGORY_NOT_FOUND]: "존재하지 않는 카테고리예요. 카테고리를 다시 선택해 주세요.",
 };
 
-// 상품 이미지 업로드 (multipart, 파일 필드 이름 "file" 가정) → data = 저장된 이미지 주소 ("/uploads/...")
-// 화면에 보여줄 때는 resolveImageUrl()로 감싸고, 등록 요청에는 받은 주소를 그대로 보냄
-export async function uploadProductImage(file: File, signal?: AbortSignal): Promise<string> {
-    if (USE_MOCK) return URL.createObjectURL(file);
-    const form = new FormData();
-    form.append("file", file);
-    return apiPostForm<string>(PRODUCT_IMAGE_UPLOAD_PATH, form, signal);
+// 상품 상세 이미지 업로드: 상품을 먼저 등록한 뒤 POST /api/admin/products/{productId}/images
+// multipart의 files에 1~10장 (jpg·jpeg·png·webp, 장당 5MB) → 201, data = 이번에 추가된 이미지 [{imageId, imageUrl, sortOrder}]
+// 기존 이미지 뒤에 순서대로 붙고, 썸네일이 없으면 첫 이미지가 썸네일이 됨 / 하나라도 잘못되면 아무것도 저장 안 됨
+// 400 PRODUCT_002 형식 오류 · PRODUCT_003 크기 초과 · COMMON_001 파일 없음/10장 초과 / 403 AUTH_004 / 404 PRODUCT_001
+// imageUrl은 "/uploads/..." 상대 주소 → 화면에서는 resolveImageUrl()로 감싸서 씀
+export const productImagesPath = (productId: number) => `${PRODUCT_CREATE_PATH}/${productId}/images`;
+
+// 백엔드 업로드 제한과 같은 값 (보내기 전에 화면에서 먼저 걸러냄)
+export const PRODUCT_IMAGE_MAX_COUNT = 10;
+export const PRODUCT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const PRODUCT_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+// 올릴 수 없는 사진이면 이유, 괜찮으면 null
+export function checkProductImage(file: File): string | null {
+    if (!PRODUCT_IMAGE_TYPES.includes(file.type)) return "jpg·png·webp 사진만 올릴 수 있어요.";
+    if (file.size > PRODUCT_IMAGE_MAX_BYTES) return "사진은 장당 5MB까지 올릴 수 있어요.";
+    return null;
 }
+
+export async function uploadProductImages(productId: number, files: File[], signal?: AbortSignal): Promise<ProductImage[]> {
+    if (USE_MOCK) return files.map((f, i) => ({ imageId: i + 1, imageUrl: URL.createObjectURL(f), sortOrder: i }));
+    const form = new FormData();
+    files.forEach((f) => form.append("files", f));
+    return apiPostForm<ProductImage[]>(productImagesPath(productId), form, signal);
+}
+
 
 // ---------------- 상품 수정 (관리자) ----------------
 // ※ 경로는 Swagger를 보고 맞춰야 함 (등록 경로 뒤에 /{productId}를 붙인 PATCH로 가정)
-export const productUpdatePath = (productId: number) => `${PRODUCT_CREATE_PATH}/${productId}`;
+export const productUpdatedPath = (productId: number) => `${PRODUCT_CREATE_PATH}/${productId}`;
 
 // 바꿀 값만 보냄: 빠지거나 null인 값은 바뀌지 않음
 // description·thumbnailUrl은 ""를 보내면 값이 지워짐
@@ -215,7 +257,7 @@ export type ProductUpdateRequest = {
 // 404 PRODUCT_001 없는 상품 / 404 CATEGORY_001 없는 카테고리
 export async function updateProduct(productId: number, body: ProductUpdateRequest, signal?: AbortSignal): Promise<ProductDetail> {
     if (USE_MOCK) return mockUpdateProduct(productId, body);
-    return apiPatch<ProductDetail>(productUpdatePath(productId), body, signal);
+    return apiPatch<ProductDetail>(productUpdatedPath(productId), body, signal);
 }
 
 // 상품 수정 화면 에러 문구: getErrorMessage(e, PRODUCT_UPDATE_ERRORS)
@@ -240,7 +282,7 @@ export type RatingBucket = {
     percent: number; // 비율 0~100 (평점 바 너비로 그대로 사용)
 };
 
-// 백엔드 ProductDetailResponse 기준 (수정일 필드 이름은 updateAt)
+// 백엔드 ProductDetailResponse 기준 (수정일 필드 이름은 updatedAt)
 export type ProductDetail = {
     productId: number;
     categoryId: number;
@@ -254,7 +296,7 @@ export type ProductDetail = {
     avgRating: number;
     reviewCount: number;
     createdAt: string;
-    updateAt: string;
+    updatedAt: string;
     groupBuy: GroupBuy | null;            // 카드와 같은 형식 (대표 공동구매 1건), 없으면 null
     ratingDistribution: RatingBucket[];   // 5점 → 1점
 };
@@ -311,7 +353,7 @@ export function toCardProps(p: ProductSummary) {
         remaining: g.remainingQuantity,
         dDay: g.dDay,
         dDayText: ddayText(g),
-        country: g.country ?? undefined,
+        country: g.originCountry ?? undefined, // 카드(Image)의 원산지 prop 이름은 country
     };
 }
 
@@ -327,17 +369,17 @@ const mockProducts: ProductSummary[] = [
     {
         productId: 1, name: "단종 굿즈 세트", categoryId: 1, categoryName: "캐릭터 굿즈", itemCondition: "NEW", discontinued: true,
         thumbnailUrl: null, avgRating: 4.7, reviewCount: 12, createdAt: "2026-12-01T10:00:00",
-        groupBuy: { groupBuyId: 1, status: "OPEN", itemPrice: 89000, perPersonShippingFee: 9500, soloShippingFee: 38000, savedShippingFee: 28500, savingRate: 75, participantCount: 18, targetCount: 30, endAt: "2026-12-13T23:59:59", achievementRate: 60, remainingQuantity: 12, dDay: 5, country: "일본" },
+        groupBuy: { groupBuyId: 1, status: "OPEN", itemPrice: 89000, perPersonShippingFee: 9500, soloShippingFee: 38000, savedShippingFee: 28500, savingRate: 75, participantCount: 18, targetCount: 30, endAt: "2026-12-13T23:59:59", achievementRate: 60, remainingQuantity: 12, dDay: 5, originCountry: "일본" },
     },
     {
         productId: 2, name: "행사 한정 피규어", categoryId: 2, categoryName: "피규어", itemCondition: "NEW", discontinued: false,
         thumbnailUrl: null, avgRating: 4.3, reviewCount: 5, createdAt: "2026-12-02T10:00:00",
-        groupBuy: { groupBuyId: 2, status: "OPEN", itemPrice: 125000, perPersonShippingFee: 11000, soloShippingFee: 42000, savedShippingFee: 31000, savingRate: 74, participantCount: 9, targetCount: 30, endAt: "2026-12-20T23:59:59", achievementRate: 30, remainingQuantity: 21, dDay: 12, country: "미국" },
+        groupBuy: { groupBuyId: 2, status: "OPEN", itemPrice: 125000, perPersonShippingFee: 11000, soloShippingFee: 42000, savedShippingFee: 31000, savingRate: 74, participantCount: 9, targetCount: 30, endAt: "2026-12-20T23:59:59", achievementRate: 30, remainingQuantity: 21, dDay: 12, originCountry: "미국" },
     },
     {
         productId: 3, name: "한정판 봉제 인형", categoryId: 3, categoryName: "봉제인형", itemCondition: "NEW", discontinued: false,
         thumbnailUrl: null, avgRating: 4.9, reviewCount: 20, createdAt: "2026-12-03T10:00:00",
-        groupBuy: { groupBuyId: 3, status: "SUCCESS", itemPrice: 45000, perPersonShippingFee: 6000, soloShippingFee: 25000, savedShippingFee: 19000, savingRate: 76, participantCount: 30, targetCount: 30, endAt: "2026-12-05T23:59:59", achievementRate: 100, remainingQuantity: 0, dDay: -3, country: "일본", shippingStatus: "DELIVERED", deliveredAt: "2026-12-08T14:30:00" },
+        groupBuy: { groupBuyId: 3, status: "SUCCESS", itemPrice: 45000, perPersonShippingFee: 6000, soloShippingFee: 25000, savedShippingFee: 19000, savingRate: 76, participantCount: 30, targetCount: 30, endAt: "2026-12-05T23:59:59", achievementRate: 100, remainingQuantity: 0, dDay: -3, originCountry: "일본", shippingStatus: "DELIVERED", deliveredAt: "2026-12-08T14:30:00" },
     },
     {
         productId: 4, name: "중고 한정 피규어", categoryId: 2, categoryName: "피규어", itemCondition: "USED", discontinued: true,
@@ -352,7 +394,7 @@ const mockSorts: Record<SortBy, (a: ProductSummary, b: ProductSummary) => number
     LATEST: (a, b) => b.createdAt.localeCompare(a.createdAt),
     ACHIEVEMENT_RATE: (a, b) => rate(b) - rate(a),
     DEADLINE: (a, b) => (a.groupBuy?.endAt ?? "9999").localeCompare(b.groupBuy?.endAt ?? "9999"),
-    REMAINING_QUANTITY: (a, b) => remainingQty(a) - remainingQty(b),
+    REMAINING: (a, b) => remainingQty(a) - remainingQty(b),
     RATING: (a, b) => b.avgRating - a.avgRating,
 };
 
@@ -370,7 +412,7 @@ async function mockFetchProducts(q: ProductQuery): Promise<Page<ProductSummary>>
             (!q.itemCondition || p.itemCondition === q.itemCondition) &&
             (q.discontinued === undefined || p.discontinued === q.discontinued) &&
             (!q.groupBuyStatus || p.groupBuy?.status === q.groupBuyStatus) &&
-            (!q.country || p.groupBuy?.country === q.country)
+            (!q.originCountry || p.groupBuy?.originCountry === q.originCountry)
         )
         .sort(mockSorts[q.sortBy ?? "LATEST"]);
 
@@ -402,7 +444,7 @@ async function mockFetchProductDetail(productId: number): Promise<ProductDetail>
         avgRating: p.avgRating,
         reviewCount: p.reviewCount,
         createdAt: p.createdAt,
-        updateAt: p.createdAt,
+        updatedAt: p.createdAt,
         groupBuy: p.groupBuy,
         // 5점 → 1점, 항상 5칸
         ratingDistribution: [

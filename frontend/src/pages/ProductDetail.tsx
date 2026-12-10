@@ -154,7 +154,7 @@ function ProductDetailView({ productId }: { productId: number }) {
     <div className="detail-badges">
       <span className="detail-badge purple">{status}</span>
       {recruit && <span className="detail-badge green">{recruit}</span>}
-      {g?.country && <span className="detail-badge purple">원산지 {g.country}</span>}
+      {g?.originCountry && <span className="detail-badge purple">원산지 {g.originCountry}</span>}
     </div>
   );
 

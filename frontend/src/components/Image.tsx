@@ -1,5 +1,7 @@
+import { resolveImageUrl } from "../api/client";
+
 type ImageProps = {
-    image?: string;      // 사진 경로 (비워두면 빈 자리 표시)
+    image?: string;      // 사진 경로 (비워두면 빈 자리 표시). "/uploads/..."는 API_BASE_URL을 붙여 보여줌, http·blob 주소는 그대로
     name?: string;       // 상품명
     category?: string;   // 카테고리 (캐릭터 굿즈 / 봉제인형 / 피규어)
     status?: string;     // 상태 (신상 / 중고 / 단종)
@@ -61,7 +63,7 @@ export default function Image({
     return (
         <>
             {image ? (
-                <img src={image} alt={name || "상품 사진"} className={imgClass} />
+                <img src={resolveImageUrl(image)} alt={name || "상품 사진"} className={imgClass} />
             ) : (
                 <div className={`${imgClass} bg-gray-100 flex items-center justify-center text-gray-400 text-sm`}>
                     이미지 준비 중
