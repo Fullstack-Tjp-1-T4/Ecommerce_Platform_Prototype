@@ -8,7 +8,7 @@ export type FilterGroup = {
     pending?: boolean; // 백엔드 검색 조건이 아직 없어 "준비 중"으로 보여주고 누를 수 없음
 };
 
-// 카테고리는 백엔드(GET /api/categories)에서 받아와 맨 앞에 붙임
+// 카테고리(GET /api/categories)는 맨 앞, 원산지(공동구매 목록에서 모음)는 모집 뒤에 백엔드 값으로 붙임 → Category.tsx
 export const fixedFilterGroups: FilterGroup[] = [
     {
         // 신상·중고는 itemCondition(둘 중 하나), 단종은 discontinued=true (같이 쓸 수 있음)
@@ -22,11 +22,6 @@ export const fixedFilterGroups: FilterGroup[] = [
     {
         title: "모집",
         options: [{ label: "모집중", param: "groupBuyStatus", value: "OPEN" }],
-    },
-    {
-        // country=일본 처럼 그대로 보냄
-        title: "원산지",
-        options: [{ label: "일본", param: "country", value: "일본" }],
     },
     {
         title: "배송지",

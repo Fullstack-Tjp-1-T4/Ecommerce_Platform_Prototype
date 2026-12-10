@@ -33,7 +33,6 @@ const MAX_PHOTOS = 4;
 export default function Review({ target, onCancel, onSubmit, submitting = false, errorMessage }: ReviewProps) {
   const isMobile = useIsMobile();
   const [rating, setRating] = useState(0);
-  const [hover, setHover] = useState(0);
   const [content, setContent] = useState("");
   const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
 
@@ -97,16 +96,16 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
   const ratingBox = (
     <div className="p-4 rounded-xl border border-[#DCE6F0]">
       <p className="text-sm font-bold">공동구매 만족도</p>
-      <div className="flex gap-1 mt-3" onMouseLeave={() => setHover(0)}>
+      {/* 별점은 마우스를 따라 바뀌지 않고, 누른 점수로만 고정됨 */}
+      <div className="flex gap-1 mt-3">
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
             type="button"
             aria-label={`${n}점`}
             className={`text-4xl leading-none cursor-pointer ${
-              n <= (hover || rating) ? "text-[#d97706]" : "text-[#BBD8EB]"
+              n <= rating ? "text-[#d97706]" : "text-[#BBD8EB]"
             }`}
-            onMouseEnter={() => setHover(n)}
             onClick={() => setRating(n)}
           >
             ★
@@ -194,7 +193,7 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
             )}
             <div>
               <p className="font-bold">{target.name}</p>
-              <p className="text-xs text-[#6b6880]">배송 완료 · {target.date}</p>
+              <p className="text-xs text-[#6b6880]">구매 확정 · {target.date}</p>
             </div>
           </div>
 
@@ -231,7 +230,7 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
           )}
 
           <p className="mt-3 font-bold">{target.name}</p>
-          <p className="text-xs text-[#6b6880]">배송 완료 · {target.date}</p>
+          <p className="text-xs text-[#6b6880]">구매 확정 · {target.date}</p>
 
           {calcBox}
         </div>

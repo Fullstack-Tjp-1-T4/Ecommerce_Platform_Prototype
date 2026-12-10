@@ -1,9 +1,10 @@
 import { useNavigate } from "react-router-dom";
 import ProductForm, { AdminPageLayout } from "../components/ProductForm";
-import { createProduct, PRODUCT_CREATE_ERRORS } from "../api/products";
+import { createProduct, IMAGE_UPLOAD_FAILED_NOTICE, PRODUCT_CREATE_ERRORS } from "../api/products";
 
 // 관리자 상품 등록 화면 (/admin/products)
-// 사진 업로드 → 받은 주소로 상품 등록(201, data = productId) → 등록된 상품 상세로 이동
+// 상품 등록(201, data = productId) → 사진 업로드 → 등록된 상품 상세로 이동
+// 사진 업로드만 실패하면: 상품은 이미 등록됐으므로 그 상품의 수정 화면으로 보내고 안내를 띄움 (거기서 사진을 다시 올림)
 // 단종 여부는 등록 시 항상 false (등록 후 수정 API의 discontinued로 변경)
 export default function ProductCreate() {
     const navigate = useNavigate();
@@ -17,7 +18,7 @@ export default function ProductCreate() {
                 cancelTo="/products"
                 errorOverrides={PRODUCT_CREATE_ERRORS}
                 onSubmit={async (v) => {
-                    const productId = await createProduct({
+                    const { productId, imageUploadFailed } = await createProduct({
                         categoryId: v.categoryId,
                         name: v.name,
                         description: v.description || undefined,
@@ -25,6 +26,10 @@ export default function ProductCreate() {
                         thumbnailUrl: v.imageUrls[0],
                         imageUrls: v.imageUrls.length > 0 ? v.imageUrls : undefined,
                     });
+                    if (imageUploadFailed) {
+                        navigate(`/admin/products/${productId}`, { replace: true, state: { notice: IMAGE_UPLOAD_FAILED_NOTICE } });
+                        return;
+                    }
                     navigate(`/products/${productId}`, { replace: true });
                 }}
             />

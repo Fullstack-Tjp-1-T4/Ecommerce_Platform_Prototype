@@ -137,10 +137,13 @@ export default function ProductList() {
 
     const closeNotice = () => navigate(location.pathname + location.search, { replace: true, state: null });
 
+    const country = searchParams.get("country");
     // 지금 적용된 필터 (주소 기준) → 이름 칩으로 보여주고 X를 누르면 그 조건만 뺌
     const activeFilters = [
         ...categories.map((c) => ({ label: c.name, param: "categoryId", value: String(c.categoryId) })),
         ...fixedFilterGroups.filter((g) => !g.pending).flatMap((g) => g.options),
+        // 원산지는 값 자체가 이름 (예: country=일본 → "일본")
+        ...(country ? [{ label: country, param: "country", value: country }] : []),
     ].filter((o) => searchParams.get(o.param) === o.value);
 
     const products = result.page?.content ?? [];
