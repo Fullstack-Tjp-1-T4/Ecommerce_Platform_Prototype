@@ -13,19 +13,20 @@
 5. [실패·취소 처리](#5-실패취소-처리)
 6. [지금 코드에서 바꿀 점](#6-지금-코드에서-바꿀-점)
 7. [로컬에서 시험하기](#7-로컬에서-시험하기)
+8. [주문 상태와 결제 상태](#8-주문-상태와-결제-상태)
 
 ---
 
 ## 1. 전체 흐름
 
 ```
-[주문서 /order] ──① POST /api/orders──▶ 백엔드: PENDING 주문 생성, 금액 계산
+[주문서 /order] ──① POST /api/orders──▶ 백엔드: 주문 생성(주문 상태 PENDING), 금액 계산
         │  응답: orderId, orderNumber, orderName, totalPrice
         ▼
 [결제 /payment] ──② 토스 결제창 requestPayment(orderId=orderNumber, amount=totalPrice)
         │
         ├─ 성공 → /payment/success?paymentKey=…&orderId=…&amount=…
-        │            ──③ POST /api/payments/confirm──▶ 백엔드: 금액 비교·수량 차감·토스 승인 → PAID
+        │            ──③ POST /api/payments/confirm──▶ 백엔드: 금액 비교·수량 차감·토스 승인 → 주문 PAID, 결제 DONE
         │
         └─ 실패·닫기 → /payment/fail?code=…&message=…&orderId=…  (또는 USER_CANCEL 예외)
                      → 필요하면 POST /api/orders/{orderId}/cancel 로 PENDING 주문 정리
@@ -147,15 +148,16 @@ await payment.requestPayment({
     "orderStatus": "PAID",
     "amount": 172000,
     "method": "카드",
-    "paymentStatus": "PAID",
+    "paymentStatus": "DONE",
     "approvedAt": "2026-12-10T15:05:20"
   }
 }
 ```
+- `orderStatus`는 **주문 상태**(승인 직후 `PAID`), `paymentStatus`는 **결제 상태**(승인 직후 `DONE`)입니다. 둘은 값 목록이 다릅니다. ([8장](#8-주문-상태와-결제-상태))
 - 성공하면 백엔드가 **결제한 공동구매를 장바구니에서 지웁니다.** 장바구니 개수 표시를 쓰고 있다면 다시 불러 주세요.
-- **같은 요청을 다시 보내도 안전합니다** (새로고침·React StrictMode로 두 번 호출). 같은 `paymentKey`면 처음 결과를 그대로 200으로 돌려줍니다.
+- **같은 요청을 다시 보내도 안전합니다** (새로고침·React StrictMode로 두 번 호출). 같은 `paymentKey`면 다시 승인하지 않고 그 주문의 결제 결과를 200으로 돌려줍니다. (상태 값은 **지금 상태**라, 그사이 취소됐다면 `orderStatus: "CANCELED"`·`paymentStatus: "CANCELED"`로 옵니다)
 
-**주요 에러**: 승인이 실패하면 주문은 `FAILED`가 되고, **다시 결제하려면 ① 주문부터 새로** 만들어야 합니다.
+**주요 에러**: 승인이 실패하면 주문 상태가 `FAILED`가 되고(결제 정보는 만들어지지 않음), **다시 결제하려면 ① 주문부터 새로** 만들어야 합니다.
 | code | HTTP | 뜻 | 화면 처리 |
 |---|---|---|---|
 | `PAYMENT_001` | 400 | 금액 불일치 (주소 조작 등) | "결제 정보가 올바르지 않아요." |
@@ -173,18 +175,20 @@ await payment.requestPayment({
 
 | 상황 | 토스가 하는 일 | 프론트 처리 |
 |---|---|---|
-| 사용자가 결제창을 닫음 | `requestPayment`가 `code: "USER_CANCEL"` 예외를 던짐 (failUrl로 안 감) | 결제 페이지에 그대로 있기. 주문이 아직 PENDING이라 같은 `orderNumber`로 다시 결제창을 열 수 있습니다. (토스가 `DUPLICATED_ORDER_ID` 등으로 막으면 주문을 새로 만들기) |
+| 사용자가 결제창을 닫음 | `requestPayment`가 `code: "USER_CANCEL"` 예외를 던짐 (failUrl로 안 감) | 결제 페이지에 그대로 있기. 주문 상태가 아직 `PENDING`이라 같은 `orderNumber`로 다시 결제창을 열 수 있습니다. (토스가 `DUPLICATED_ORDER_ID` 등으로 막으면 주문을 새로 만들기) |
 | 카드 거절 등 결제창에서 실패 | `failUrl?code=…&message=…&orderId=…`로 이동 | `message` 보여 주기. "다시 결제하기"는 같은 주문으로 결제창을 다시 열거나, 주문서로 돌아가 새로 주문 |
-| ③ 승인 실패 (위 표) | — | 주문이 `FAILED`라 **새 주문 필요**. 주문서(`/order`)나 장바구니로 안내 |
-| 결제 안 하고 그만둠 | — | (선택) `POST /api/orders/{orderId}/cancel`로 PENDING 주문 취소. 안 해도 수량은 차감되지 않아 문제는 없음 |
+| ③ 승인 실패 (위 표) | — | 주문 상태가 `FAILED`라 **새 주문 필요**. 주문서(`/order`)나 장바구니로 안내 |
+| 결제 안 하고 그만둠 | — | (선택) `POST /api/orders/{orderId}/cancel`로 `PENDING` 주문 취소. 안 해도 수량은 차감되지 않아 문제는 없음 |
 
 **PENDING 주문 취소** (본문 생략 가능)
 ```
 POST /api/orders/12/cancel
-→ 200, data = 주문 상세 (status: "CANCELED")
+→ 200, data = 주문 상세 { "status": "CANCELED", ..., "payment": null }
 ```
-- 결제 완료(PAID) 주문도 **공동구매 마감 전까지는** 같은 API로 취소·전액 환불됩니다. 마감 뒤에는 409 `ORDER_005`.
+- 주문 상세에서 주문 상태는 `status`, 결제 상태는 `payment.status`입니다. 결제 전 주문은 `payment`가 `null`입니다.
+- 결제 완료(주문 `PAID`) 주문도 **공동구매 마감 전까지는** 같은 API로 취소·전액 환불됩니다. 응답은 `status: "CANCELED"`, `payment.status: "CANCELED"`. 마감 뒤에는 409 `ORDER_005`.
 - 목표 인원 미달로 공동구매가 실패하면 **백엔드 스케줄러가 자동 환불**합니다. 프론트가 할 일은 없습니다.
+  - 장바구니 주문에서 일부 공동구매만 실패하면 그 상품만 환불되어, 주문은 `PAID` 그대로이고 결제는 `PARTIAL_CANCELED`, `refundedAmount`에 환불 금액이 들어갑니다. 모든 상품이 환불되면 주문 `CANCELED`, 결제 `CANCELED`.
 
 ---
 
@@ -240,6 +244,9 @@ useEffect(() => {
 
 ### 타입 (예: `api/orders.ts`)
 ```ts
+export type OrderStatus = "PENDING" | "PAID" | "CONFIRMED" | "CANCELED" | "FAILED"; // 주문 상태
+export type PaymentStatus = "DONE" | "PARTIAL_CANCELED" | "CANCELED";               // 결제 상태 (토스 상태 이름과 같음)
+
 export type OrderCreateRequest = {
   items: { groupBuyId: number; quantity: number }[];
   receiverName: string;
@@ -251,15 +258,15 @@ export type OrderCreateResponse = {
   orderNumber: string;
   orderName: string;
   totalPrice: number;
-  status: "PENDING";
+  status: OrderStatus;   // 생성 직후 "PENDING"
 };
 export type PaymentConfirmResponse = {
   orderId: number;
   orderNumber: string;
-  orderStatus: "PAID";
+  orderStatus: OrderStatus;     // 승인 직후 "PAID"
   amount: number;
   method: string;
-  paymentStatus: string;
+  paymentStatus: PaymentStatus; // 승인 직후 "DONE"
   approvedAt: string;
 };
 ```
@@ -273,3 +280,32 @@ export type PaymentConfirmResponse = {
    - 시크릿 키가 비어 있으면 ③에서 502 `PAYMENT_003`이 납니다.
 3. 백엔드를 dev 프로필로 띄우면 시연 회원 `user1~3@test.com`과 모집 중 공동구매가 있습니다. user1으로 로그인해 장바구니 → 주문 → 결제를 해 보세요.
 4. 테스트 키 결제는 실제로 돈이 나가지 않습니다. 결과는 토스 개발자센터의 테스트 결제 내역과 `GET /api/orders/me`에서 확인할 수 있습니다.
+
+---
+
+## 8. 주문 상태와 결제 상태
+
+**주문 상태와 결제 상태는 다른 값입니다.** `PAID`는 주문 상태에만, `DONE`은 결제 상태에만 있습니다.
+
+| 주문 상태 (`OrderStatus`) | 뜻 |
+|---|---|
+| `PENDING` | 결제 대기: 주문만 만들고 승인 전 |
+| `PAID` | 결제 완료: 공동구매에 참여한 상태 (일부 상품만 환불된 경우도 `PAID`) |
+| `CONFIRMED` | 구매 확정: 구매자가 확정했거나, 배송 완료 7일 뒤 자동 확정 |
+| `CANCELED` | 취소·환불: 구매자 취소 또는 공동구매 실패로 전부 환불 |
+| `FAILED` | 승인 실패: 다시 결제하려면 주문을 새로 만듦 |
+
+| 결제 상태 (`PaymentStatus`) | 뜻 |
+|---|---|
+| `DONE` | 승인 완료 |
+| `PARTIAL_CANCELED` | 일부 환불 (장바구니 주문 중 실패한 공동구매만 환불) |
+| `CANCELED` | 전액 취소·환불 |
+
+응답마다 필드 이름이 다릅니다.
+
+| API | 주문 상태 필드 | 결제 상태 필드 |
+|---|---|---|
+| `POST /api/orders` (주문 생성) | `status` | 없음 |
+| `POST /api/payments/confirm` (결제 승인) | `orderStatus` | `paymentStatus` |
+| `GET /api/orders/{orderId}`, `POST /api/orders/{orderId}/cancel` (주문 상세) | `status` | `payment.status` (결제 전이면 `payment: null`) |
+| `GET /api/orders/me` (내 주문 목록) | `status` | 없음 |
