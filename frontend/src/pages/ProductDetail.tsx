@@ -115,10 +115,10 @@ function ProductDetailView({ productId }: { productId: number }) {
           <p className="font-bold">상품 정보를 불러오지 못했어요</p>
           <p className="text-sm text-[#6b6880]">{getErrorMessage(detail.error)}</p>
           <div className="flex gap-2">
-            <button type="button" className="px-4 h-10 text-sm rounded-lg border border-[#e4e0f5] bg-white cursor-pointer" onClick={() => navigate("/products")}>
+            <button type="button" className="px-4 h-10 text-sm rounded-lg border border-[#DCE6F0] bg-white cursor-pointer" onClick={() => navigate("/products")}>
               상품 목록으로
             </button>
-            <button type="button" className="px-4 h-10 text-sm font-bold text-white rounded-lg bg-[#6c47ff] cursor-pointer" onClick={() => setRetry((n) => n + 1)}>
+            <button type="button" className="px-4 h-10 text-sm font-bold text-white rounded-lg bg-[#1E4C9A] cursor-pointer" onClick={() => setRetry((n) => n + 1)}>
               다시 시도
             </button>
           </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { X } from "lucide-react";
+import { fixedFilterGroups } from "../components/filterOptions";
 import PcHeader from "../components/PcHeader";
 import Image from "../components/Image";
 import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
@@ -18,29 +19,7 @@ import {
     toCardProps,
 } from "../api/products";
 
-// 필터 항목: 누르면 주소에 param=value 를 넣고, 다시 누르면 뺌
-type FilterItem = { name: string; color: string; param: string; value: string };
-
-// 상태: 신상·중고는 itemCondition(둘 중 하나), 단종은 discontinued=true (같이 쓸 수 있음)
-const statusFilters: FilterItem[] = [
-    { name: "신상", color: "purple", param: "itemCondition", value: "NEW" },
-    { name: "중고", color: "pink", param: "itemCondition", value: "USED" },
-    { name: "단종", color: "yellow", param: "discontinued", value: "true" },
-];
-// 배송지: 아직 백엔드 검색 조건이 없어서 "준비 중"으로 보여주고 누를 수 없게 함 (값은 그대로 둠)
-const shippingFilters: FilterItem[] = [
-    { name: "국내 일반", color: "green", param: "shippingRegion", value: "DOMESTIC" },
-    { name: "제주·도서산간", color: "purple", param: "shippingRegion", value: "REMOTE" },
-];
-const recruitFilters: FilterItem[] = [
-    { name: "모집 중만 보기", color: "green", param: "groupBuyStatus", value: "OPEN" },
-];
-// 원산지: country=일본 처럼 그대로 보냄
-const countryFilters: FilterItem[] = [
-    { name: "일본", color: "pink", param: "country", value: "일본" },
-];
-const categoryColors = ["pink", "yellow", "green", "purple"];
-
+// PC 필터는 헤더의 "전체" 패널(Category)에서 고름 → 여기서는 고른 조건을 칩으로 보여주고 하나씩 뺄 수 있게 함
 // 모바일 상태 칩: 하나만 선택
 const mobileStatusChips: { label: string; itemCondition: string | null; discontinued: string | null }[] = [
     { label: "전체", itemCondition: null, discontinued: null },
@@ -156,24 +135,13 @@ export default function ProductList() {
 
     const handleSearch = () => updateParams({ keyword: title.trim() });
 
-    const toggleFilter = ({ param, value }: FilterItem) =>
-        updateParams({ [param]: searchParams.get(param) === value ? null : value });
-
     const closeNotice = () => navigate(location.pathname + location.search, { replace: true, state: null });
 
-    const categoryFilters: FilterItem[] = categories.map((c, i) => ({
-        name: c.name,
-        color: categoryColors[i % categoryColors.length],
-        param: "categoryId",
-        value: String(c.categoryId),
-    }));
-    const filterGroups: { title: string; items: FilterItem[]; pending?: boolean }[] = [
-        { title: "카테고리", items: categoryFilters },
-        { title: "상태", items: statusFilters },
-        { title: "배송지", items: shippingFilters, pending: true }, // 백엔드 검색 조건 생기면 pending 삭제
-        { title: "모집", items: recruitFilters },
-        { title: "원산지", items: countryFilters },
-    ].filter((g) => g.items.length > 0);
+    // 지금 적용된 필터 (주소 기준) → 이름 칩으로 보여주고 X를 누르면 그 조건만 뺌
+    const activeFilters = [
+        ...categories.map((c) => ({ label: c.name, param: "categoryId", value: String(c.categoryId) })),
+        ...fixedFilterGroups.filter((g) => !g.pending).flatMap((g) => g.options),
+    ].filter((o) => searchParams.get(o.param) === o.value);
 
     const products = result.page?.content ?? [];
     const totalPages = result.page?.totalPages ?? 0;
@@ -223,9 +191,10 @@ export default function ProductList() {
 
     const toolbar = (
         <div className="product-toolbar">
-            <p className="product-count">
-                총 <span>{loading ? "-" : (result.page?.totalElements ?? 0)}개</span>
-            </p>
+            <h2 className="product-count">
+                {!isMobile && <strong>상품 목록</strong>}
+                <span>총 {loading ? "-" : (result.page?.totalElements ?? 0)}개</span>
+            </h2>
             <select
                 className="product-sort"
                 value={sortBy}
@@ -346,64 +315,28 @@ export default function ProductList() {
     // ---------- PC ----------
     return (
         <>
-            {/* 헤더 검색창과 본문 검색창은 같은 값을 씀 */}
+            {/* PC는 헤더 검색창이 상품 목록 검색어(keyword)를 같이 씀 */}
             <PcHeader keyword={title} onKeywordChange={setTitle} onSearch={(k) => updateParams({ keyword: k })} />
-            <div className="product-layout">
-            <aside className="filter">
-                <h2 className="filter-title">필터</h2>
-                {filterGroups.map(({ title, items, pending }) => {
-                    // 준비 중인 그룹: 항목은 보여주되 누를 수 없음 (백엔드 검색 조건이 생기면 pending만 지우면 됨)
-                    if (pending) {
-                        return (
-                            <div key={title} className="filter-group">
-                                <h3>
-                                    {title} <span className="filter-pending">준비 중</span>
-                                </h3>
-                                {items.map((item) => (
-                                    <p key={`${item.param}-${item.value}`} className="filter-item disabled" aria-disabled="true">
-                                        <span className={`filter-box ${item.color}`} />
-                                        {item.name}
-                                    </p>
-                                ))}
-                            </div>
-                        );
-                    }
-                    // "전체": 이 그룹이 쓰는 파라미터를 모두 지움 (예: 상태 → itemCondition, discontinued)
-                    const groupParams = [...new Set(items.map((item) => item.param))];
-                    const allActive = groupParams.every((param) => !searchParams.get(param));
-                    return (
-                    <div key={title} className="filter-group">
-                        <h3>{title}</h3>
-                        <p
-                            className={`filter-item ${allActive ? "active" : ""}`}
-                            onClick={() => updateParams(Object.fromEntries(groupParams.map((param) => [param, null])))}
-                        >
-                            <span className="filter-box gray" />
-                            전체
-                        </p>
-                        {items.map((item) => {
-                            const active = searchParams.get(item.param) === item.value;
-                            return (
-                                <p
-                                    key={`${item.param}-${item.value}`}
-                                    className={`filter-item ${active ? "active" : ""}`}
-                                    onClick={() => toggleFilter(item)}
-                                >
-                                    <span className={`filter-box ${item.color}`} />
-                                    {item.name}
-                                </p>
-                            );
-                        })}
-                    </div>
-                    );
-                })}
-            </aside>
-            <div className="product-main">
-                {searchForm}
+            <main className="site-container product-page">
                 {noticeBox}
+                {activeFilters.length > 0 && (
+                    <div className="active-filters">
+                        {activeFilters.map((f) => (
+                            <button
+                                key={`${f.param}-${f.value}`}
+                                type="button"
+                                className="active-filter"
+                                aria-label={`${f.label} 조건 빼기`}
+                                onClick={() => updateParams({ [f.param]: null })}
+                            >
+                                {f.label}
+                                <X size={14} />
+                            </button>
+                        ))}
+                    </div>
+                )}
                 {listArea}
-            </div>
-            </div>
+            </main>
         </>
     );
 }

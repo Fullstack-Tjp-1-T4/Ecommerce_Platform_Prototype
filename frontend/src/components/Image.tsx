@@ -1,3 +1,4 @@
+import { Image as ImageIcon } from "lucide-react";
 import { resolveImageUrl } from "../api/client";
 
 type ImageProps = {
@@ -55,7 +56,8 @@ export default function Image({
     dDayText,
     country,
 }: ImageProps) {
-    const imgClass = "aspect-square w-[300px] object-cover rounded-lg mt-8 ml-1";
+    // 카드 폭에 맞춰 정사각형 (목록에서는 부모 그리드 폭을 따름)
+    const imgClass = "aspect-square w-[300px] object-cover rounded-xl mt-8";
     const remaining = remainingProp ?? (goal ? Math.max(goal - joined, 0) : 0);
     const percent = Math.min(rate ?? (goal ? (joined / goal) * 100 : 0), 100);
     const ddayLabel = dDayText ?? (dDay !== undefined ? formatDday(dDay) : deadline ? getDday(deadline) : "");
@@ -65,31 +67,37 @@ export default function Image({
             {image ? (
                 <img src={resolveImageUrl(image)} alt={name || "상품 사진"} className={imgClass} />
             ) : (
-                <div className={`${imgClass} bg-gray-100 flex items-center justify-center text-gray-400 text-sm`}>
-                    이미지 준비 중
+                <div
+                    className={`${imgClass} bg-sky-light flex items-center justify-center text-sky-deep`}
+                    role="img"
+                    aria-label="이미지 준비 중"
+                >
+                    <ImageIcon size={36} strokeWidth={1.5} />
                 </div>
             )}
-            <div className="flex flex-row flex-wrap gap-2 md:gap-3 mt-2 ml-1">
+            <div className="flex flex-row flex-wrap gap-1.5 mt-3">
                 {category && <p className="category-badge">{category}</p>}
                 {status && <p className="newproduct">{status}</p>}
                 {hasGroupBuy && recruit && <p className="stating">{recruit}</p>}
             </div>
-            <div className="flex flex-col text-md gap-0.5 justify-center ml-1 mt-2">
-                <p>{name}</p>
+            <div className="flex flex-col gap-1 justify-center mt-2">
+                <p className="font-medium text-ink">{name}</p>
                 {/* 공동구매가 없는 상품(groupBuy=null)은 공동구매 정보를 통째로 숨김 */}
                 {hasGroupBuy && (
                     <>
-                        {price != null && <p className="font-bold">공동구매가 ￦{price.toLocaleString()}</p>}
-                        {shippingText && <p className="text-green-600 text-sm">{shippingText}</p>}
+                        {price != null && <p className="text-lg font-bold text-ink">₩{price.toLocaleString()}</p>}
+                        {shippingText && (
+                            <p className="self-start px-2 py-1 rounded-md bg-sky text-primary text-xs">{shippingText}</p>
+                        )}
                         {country && <p className="text-gray-500 text-sm">원산지 {country}</p>}
                     </>
                 )}
             </div>
             {hasGroupBuy && goal !== undefined && (
-                <div className="ml-1 mt-2">
-                    <div className="h-1.5 w-full rounded-full bg-[#ebe8ff] overflow-hidden">
+                <div className="mt-2">
+                    <div className="h-1.5 w-full rounded-full bg-sky overflow-hidden">
                         <div
-                            className="h-full rounded-full bg-[#6c47ff]"
+                            className="h-full rounded-full bg-sky-deep"
                             style={{ width: `${percent}%` }}
                         />
                     </div>

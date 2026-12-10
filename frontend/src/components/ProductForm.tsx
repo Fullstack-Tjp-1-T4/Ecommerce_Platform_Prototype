@@ -365,7 +365,7 @@ export default function ProductForm({
                         </div>
                     ))}
                     {photos.length < maxPhotos && (
-                        <label className="w-20 h-20 rounded-lg border border-dashed border-[#a99cf0] flex items-center justify-center text-xl text-muted cursor-pointer hover:border-primary">
+                        <label className="w-20 h-20 rounded-lg border border-dashed border-[#9DBEDC] flex items-center justify-center text-xl text-muted cursor-pointer hover:border-primary">
                             +
                             <input
                                 type="file"

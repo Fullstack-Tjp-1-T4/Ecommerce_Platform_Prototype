@@ -1,60 +1,33 @@
-.product-layout {
+/* PC 상품 목록: 헤더와 같은 .site-container 폭 안에 그림 */
+.product-page {
+  padding-top: 24px;
+}
+
+/* 지금 적용된 필터 칩 (X를 누르면 그 조건만 뺌) */
+.active-filters {
   display: flex;
-  align-items: flex-start;
-}
-
-.product-main {
-  flex: 1;
-  min-width: 0;
-  padding: 25px 15px 25px 0;
-}
-
-.filter {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-  width: 256px;
-  flex-shrink: 0;
-  padding: 25px 40px;
-  color: #1f1b2e;
-}
-
-.filter-title {
-  font-size: 14px;
-  font-weight: bold;
-}
-
-.filter-group {
-  display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 8px;
 }
 
-.filter-group h3 {
-  font-size: 13px;
-  font-weight: bold;
-  margin-bottom: 2px;
-}
-
-.filter-item {
-  display: flex;
+.active-filter {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: #3a3650;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  font-size: 14px;
+  color: var(--color-primary);
+  background-color: var(--color-sky);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
 }
 
-.filter-box {
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
+.active-filter:hover {
+  background-color: #a7cbe3;
 }
-
-.filter-box.pink { background-color: #fde4f0; }
-.filter-box.yellow { background-color: #fdf1c7; }
-.filter-box.green { background-color: #dcfce7; }
-.filter-box.purple { background-color: #ebe8ff; }
-.filter-box.gray { background-color: #ecebf1; }
 
 .product-search {
   display: flex;
@@ -68,13 +41,13 @@
   font-size: 13px;
   color: #1f1b2e;
   background-color: #f7f5ff;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 8px;
   outline: none;
 }
 
 .product-search-input:focus {
-  border-color: #6c47ff;
+  border-color: #1E4C9A;
 }
 
 .product-search-btn {
@@ -83,7 +56,7 @@
   font-size: 13px;
   font-weight: bold;
   color: white;
-  background-color: #6c47ff;
+  background-color: #1E4C9A;
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -98,6 +71,12 @@
   padding: 0;
 }
 
+/* PC 상품 목록: 한 줄에 5개 */
+.product-page .product-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 36px 20px;
+}
+
 .product-card {
   display: flex;
   flex-direction: column;
@@ -110,11 +89,19 @@
 }
 
 .category-badge {
-  color: #b0306f;
-  background-color: #fde4f0;
+  color: var(--color-primary);
+  background-color: var(--color-sky-light);
   border-radius: 15px;
   padding: 3px 8px;
   font-size: 15px;
+}
+
+/* PC 5열 카드: 뱃지·글자를 카드 폭에 맞게 줄임 */
+.product-page .product-card .category-badge,
+.product-page .product-card .newproduct,
+.product-page .product-card .stating {
+  padding: 2px 8px;
+  font-size: 12px;
 }
 
 .product-card > :first-child {
@@ -130,54 +117,39 @@
 }
 
 .product-count {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
   font-size: 13px;
+  font-weight: normal;
   color: #3a3650;
+}
+
+.product-count strong {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--color-ink);
 }
 
 .product-count span {
-  color: #6c47ff;
+  font-size: 15px;
+  color: var(--color-muted);
+}
+
+.m-list .product-count span {
+  font-size: 13px;
 }
 
 .product-sort {
-  height: 32px;
-  padding: 0 10px;
-  font-size: 12px;
+  height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
   color: #3a3650;
   background-color: #f7f5ff;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 6px;
   outline: none;
   cursor: pointer;
-}
-
-.filter-item {
-  cursor: pointer;
-  user-select: none;
-}
-
-.filter-item:hover {
-  color: #6c47ff;
-}
-
-/* 준비 중인 필터: 누를 수 없음 */
-.filter-item.disabled {
-  color: #b5b1c6;
-  cursor: default;
-}
-.filter-item.disabled:hover {
-  color: #b5b1c6;
-}
-.filter-pending {
-  margin-left: 4px;
-  font-size: 11px;
-  font-weight: normal;
-  color: #9a96ad;
-}
-
-/* 선택된 항목: 박스는 그대로 두고 이름만 파란 글씨 */
-.filter-item.active {
-  font-weight: bold;
-  color: #2563eb;
 }
 
 /* 에러 안내 (CATEGORY_001 등) */
@@ -190,7 +162,7 @@
   padding: 40px 20px;
   text-align: center;
   background-color: #f7f5ff;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 12px;
 }
 
@@ -212,7 +184,7 @@
   font-size: 13px;
   font-weight: bold;
   color: white;
-  background-color: #6c47ff;
+  background-color: #1E4C9A;
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -257,15 +229,15 @@
   font-size: 13px;
   color: #3a3650;
   background-color: white;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 8px;
   cursor: pointer;
 }
 
 .product-pagination button.active {
   color: white;
-  background-color: #6c47ff;
-  border-color: #6c47ff;
+  background-color: #1E4C9A;
+  border-color: #1E4C9A;
 }
 
 .product-pagination button:disabled {
@@ -306,7 +278,7 @@
 }
 
 .m-list .product-pagination button.active {
-  background-color: #6c47ff;
+  background-color: #1E4C9A;
 }
 
 /* 카드 전체를 상세 링크로 감쌀 때: 카드 레이아웃은 그대로 */

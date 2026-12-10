@@ -64,7 +64,7 @@ const statusClass: Record<OrderStatus, string> = {
   구매확정: "green",
 };
 
-const placeholderColors = ["#fdf1c7", "#ebe8ff"];
+const placeholderColors = ["#fdf1c7", "#BBD8EB"];
 
 // 모바일 "계정" 목록: 보여줄 이름 → 메뉴
 const mobileAccountMenus = [
@@ -142,7 +142,7 @@ export default function MyPage() {
       className={`flex items-center justify-between gap-2 mb-4 px-4 py-3 rounded-lg text-sm border ${
         notice.kind === "success"
           ? "bg-[#ecfdf3] border-[#abefc6] text-[#067647]"
-          : "bg-[#f7f5ff] border-[#e4e0f5] text-[#4b4567]"
+          : "bg-[#f7f5ff] border-[#DCE6F0] text-[#4b4567]"
       }`}
     >
       <span>{notice.text}</span>

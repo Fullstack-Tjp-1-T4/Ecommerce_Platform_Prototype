@@ -129,14 +129,14 @@ export default function ReviewList({ productId, titleClassName, photoClassName }
     };
 
     const canSave = draft.rating >= 1 && draft.content.trim().length > 0 && busyId === null;
-    const smallBtn = "px-2.5 py-1 text-xs rounded-md border border-[#e4e0f5] bg-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
+    const smallBtn = "px-2.5 py-1 text-xs rounded-md border border-[#DCE6F0] bg-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
 
     return (
         <section className={titleClassName === "detail-section-title" ? "detail-section" : undefined}>
             <h2 className={titleClassName}>실제 구매자 리뷰 ({total})</h2>
 
             {notice && (
-                <div role="status" className="flex items-center justify-between gap-2 my-3 px-4 py-2.5 rounded-lg text-sm bg-[#f7f5ff] border border-[#e4e0f5] text-[#4b4567]">
+                <div role="status" className="flex items-center justify-between gap-2 my-3 px-4 py-2.5 rounded-lg text-sm bg-[#f7f5ff] border border-[#DCE6F0] text-[#4b4567]">
                     <span>{notice}</span>
                     <button type="button" aria-label="안내 닫기" className="cursor-pointer" onClick={() => setNotice("")}>
                         <X size={14} />
@@ -200,7 +200,7 @@ export default function ReviewList({ productId, titleClassName, photoClassName }
                                                 key={n}
                                                 type="button"
                                                 aria-label={`${n}점`}
-                                                className={`text-2xl leading-none cursor-pointer ${n <= draft.rating ? "text-[#d97706]" : "text-[#ebe8ff]"}`}
+                                                className={`text-2xl leading-none cursor-pointer ${n <= draft.rating ? "text-[#d97706]" : "text-[#BBD8EB]"}`}
                                                 onClick={() => setDraft((d) => ({ ...d, rating: n }))}
                                             >
                                                 ★
@@ -208,7 +208,7 @@ export default function ReviewList({ productId, titleClassName, photoClassName }
                                         ))}
                                     </div>
                                     <textarea
-                                        className="h-[100px] p-3 text-sm rounded-lg bg-[#f7f5ff] border border-[#e4e0f5] outline-none resize-none focus:border-[#6c47ff]"
+                                        className="h-[100px] p-3 text-sm rounded-lg bg-[#f7f5ff] border border-[#DCE6F0] outline-none resize-none focus:border-[#1E4C9A]"
                                         value={draft.content}
                                         maxLength={MAX_LENGTH}
                                         onChange={(e) => setDraft((d) => ({ ...d, content: e.target.value }))}
@@ -221,7 +221,7 @@ export default function ReviewList({ productId, titleClassName, photoClassName }
                                             </button>
                                             <button
                                                 type="button"
-                                                className={`${smallBtn} bg-[#6c47ff] border-[#6c47ff] text-white`}
+                                                className={`${smallBtn} bg-[#1E4C9A] border-[#1E4C9A] text-white`}
                                                 disabled={!canSave}
                                                 onClick={() => saveEdit(r.reviewId)}
                                             >
@@ -252,7 +252,7 @@ export default function ReviewList({ productId, titleClassName, photoClassName }
                 hasNext && (
                     <button
                         type="button"
-                        className="w-full mt-3 h-10 text-sm rounded-lg border border-[#e4e0f5] bg-white cursor-pointer disabled:opacity-60"
+                        className="w-full mt-3 h-10 text-sm rounded-lg border border-[#DCE6F0] bg-white cursor-pointer disabled:opacity-60"
                         disabled={loadingMore}
                         onClick={loadMore}
                     >
