@@ -11,7 +11,7 @@ export type ReviewItem = {
     rating: number;              // 1~5
     content: string;
     createdAt: string;
-    updateAt: string;
+    updatedAt: string;
     // 아래는 아직 백엔드 응답에 없음 (추가되면 화면에 자동 표시)
     imageUrls?: string[];
     savingAmount?: number | null; // 배송비 절감액
@@ -85,12 +85,12 @@ export function formatDate(iso: string | null | undefined) {
 const mockReviews: ReviewItem[] = [
     {
         reviewId: 1, productId: 1, memberId: 1, nickname: "구매자 닉네임", rating: 5, savingAmount: 28500, imageUrls: ["", ""],
-        createdAt: "2026-11-20T10:00:00", updateAt: "2026-11-20T10:00:00",
+        createdAt: "2026-11-20T10:00:00", updatedAt: "2026-11-20T10:00:00",
         content: "택배 상자가 단단히 포장되어 왔고, 합배송 덕분에 배송비를 많이 아꼈어요.\n배송도 예상보다 빨랐어요.",
     },
     {
         reviewId: 2, productId: 1, memberId: 2, nickname: "구매자 닉네임", rating: 5, savingAmount: 28500, imageUrls: ["", ""],
-        createdAt: "2026-11-18T10:00:00", updateAt: "2026-11-18T10:00:00",
+        createdAt: "2026-11-18T10:00:00", updatedAt: "2026-11-18T10:00:00",
         content: "공동구매라 걱정했는데 상태도 좋고 배송비 부담이 확 줄었어요.",
     },
 ];

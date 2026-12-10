@@ -1,5 +1,6 @@
+/* 헤더와 같은 폭 (.site-container: 1280px, 좌우 40px) */
 .detail {
-  max-width: 1100px;
+  max-width: 1280px;
   margin: 0 auto;
   padding: 30px 40px 60px;
   color: #1f1b2e;
@@ -70,7 +71,7 @@
   border-radius: 999px;
 }
 
-.detail-badge.purple { color: #6c47ff; background-color: #ebe8ff; }
+.detail-badge.purple { color: #1E4C9A; background-color: #BBD8EB; }
 .detail-badge.green  { color: #15803d; background-color: #dcfce7; }
 
 .detail-name {
@@ -92,14 +93,14 @@
 .detail-progress-bar {
   height: 5px;
   border-radius: 999px;
-  background-color: #ebe8ff;
+  background-color: #BBD8EB;
   overflow: hidden;
 }
 
 .detail-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background-color: #6c47ff;
+  background-color: #1E4C9A;
 }
 
 .detail-progress-text {
@@ -109,14 +110,14 @@
 }
 
 .detail-progress-text strong {
-  color: #6c47ff;
+  color: #1E4C9A;
 }
 
 .detail-calc {
   margin-top: 16px;
   padding: 16px;
   background-color: #f7f5ff;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 10px;
   display: flex;
   flex-direction: column;
@@ -139,7 +140,7 @@
 .detail-calc-row.total {
   margin-top: 6px;
   padding-top: 10px;
-  border-top: 1px solid #e4e0f5;
+  border-top: 1px solid #DCE6F0;
   font-size: 14px;
   font-weight: bold;
   color: #1f1b2e;
@@ -161,7 +162,7 @@
   font-size: 13px;
   color: #1f1b2e;
   background-color: white;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 8px;
   cursor: pointer;
 }
@@ -177,7 +178,7 @@
   font-size: 13px;
   font-weight: bold;
   color: white;
-  background-color: #6c47ff;
+  background-color: #1E4C9A;
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -201,7 +202,7 @@
 
 .summary-card {
   padding: 16px;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 10px;
 }
 
@@ -241,7 +242,7 @@
 .review-list {
   list-style: none;
   padding: 0;
-  border-top: 1px solid #ece9f5;
+  border-top: 1px solid #DCE6F0;
 }
 
 .review {
@@ -250,7 +251,7 @@
   align-items: flex-start;
   gap: 8px;
   padding: 18px 0 28px;
-  border-bottom: 1px solid #ece9f5;
+  border-bottom: 1px solid #DCE6F0;
 }
 
 .review-head {
@@ -373,7 +374,7 @@
 }
 
 .m-stars-base {
-  color: #ebe8ff;
+  color: #BBD8EB;
 }
 
 .m-stars-fill {
@@ -417,7 +418,7 @@
   gap: 8px;
   padding: 12px 16px;
   background-color: white;
-  border-top: 1px solid #eeeaff;
+  border-top: 1px solid #DCE6F0;
 }
 
 .m-detail-actions .detail-like,
@@ -428,6 +429,6 @@
 
 /* 모집 중이 아니거나 공동구매가 없을 때 참여 버튼 */
 .detail-join:disabled {
-  background-color: #c4b8ff;
+  background-color: #9DBEDC;
   cursor: not-allowed;
 }

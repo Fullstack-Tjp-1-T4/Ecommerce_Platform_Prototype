@@ -39,6 +39,8 @@ export const ERROR_CODE = {
     ACCESS_DENIED: "AUTH_004",                     // 403 권한 없음 (리뷰는 일반 회원만, 상품 등록은 관리자만)
     LOGIN_REQUIRED: "AUTH_005",                    // 401 토큰 없음
     PRODUCT_NOT_FOUND: "PRODUCT_001",              // 404 상품 없음
+    UNSUPPORTED_IMAGE_TYPE: "PRODUCT_002",         // 400 지원하지 않는 이미지 형식 (jpg·jpeg·png·webp만)
+    IMAGE_SIZE_EXCEEDED: "PRODUCT_003",            // 400 이미지 크기 초과 (장당 5MB)
     REVIEW_NOT_FOUND: "REVIEW_001",                // 404 리뷰 없음 (이미 삭제됨)
     NOT_REVIEW_WRITER: "REVIEW_004",               // 403 본인 리뷰만 수정·삭제 가능
 } as const;
@@ -53,9 +55,11 @@ const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.TOKEN_EXPIRED]: "로그인이 만료됐어요. 다시 로그인해 주세요.",
     [ERROR_CODE.TOKEN_INVALID]: "로그인 정보가 올바르지 않아요. 다시 로그인해 주세요.",
     [ERROR_CODE.LOGIN_REQUIRED]: "로그인이 필요해요.",
-    // 화면마다 뜻이 달라서 기본은 일반 문구 (리뷰: REVIEW_ERRORS, 상품 등록·수정: PRODUCT_CREATE/UPDATE_ERRORS)
+    // 화면마다 뜻이 달라서 기본은 일반 문구 (리뷰: REVIEW_ERRORS, 상품 등록·수정: PRODUCT_CREATE/UPDATED_ERRORS)
     [ERROR_CODE.ACCESS_DENIED]: "권한이 없어요.",
     [ERROR_CODE.PRODUCT_NOT_FOUND]: "상품을 찾을 수 없어요.",
+    [ERROR_CODE.UNSUPPORTED_IMAGE_TYPE]: "jpg·png·webp 사진만 올릴 수 있어요.",
+    [ERROR_CODE.IMAGE_SIZE_EXCEEDED]: "사진은 장당 5MB까지 올릴 수 있어요.",
     [ERROR_CODE.REVIEW_NOT_FOUND]: "이미 삭제된 리뷰예요.",
     [ERROR_CODE.NOT_REVIEW_WRITER]: "본인이 쓴 리뷰만 수정·삭제할 수 있어요.",
     // COMMON_001은 백엔드 message에 "필드: 이유"가 담겨 오므로 그대로 보여줌

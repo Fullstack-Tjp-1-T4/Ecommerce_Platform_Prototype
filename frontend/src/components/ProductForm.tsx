@@ -1,14 +1,26 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { X } from "lucide-react";
 import PcHeader from "./PcHeader";
 import { MobileHeader } from "./MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
-import { ApiError, ERROR_CODE, getErrorMessage, isAbortError } from "../api/client";
-import { clearCategoriesCache, fetchCategories, uploadProductImage, type Category, type ItemCondition } from "../api/products";
+import { ApiError, ERROR_CODE, getErrorMessage, isAbortError, resolveImageUrl } from "../api/client";
+import {
+    checkProductImage,
+    clearCategoriesCache,
+    fetchCategories,
+    PRODUCT_IMAGE_MAX_COUNT,
+    setPendingProductImages,
+    uploadProductImages,
+    type Category,
+    type ItemCondition,
+} from "../api/products";
 
 // 관리자 상품 등록·수정 화면이 같이 쓰는 입력 양식
-// 사진은 저장 버튼을 누를 때 업로드하고, 업로드된 주소 목록을 onSubmit으로 넘김
+// 사진 업로드: POST /api/admin/products/{productId}/images (files 1~10장) → 상품 id가 있어야 올릴 수 있음
+// - 수정 화면(/admin/products/:productId): 저장 버튼을 누르면 새 사진을 먼저 올리고, 받은 주소를 imageUrls로 넘김
+// - 등록 화면(/admin/products): 아직 id가 없으므로 새 사진을 createProduct에 넘겨 두고, 등록 후 그쪽에서 올림
+//   (이때 imageUrls에는 새 사진이 들어가지 않음 → 백엔드가 첫 사진을 썸네일로 정함)
 
 const NAME_MAX = 100; // 백엔드 Product.name 길이
 
@@ -17,7 +29,7 @@ export type ProductFormValues = {
     name: string;           // 앞뒤 공백 제거됨
     description: string;    // 앞뒤 공백 제거됨, 비어 있으면 ""
     itemCondition: ItemCondition;
-    imageUrls: string[];    // 업로드된 이미지 주소 ("/uploads/..."), 첫 번째 = 대표 사진
+    imageUrls: string[];    // 업로드된 이미지 주소 ("/uploads/..." 백엔드 값 그대로), 첫 번째 = 대표 사진
 };
 
 // preview: 화면에 보여줄 주소 / url: 업로드된(또는 원래 있던) 주소 / file: 아직 안 올린 새 사진
@@ -99,6 +111,10 @@ export default function ProductForm({
     onSubmit,
 }: ProductFormProps) {
     const isMobile = useIsMobile();
+    // 수정 화면이면 주소의 상품 id (등록 화면은 없음)
+    const { productId: productIdParam } = useParams();
+    const editProductId = Number(productIdParam);
+    const isEdit = Number.isInteger(editProductId) && editProductId > 0;
 
     const [categories, setCategories] = useState<Category[]>([]);
     const [categoryError, setCategoryError] = useState(false);
@@ -120,7 +136,8 @@ export default function ProductForm({
     const [name, setName] = useState(initial.name ?? "");
     const [description, setDescription] = useState(initial.description ?? "");
     const [itemCondition, setItemCondition] = useState<ItemCondition>(initial.itemCondition ?? "NEW");    const [photos, setPhotos] = useState<Photo[]>(() =>
-        (initial.imageUrls ?? []).map((url, i) => ({ url, preview: initial.imagePreviews?.[i] ?? url }))
+        // "/uploads/..." 상대 주소는 화면에서 API_BASE_URL을 붙여야 보임
+        (initial.imageUrls ?? []).map((url, i) => ({ url, preview: initial.imagePreviews?.[i] ?? resolveImageUrl(url) }))
     );
 
     const [submitting, setSubmitting] = useState(false);
@@ -139,10 +156,15 @@ export default function ProductForm({
 
     const addPhotos = (files: FileList | null) => {
         if (!files) return;
-        const added = Array.from(files)
-            .filter((f) => f.type.startsWith("image/"))
-            .slice(0, maxPhotos - photos.length)
+        // 백엔드가 받지 않는 형식·크기는 미리 빼고 이유를 보여줌 (jpg·png·webp, 장당 5MB, 최대 10장)
+        const list = Array.from(files);
+        const rejected = list.map(checkProductImage).find((reason) => reason !== null) ?? null;
+        const limit = Math.min(maxPhotos, PRODUCT_IMAGE_MAX_COUNT);
+        const added = list
+            .filter((f) => checkProductImage(f) === null)
+            .slice(0, limit - photos.length)
             .map((file) => ({ file, preview: URL.createObjectURL(file) }));
+        setFieldErrors((prev) => ({ ...prev, images: rejected ?? undefined }));
         setPhotos((prev) => [...prev, ...added]);
     };
 
@@ -170,13 +192,18 @@ export default function ProductForm({
 
         setSubmitting(true);
         try {
-            // 아직 안 올린 사진만 업로드 (저장이 실패해 다시 눌러도 같은 사진을 또 올리지 않음)
-            const uploaded = [...photos];
-            for (let i = 0; i < uploaded.length; i++) {
-                const file = uploaded[i].file;
-                if (file && !uploaded[i].url) {
-                    uploaded[i] = { ...uploaded[i], url: await uploadProductImage(file) };
-                    setPhotos([...uploaded]);
+            // 아직 안 올린 사진 (저장이 실패해 다시 눌러도 이미 올린 사진은 또 올리지 않음)
+            let current = [...photos];
+            const newFiles = current.filter((p) => p.file && !p.url).map((p) => p.file as File);
+            if (newFiles.length > 0) {
+                if (isEdit) {
+                    // 응답 [{imageId, imageUrl, sortOrder}]는 보낸 순서대로 → 새 사진 자리에 차례로 채움
+                    const images = [...(await uploadProductImages(editProductId, newFiles))].sort((a, b) => a.sortOrder - b.sortOrder);
+                    let k = 0;
+                    current = current.map((p) => (p.file && !p.url ? { ...p, url: images[k++]?.imageUrl } : p));
+                    setPhotos(current);
+                } else {
+                    setPendingProductImages(newFiles); // 등록 후 createProduct가 올림
                 }
             }
             await onSubmit({
@@ -184,10 +211,16 @@ export default function ProductForm({
                 name: name.trim(),
                 description: description.trim(),
                 itemCondition,
-                imageUrls: uploaded.map((p) => p.url as string),
+                imageUrls: current.filter((p) => p.url).map((p) => p.url as string),
             });
         } catch (e) {
-            if (e instanceof ApiError && e.code === ERROR_CODE.INVALID_INPUT) {
+            if (
+                e instanceof ApiError &&
+                (e.code === ERROR_CODE.UNSUPPORTED_IMAGE_TYPE || e.code === ERROR_CODE.IMAGE_SIZE_EXCEEDED)
+            ) {
+                // 400 PRODUCT_002·003: 사진 칸 아래에 표시
+                setFieldErrors({ images: getErrorMessage(e) });
+            } else if (e instanceof ApiError && e.code === ERROR_CODE.INVALID_INPUT) {
                 // 400: 해당 칸 아래에 이유 표시, 칸을 못 찾으면 위쪽 안내로
                 const parsed = parseFieldErrors(e.message);
                 setFieldErrors(parsed);
@@ -203,6 +236,7 @@ export default function ProductForm({
                 setFormError(getErrorMessage(e, errorOverrides));
             }
         } finally {
+            setPendingProductImages([]); // 등록 요청까지 가지 못했을 때 남은 사진 정리
             setSubmitting(false);
         }
     };
@@ -331,11 +365,11 @@ export default function ProductForm({
                         </div>
                     ))}
                     {photos.length < maxPhotos && (
-                        <label className="w-20 h-20 rounded-lg border border-dashed border-[#a99cf0] flex items-center justify-center text-xl text-muted cursor-pointer hover:border-primary">
+                        <label className="w-20 h-20 rounded-lg border border-dashed border-[#9DBEDC] flex items-center justify-center text-xl text-muted cursor-pointer hover:border-primary">
                             +
                             <input
                                 type="file"
-                                accept="image/*"
+                                accept="image/jpeg,image/png,image/webp"
                                 multiple={maxPhotos > 1}
                                 className="hidden"
                                 onChange={(e) => {

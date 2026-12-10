@@ -2,9 +2,9 @@
   display: flex;
   align-items: flex-start;
   gap: 20px;
-  max-width: 1100px;
+  max-width: 1280px; /* 헤더와 같은 폭 (.site-container) */
   margin: 0 auto;
-  padding: 20px 30px 60px;
+  padding: 24px 40px 60px;
   color: #1f1b2e;
 }
 
@@ -19,7 +19,7 @@
 
 .profile-card,
 .mypage-menu {
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 10px;
   background-color: white;
 }
@@ -67,9 +67,9 @@
   height: 36px;
   margin-top: 8px;
   font-size: 13px;
-  color: #6c47ff;
+  color: #1E4C9A;
   background-color: white;
-  border: 1px solid #6c47ff;
+  border: 1px solid #1E4C9A;
   border-radius: 7px;
   cursor: pointer;
 }
@@ -97,7 +97,7 @@
 }
 
 .mypage-menu-item.active {
-  color: #6c47ff;
+  color: #1E4C9A;
   background-color: #f3f0ff;
 }
 
@@ -111,7 +111,7 @@
   padding: 18px;
   border-radius: 10px;
   color: white;
-  background-color: #6c47ff;
+  background-color: #1E4C9A;
 }
 
 .saving-label {
@@ -133,7 +133,7 @@
 
 .stat-card {
   padding: 10px;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 8px;
 }
 
@@ -170,15 +170,15 @@
   font-size: 12px;
   color: #3a3650;
   background-color: #f7f5ff;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 999px;
   cursor: pointer;
 }
 
 .order-tab.active {
   color: white;
-  background-color: #6c47ff;
-  border-color: #6c47ff;
+  background-color: #1E4C9A;
+  border-color: #1E4C9A;
 }
 
 /* 내역 카드 */
@@ -196,7 +196,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 8px;
 }
 
@@ -212,7 +212,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #8b7cf6;
+  color: #6F9ACB;
 }
 
 .order-info {
@@ -250,16 +250,16 @@
   flex-shrink: 0;
   padding: 6px 9px;
   font-size: 12px;
-  color: #6c47ff;
+  color: #1E4C9A;
   background-color: white;
-  border: 1px solid #6c47ff;
+  border: 1px solid #1E4C9A;
   border-radius: 6px;
   cursor: pointer;
 }
 
 .order-review-btn.done {
   color: #8a86a0;
-  border-color: #e4e0f5;
+  border-color: #DCE6F0;
   cursor: default;
 }
 
@@ -283,7 +283,7 @@
   align-items: center;
   gap: 12px;
   padding: 14px;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 12px;
 }
 
@@ -313,7 +313,7 @@
 .m-profile-btn {
   flex-shrink: 0;
   font-size: 12px;
-  color: #6c47ff;
+  color: #1E4C9A;
   background: none;
   border: none;
   cursor: pointer;
@@ -375,11 +375,11 @@
 .m-account {
   padding: 0;
   list-style: none;
-  border-top: 1px solid #ece9f5;
+  border-top: 1px solid #DCE6F0;
 }
 
 .m-account li {
-  border-bottom: 1px solid #ece9f5;
+  border-bottom: 1px solid #DCE6F0;
 }
 
 .m-account button {

@@ -15,14 +15,14 @@ type MobileHeaderProps = {
 export function MobileHeader({ logo, title, onBack, icons = true }: MobileHeaderProps) {
     const navigate = useNavigate();
     return (
-        <header className="sticky top-0 z-40 flex items-center h-14 px-4 bg-white border-b border-[#eeeaff]">
+        <header className="sticky top-0 z-40 flex items-center h-14 px-4 bg-white border-b border-[#DCE6F0]">
             {onBack && (
                 <button type="button" aria-label="뒤로가기" className="-ml-1 mr-2 p-1 cursor-pointer" onClick={onBack}>
                     <ChevronLeft size={22} />
                 </button>
             )}
             {logo && (
-                <Link to="/" className="font-bold text-[#6855ff]">
+                <Link to="/" className="font-bold text-[#1E4C9A]">
                     로고
                 </Link>
             )}
@@ -55,13 +55,13 @@ const tabs: { key: Tab; label: string; to: string; icon: ReactNode }[] = [
 
 export function MobileTabBar({ active }: { active: Tab }) {
     return (
-        <nav className="fixed bottom-0 inset-x-0 z-40 flex h-14 bg-white border-t border-[#eeeaff]">
+        <nav className="fixed bottom-0 inset-x-0 z-40 flex h-14 bg-white border-t border-[#DCE6F0]">
             {tabs.map((t) => (
                 <Link
                     key={t.key}
                     to={t.to}
                     className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[11px] ${
-                        active === t.key ? "text-[#6c47ff]" : "text-[#6b6880]"
+                        active === t.key ? "text-[#1E4C9A]" : "text-[#6b6880]"
                     }`}
                 >
                     {t.icon}

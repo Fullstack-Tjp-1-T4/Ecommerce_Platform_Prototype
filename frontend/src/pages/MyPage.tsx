@@ -4,7 +4,6 @@ import "./Mypage.css";
 import { Image as ImageIcon, ChevronRight, X } from "lucide-react";
 import PcHeader from "../components/PcHeader";
 import Review, { type ReviewData } from "../components/review";
-import { shippingLabel, type ShippingStatus } from "../api/products";
 import { createReview, formatDate, REVIEW_ERRORS } from "../api/reviews";
 import { ApiError, getErrorMessage } from "../api/client";
 import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
@@ -19,16 +18,21 @@ const user = {
 
 const menus = ["참여 내역", "계정 설정", "배송지 관리", "알림 설정", "로그아웃"];
 
-type OrderStatus = "모집중" | "배송중" | "배송완료";
+// 백엔드 주문 상태 (OrderStatus enum)
+// PENDING 결제 대기 → PAID 결제 완료 → CONFIRMED 구매 확정 / CANCELED 취소·환불 / FAILED 승인 실패
+type OrderApiStatus = "PENDING" | "PAID" | "CONFIRMED" | "CANCELED" | "FAILED";
+
+type OrderStatus = "참여중" | "구매확정";
 
 // 참여 내역 (주문 API가 연결되면 응답으로 교체)
-// 배송 단계는 공동구매 상세의 shippingStatus / deliveredAt 기준
+// 배송 단계는 공동구매 상세(GET /api/group-buys/{id}) 화면에서 보여줄 예정 → 여기서는 구매 확정 여부만 씀
+// 리뷰는 구매 확정(CONFIRMED) 주문만 쓸 수 있음 (아니면 백엔드 400 REVIEW_003)
 type Order = {
   id: number;             // 주문 상품 id (리뷰 작성 시 orderItemId로 보냄)
   productId: number;      // 상품 id (리뷰 작성 시 같이 보냄)
   name: string;
-  shippingStatus: ShippingStatus | null; // NONE(기본값)/null = 아직 배송 전
-  deliveredAt: string | null;            // 배송 완료 시각
+  orderStatus: OrderApiStatus;
+  confirmedAt: string | null;            // 구매 확정 시각 (확정 전이면 null)
   joinedAt: string;                      // 참여 일시
   saving: number;
   reviewed: boolean;
@@ -38,30 +42,29 @@ type Order = {
 };
 
 const initialOrders: Order[] = [
-  { id: 1, productId: 1, name: "해외 한정 키링", shippingStatus: "NONE", deliveredAt: null, joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
-  { id: 2, productId: 2, name: "행사 한정 피규어", shippingStatus: "SHIPPING", deliveredAt: null, joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
-  { id: 3, productId: 1, name: "해외 한정 키링", shippingStatus: "DELIVERED", deliveredAt: "2026-12-02T15:20:00", joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
-  { id: 4, productId: 2, name: "행사 한정 피규어", shippingStatus: "DELIVERED", deliveredAt: "2026-12-05T11:00:00", joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
+  { id: 1, productId: 1, name: "해외 한정 키링", orderStatus: "PAID", confirmedAt: null, joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
+  { id: 2, productId: 2, name: "행사 한정 피규어", orderStatus: "PAID", confirmedAt: null, joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
+  { id: 3, productId: 1, name: "해외 한정 키링", orderStatus: "CONFIRMED", confirmedAt: "2026-12-02T15:20:00", joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
+  { id: 4, productId: 2, name: "행사 한정 피규어", orderStatus: "CONFIRMED", confirmedAt: "2026-12-05T11:00:00", joinedAt: "2026-11-18T10:00:00", saving: 28500, reviewed: false, shippingSolo: 38000, shippingGroup: 9500, image: "" },
 ];
 
-// READY·SHIPPING → 배송중, DELIVERED → 배송완료, NONE(배송 전)·값 없음 → 모집중
-// date: 배송완료면 배송 완료일, 아니면 참여일
+// CONFIRMED → 구매확정, 그 외 → 참여중
+// date: 구매확정이면 확정일, 아니면 참여일
 function toOrderView(o: Order) {
-  const status: OrderStatus = shippingLabel(o.shippingStatus) ?? "모집중";
-  const date = formatDate(status === "배송완료" ? o.deliveredAt : o.joinedAt);
+  const status: OrderStatus = o.orderStatus === "CONFIRMED" ? "구매확정" : "참여중";
+  const date = formatDate(status === "구매확정" ? o.confirmedAt : o.joinedAt);
   return { ...o, status, date };
 }
 
-const tabs: ("전체" | OrderStatus)[] = ["전체", "모집중", "배송중", "배송완료"];
+const tabs: ("전체" | OrderStatus)[] = ["전체", "참여중", "구매확정"];
 
 
 const statusClass: Record<OrderStatus, string> = {
-  모집중: "green",
-  배송중: "blue",
-  배송완료: "green",
+  참여중: "blue",
+  구매확정: "green",
 };
 
-const placeholderColors = ["#fdf1c7", "#ebe8ff"];
+const placeholderColors = ["#fdf1c7", "#BBD8EB"];
 
 // 모바일 "계정" 목록: 보여줄 이름 → 메뉴
 const mobileAccountMenus = [
@@ -79,7 +82,7 @@ export default function MyPage() {
   const orders = rawOrders.map(toOrderView);
 
   const totalSaving = orders.reduce((sum, o) => sum + o.saving, 0);
-  const deliveredCount = orders.filter((o) => o.status === "배송완료").length;
+  const confirmedCount = orders.filter((o) => o.status === "구매확정").length;
   const reviewCount = orders.filter((o) => o.reviewed).length;
 
   const visibleOrders = tab === "전체" ? orders : orders.filter((o) => o.status === tab);
@@ -139,7 +142,7 @@ export default function MyPage() {
       className={`flex items-center justify-between gap-2 mb-4 px-4 py-3 rounded-lg text-sm border ${
         notice.kind === "success"
           ? "bg-[#ecfdf3] border-[#abefc6] text-[#067647]"
-          : "bg-[#f7f5ff] border-[#e4e0f5] text-[#4b4567]"
+          : "bg-[#f7f5ff] border-[#DCE6F0] text-[#4b4567]"
       }`}
     >
       <span>{notice.text}</span>
@@ -228,7 +231,7 @@ export default function MyPage() {
                   <p className="order-name">{o.name}</p>
                   <p className="order-saving">절감 ₩{o.saving.toLocaleString()}</p>
                 </div>
-                {o.status === "배송완료" && (
+                {o.status === "구매확정" && (
                   <button
                     type="button"
                     className={`order-review-btn ${o.reviewed ? "done" : ""}`}
@@ -314,8 +317,8 @@ export default function MyPage() {
                   <p className="stat-value">{orders.length}건</p>
                 </div>
                 <div className="stat-card">
-                  <p className="stat-label">배송 완료</p>
-                  <p className="stat-value">{deliveredCount}건</p>
+                  <p className="stat-label">구매 확정</p>
+                  <p className="stat-value">{confirmedCount}건</p>
                 </div>
                 <div className="stat-card">
                   <p className="stat-label">작성한 리뷰</p>
@@ -360,7 +363,7 @@ export default function MyPage() {
                       </p>
                     </div>
 
-                    {o.status === "배송완료" && (
+                    {o.status === "구매확정" && (
                       <button
                         type="button"
                         className={`order-review-btn ${o.reviewed ? "done" : ""}`}
