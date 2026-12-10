@@ -124,6 +124,31 @@ export function fetchCategories(signal?: AbortSignal): Promise<Category[]> {
     return withAbort(categoriesCache, signal);
 }
 
+// 원산지 목록 (필터 패널용): 원산지만 주는 API가 없어서 공동구매 목록(GET /api/group-buys)에서 모음
+// 원산지는 공동구매에 붙는 값 → 공동구매에 실제로 있는 원산지만 나옴 (가나다순, 중복 제거)
+// ※ 한 번에 최대 100건까지만 봄. 공동구매가 아주 많아지면 백엔드에 원산지 목록 API를 따로 두는 게 좋음
+const ORIGIN_SCAN_SIZE = 100;
+let originCountriesCache: Promise<string[]> | null = null;
+
+export function fetchOriginCountries(signal?: AbortSignal): Promise<string[]> {
+    if (USE_MOCK) {
+        const names = mockProducts.map((p) => p.groupBuy?.originCountry).filter((c): c is string => !!c);
+        return Promise.resolve([...new Set(names)].sort((a, b) => a.localeCompare(b, "ko")));
+    }
+    if (!originCountriesCache) {
+        originCountriesCache = apiGet<Page<{ originCountry: string | null }>>("/api/group-buys", { size: ORIGIN_SCAN_SIZE })
+            .then((page) => {
+                const names = (page?.content ?? []).map((g) => g.originCountry?.trim()).filter((c): c is string => !!c);
+                return [...new Set(names)].sort((a, b) => a.localeCompare(b, "ko"));
+            })
+            .catch((e: unknown) => {
+                originCountriesCache = null;
+                throw e;
+            });
+    }
+    return withAbort(originCountriesCache, signal);
+}
+
 // 같이 쓰는 요청은 취소하지 않고, 부른 쪽(화면)만 기다리기를 그만둠 (AbortError로 끝남)
 function withAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
     if (!signal) return promise;
@@ -167,8 +192,13 @@ export function setPendingProductImages(files: File[]) {
 // POST 상품 등록 → 201, data = 생성된 productId
 // 사진은 등록 후 POST /api/admin/products/{productId}/images로 따로 올림 (썸네일이 없으면 첫 사진이 썸네일)
 // 사진 업로드가 실패해도 상품은 이미 만들어졌으므로 productId를 돌려줌 (다시 눌러 중복 등록되지 않게)
+//   → imageUploadFailed: true 로 알려 주면 화면에서 "사진 업로드에 실패했어요" 안내를 띄움
 // 400 COMMON_001 입력값 오류(message "필드: 이유") / 403 AUTH_004 관리자만 / 404 CATEGORY_001 없는 카테고리
-export async function createProduct(body: ProductCreateRequest, signal?: AbortSignal): Promise<number> {
+export const IMAGE_UPLOAD_FAILED_NOTICE = "사진 업로드에 실패했어요. 상품 수정에서 다시 수정해주세요.";
+
+export type ProductCreateResult = { productId: number; imageUploadFailed: boolean };
+
+export async function createProduct(body: ProductCreateRequest, signal?: AbortSignal): Promise<ProductCreateResult> {
     const files = pendingCreateImages;
     pendingCreateImages = [];
     if (USE_MOCK) {
@@ -184,7 +214,7 @@ export async function createProduct(body: ProductCreateRequest, signal?: AbortSi
             thumbnailUrl: body.thumbnailUrl ?? (files[0] ? URL.createObjectURL(files[0]) : null),
             avgRating: 0, reviewCount: 0, createdAt: new Date().toISOString().slice(0, 19), groupBuy: null,
         });
-        return productId;
+        return { productId, imageUploadFailed: false };
     }
     // imageUrls는 백엔드가 받지 않으므로 빼고 보냄
     const payload: Omit<ProductCreateRequest, "imageUrls"> = {
@@ -192,14 +222,15 @@ export async function createProduct(body: ProductCreateRequest, signal?: AbortSi
         thumbnailUrl: body.thumbnailUrl, itemCondition: body.itemCondition,
     };
     const productId = await apiPost<number>(PRODUCT_CREATE_PATH, payload, signal);
+    let imageUploadFailed = false;
     if (files.length > 0) {
         try {
             await uploadProductImages(productId, files, signal);
-        } catch (e) {
-            console.warn("상품은 등록됐지만 사진 업로드에 실패했어요. 상품 수정에서 다시 올려 주세요.", e);
+        } catch {
+            imageUploadFailed = true; // 상품은 등록됨 → 화면에서 안내
         }
     }
-    return productId;
+    return { productId, imageUploadFailed };
 }
 
 // 상품 등록 화면 에러 문구: getErrorMessage(e, PRODUCT_CREATE_ERRORS)

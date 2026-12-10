@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import ProductForm, { AdminPageLayout } from "../components/ProductForm";
 import { getErrorMessage, isAbortError, resolveImageUrl } from "../api/client";
 import {
@@ -19,6 +19,7 @@ export default function ProductEdit() {
     const productId = Number(param);
     const validId = Number.isInteger(productId) && productId > 0;
     const navigate = useNavigate();
+    const location = useLocation();
 
     const [state, setState] = useState<{ product: ProductDetail | null; error: unknown }>({ product: null, error: null });
     const [retry, setRetry] = useState(0);
@@ -34,7 +35,8 @@ export default function ProductEdit() {
     }, [productId, validId, retry]);
 
     const { product, error } = state;
-    const [notice, setNotice] = useState("");
+    // 등록 직후 사진 업로드가 실패해서 넘어온 경우 안내를 처음부터 띄움 (ProductCreate가 state.notice로 넘김)
+    const [notice, setNotice] = useState((location.state as { notice?: string } | null)?.notice ?? "");
 
     // 단종 처리(discontinued: true) / 판매 재개(discontinued: false): 이 값 하나만 바로 보냄
     // 응답 data(수정된 상품 상세)로 화면 값을 바꿈. 위의 입력칸에 쓰던 내용은 그대로 둠
