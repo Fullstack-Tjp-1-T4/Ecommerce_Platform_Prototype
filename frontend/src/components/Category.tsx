@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Menu } from "lucide-react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { fetchCategories, type Category as CategoryItem } from "../api/products";
+import { fetchCategories, fetchOriginCountries, type Category as CategoryItem } from "../api/products";
 import { FILTER_PARAMS, fixedFilterGroups, type FilterGroup } from "./filterOptions";
 
 // PC 카테고리 바 + "전체"를 누르면 열리는 필터 패널
+// 패널은 화면을 밀어내지 않고 카테고리 바 바로 아래(왼쪽 정렬, 최대 1080px)에 그림자와 함께 겹쳐서 뜸
+// 바깥을 누르거나 Esc를 누르면 닫힘
 // 패널에서 고른 값은 "필터 적용"을 눌러야 /products?param=value 로 반영됨
 //   상품 목록에서 열면 지금 주소의 필터를 그대로 불러오고, 검색어·정렬은 유지함
 type Draft = Record<string, string | null>;
@@ -25,6 +27,16 @@ export default function Category() {
         fetchCategories(controller.signal)
             .then(setCategories)
             .catch(() => {}); // 실패하면 카테고리 항목만 안 보임
+        return () => controller.abort();
+    }, []);
+
+    // 원산지 목록은 백엔드 공동구매에 실제로 있는 값 (예: 독일·미국·일본·프랑스)
+    const [countries, setCountries] = useState<string[]>([]);
+    useEffect(() => {
+        const controller = new AbortController();
+        fetchOriginCountries(controller.signal)
+            .then(setCountries)
+            .catch(() => {}); // 실패하면 원산지 항목만 안 보임
         return () => controller.abort();
     }, []);
 
@@ -50,7 +62,13 @@ export default function Category() {
             title: "카테고리",
             options: categories.map((c) => ({ label: c.name, param: "categoryId", value: String(c.categoryId) })),
         },
-        ...fixedFilterGroups,
+        ...fixedFilterGroups.filter((g) => !g.pending),
+        {
+            // country=일본 처럼 그대로 보냄
+            title: "원산지",
+            options: countries.map((c) => ({ label: c, param: "country", value: c })),
+        },
+        ...fixedFilterGroups.filter((g) => g.pending), // 준비 중인 그룹은 맨 뒤
     ].filter((g) => g.options.length > 0);
 
     // 열 때 상품 목록이면 지금 주소의 필터 값으로 시작
@@ -87,7 +105,7 @@ export default function Category() {
     };
 
     return (
-        <div ref={rootRef} className="border-b border-line bg-white">
+        <div ref={rootRef} className="relative border-b border-line bg-white">
             <div className="site-container flex flex-row items-center gap-8 h-[60px] text-[15px] text-ink">
                 <button
                     type="button"
@@ -114,7 +132,7 @@ export default function Category() {
             </div>
 
             {open && (
-                <div className="site-container pb-6">
+                <div className="absolute left-0 right-0 top-full z-50 site-container pt-2">
                     <div className="filter-panel">
                         <div className="filter-panel-groups">
                             {groups.map(({ title, options, pending }) => (
