@@ -403,3 +403,101 @@
   padding: 40px 16px;
   text-align: center;
 }
+
+/* 작성한 리뷰 건수 → 내 리뷰 목록 */
+.stat-card-btn {
+  text-align: left;
+  background: white;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.stat-card-btn:hover,
+.stat-card-btn.active {
+  border-color: #15803d;
+  background-color: #f3fbf5;
+}
+
+.my-review-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.my-review-back {
+  font-size: 13px;
+  color: #1E4C9A;
+  cursor: pointer;
+}
+
+.my-review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.my-review-card {
+  padding: 12px 14px;
+  border: 1px solid #DCE6F0;
+  border-radius: 8px;
+}
+
+.my-review-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.my-review-date {
+  font-size: 12px;
+  color: #8a86a0;
+}
+
+.my-review-stars {
+  display: flex;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.my-review-content {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.my-review-content.muted {
+  color: #8a86a0;
+}
+
+/* 모바일: 작성한 리뷰 진입 버튼 */
+.m-review-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border: 1px solid #DCE6F0;
+  border-radius: 12px;
+  background: white;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.m-review-link-count {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: bold;
+  color: #15803d;
+}
+
+.m-mypage .my-review-list {
+  margin-top: 0;
+}
+
+.m-mypage .my-review-card {
+  border-radius: 12px;
+}

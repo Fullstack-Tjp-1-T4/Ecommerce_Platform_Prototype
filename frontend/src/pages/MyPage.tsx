@@ -1,7 +1,7 @@
 import { useState } from "react";
 import "./Home.css";
 import "./Mypage.css";
-import { Image as ImageIcon, ChevronRight, X } from "lucide-react";
+import { Image as ImageIcon, ChevronRight, Star, X } from "lucide-react";
 import PcHeader from "../components/PcHeader";
 import Review, { type ReviewData } from "../components/review";
 import { createReview, formatDate, REVIEW_ERRORS } from "../api/reviews";
@@ -36,6 +36,9 @@ type Order = {
   joinedAt: string;                      // 참여 일시
   saving: number;
   reviewed: boolean;
+  // 이 화면에서 작성한 리뷰 (내 리뷰 목록 API가 생기면 응답으로 교체)
+  // 409 REVIEW_002(이미 작성함)로 작성 완료가 된 주문은 내용을 모르므로 없음
+  myReview?: { rating: number; content: string; writtenAt: string };
   shippingSolo: number;   // 개별 구매 예상 배송비
   shippingGroup: number;  // 공동구매 실제 배송비
   image: string;
@@ -95,8 +98,12 @@ export default function MyPage() {
   // 리뷰 화면을 닫고 마이페이지에 띄우는 안내 (등록 성공 / 이미 작성함)
   const [notice, setNotice] = useState<{ kind: "success" | "info"; text: string } | null>(null);
 
-  const markReviewed = (id: number) =>
-    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, reviewed: true } : o)));
+  // "작성한 리뷰" 건수를 누르면 주문 내역 대신 내가 쓴 리뷰 목록을 보여줌
+  const [showMyReviews, setShowMyReviews] = useState(false);
+  const reviewedOrders = orders.filter((o) => o.reviewed);
+
+  const markReviewed = (id: number, myReview?: Order["myReview"]) =>
+    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, reviewed: true, myReview } : o)));
 
   const openReview = (id: number) => {
     setReviewError("");
@@ -120,7 +127,7 @@ export default function MyPage() {
     setReviewError("");
     try {
       await createReview({ orderItemId: id, productId, rating: review.rating, content: review.content });
-      markReviewed(id);
+      markReviewed(id, { rating: review.rating, content: review.content, writtenAt: new Date().toISOString() });
       setReviewId(null);
       setNotice({ kind: "success", text: "리뷰가 등록됐어요." });
     } catch (error) {
@@ -152,6 +159,34 @@ export default function MyPage() {
     </div>
   );
 
+  // 작성한 리뷰 목록 (PC·모바일 공통)
+  const myReviewList = (
+    <ul className="my-review-list">
+      {reviewedOrders.map((o) => (
+        <li key={o.id} className="my-review-card">
+          <div className="my-review-top">
+            <p className="order-name">{o.name}</p>
+            {o.myReview && <span className="my-review-date">{formatDate(o.myReview.writtenAt)}</span>}
+          </div>
+          {o.myReview ? (
+            <>
+              <div className="my-review-stars" aria-label={`별점 ${o.myReview.rating}점`}>
+                {[1, 2, 3, 4, 5].map((n) => {
+                  const on = n <= o.myReview!.rating;
+                  return <Star key={n} size={14} fill={on ? "#f5b301" : "none"} color={on ? "#f5b301" : "#c9c6d6"} />;
+                })}
+              </div>
+              <p className="my-review-content">{o.myReview.content}</p>
+            </>
+          ) : (
+            <p className="my-review-content muted">이전에 작성한 리뷰예요. 내용은 상품 상세에서 볼 수 있어요.</p>
+          )}
+        </li>
+      ))}
+      {reviewedOrders.length === 0 && <li className="order-empty">아직 작성한 리뷰가 없어요.</li>}
+    </ul>
+  );
+
   const reviewScreen = reviewOrder && (
     <Review
       target={reviewOrder}
@@ -166,6 +201,17 @@ export default function MyPage() {
   if (isMobile) {
     // 리뷰 작성 화면 (M6): 자체 헤더가 있어서 그대로 보여줌
     if (reviewScreen) return reviewScreen;
+
+    // 작성한 리뷰 목록 화면
+    if (showMyReviews) {
+      return (
+        <div className="m-page">
+          <MobileHeader title="작성한 리뷰" onBack={() => setShowMyReviews(false)} />
+          <main className="m-mypage">{myReviewList}</main>
+          <MobileTabBar active="my" />
+        </div>
+      );
+    }
 
     // 참여 내역 외의 메뉴: 아직 준비 중
     if (menu !== "참여 내역") {
@@ -198,6 +244,14 @@ export default function MyPage() {
             <p className="saving-label">누적 배송비 절감액</p>
             <p className="saving-value">₩{totalSaving.toLocaleString()}</p>
           </div>
+
+          <button type="button" className="m-review-link" onClick={() => setShowMyReviews(true)}>
+            <span>작성한 리뷰</span>
+            <span className="m-review-link-count">
+              {reviewCount}건
+              <ChevronRight size={16} />
+            </span>
+          </button>
 
           <div className="m-chips">
             {tabs.map((t) => (
@@ -320,12 +374,29 @@ export default function MyPage() {
                   <p className="stat-label">구매 확정</p>
                   <p className="stat-value">{confirmedCount}건</p>
                 </div>
-                <div className="stat-card">
-                  <p className="stat-label">작성한 리뷰</p>
-                  <p className="stat-value green">{reviewCount}건</p>
-                </div>
+                <button
+                  type="button"
+                  className={`stat-card stat-card-btn ${showMyReviews ? "active" : ""}`}
+                  aria-pressed={showMyReviews}
+                  onClick={() => setShowMyReviews((v) => !v)}
+                >
+                  <span className="stat-label block">작성한 리뷰</span>
+                  <span className="stat-value green block">{reviewCount}건</span>
+                </button>
               </div>
 
+              {showMyReviews ? (
+                <>
+                  <div className="my-review-head">
+                    <h2 className="mypage-title">작성한 리뷰</h2>
+                    <button type="button" className="my-review-back" onClick={() => setShowMyReviews(false)}>
+                      참여 내역 보기
+                    </button>
+                  </div>
+                  {myReviewList}
+                </>
+              ) : (
+              <>
               <h2 className="mypage-title">참여한 공동구매 내역</h2>
 
               <div className="order-tabs">
@@ -377,6 +448,8 @@ export default function MyPage() {
                 ))}
                 {visibleOrders.length === 0 && <li className="order-empty">해당하는 내역이 없어요.</li>}
               </ul>
+              </>
+              )}
             </>
           ) : (
             <p className="mypage-empty">{menu} 화면은 준비 중이에요.</p>
