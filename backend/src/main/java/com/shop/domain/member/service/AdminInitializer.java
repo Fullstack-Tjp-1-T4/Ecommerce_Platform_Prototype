@@ -3,6 +3,7 @@ package com.shop.domain.member.service;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.entity.Role;
 import com.shop.domain.member.repository.MemberRepository;
+import com.shop.global.log.LogMasking;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,10 +46,10 @@ public class AdminInitializer implements ApplicationRunner {
             return;
         }
         if (memberRepository.existsByEmail(adminEmail)) {
-            log.warn("[AdminInitializer] {} 는 이미 일반 회원으로 가입되어 있어 관리자를 만들지 않습니다.", adminEmail);
+            log.warn("[AdminInitializer] {} 는 이미 일반 회원으로 가입되어 있어 관리자를 만들지 않습니다.", LogMasking.email(adminEmail));
             return;
         }
         memberRepository.save(Member.createAdmin(adminEmail, passwordEncoder.encode(adminPassword), "관리자"));
-        log.info("[AdminInitializer] 관리자 계정을 만들었습니다: {}", adminEmail);
+        log.info("[AdminInitializer] 관리자 계정을 만들었습니다: {}", LogMasking.email(adminEmail));
     }
 }
