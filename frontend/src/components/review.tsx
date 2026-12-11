@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Image as ImageIcon, X } from "lucide-react";
 import { MobileHeader } from "./MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
+import { resolveImageUrl } from "../api/client";
 
 export type ReviewTarget = {
   name: string;
   date: string;
-  image: string;          // 상품 사진
+  image: string;          // 상품 사진 ("/uploads/..." 상대 주소도 그대로 넘기면 됨)
   shippingSolo: number;   // 개별 구매 예상 배송비
   shippingGroup: number;  // 공동구매 실제 배송비
 };
@@ -32,7 +33,6 @@ const MAX_PHOTOS = 4;
 export default function Review({ target, onCancel, onSubmit, submitting = false, errorMessage }: ReviewProps) {
   const isMobile = useIsMobile();
   const [rating, setRating] = useState(0);
-  const [hover, setHover] = useState(0);
   const [content, setContent] = useState("");
   const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
 
@@ -76,7 +76,7 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
   const photoSize = isMobile ? "w-[72px] h-[72px]" : "w-[60px] h-[60px]";
 
   const calcBox = (
-    <div className={`${isMobile ? "p-4 gap-2" : "mt-3 p-3 gap-1.5"} rounded-xl bg-[#f7f5ff] border border-[#e4e0f5] flex flex-col`}>
+    <div className={`${isMobile ? "p-4 gap-2" : "mt-3 p-3 gap-1.5"} rounded-xl bg-[#f7f5ff] border border-[#DCE6F0] flex flex-col`}>
       <p className={`${isMobile ? "text-sm" : "text-xs"} font-bold mb-1`}>배송비 절감 인증 (자동 입력)</p>
       <div className={`flex justify-between ${isMobile ? "text-sm" : "text-xs"} text-[#6b6880]`}>
         <span>개별 구매 예상 배송비</span>
@@ -86,7 +86,7 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
         <span>공동구매 실제 배송비</span>
         <span>₩{target.shippingGroup.toLocaleString()}</span>
       </div>
-      <div className={`flex justify-between mt-1 pt-2 border-t border-[#e4e0f5] ${isMobile ? "text-base" : "text-sm"} font-bold text-[#15803d]`}>
+      <div className={`flex justify-between mt-1 pt-2 border-t border-[#DCE6F0] ${isMobile ? "text-base" : "text-sm"} font-bold text-[#15803d]`}>
         <span>절감액</span>
         <span>₩{saving.toLocaleString()}</span>
       </div>
@@ -94,18 +94,18 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
   );
 
   const ratingBox = (
-    <div className="p-4 rounded-xl border border-[#e4e0f5]">
+    <div className="p-4 rounded-xl border border-[#DCE6F0]">
       <p className="text-sm font-bold">공동구매 만족도</p>
-      <div className="flex gap-1 mt-3" onMouseLeave={() => setHover(0)}>
+      {/* 별점은 마우스를 따라 바뀌지 않고, 누른 점수로만 고정됨 */}
+      <div className="flex gap-1 mt-3">
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
             type="button"
             aria-label={`${n}점`}
             className={`text-4xl leading-none cursor-pointer ${
-              n <= (hover || rating) ? "text-[#d97706]" : "text-[#ebe8ff]"
+              n <= rating ? "text-[#d97706]" : "text-[#BBD8EB]"
             }`}
-            onMouseEnter={() => setHover(n)}
             onClick={() => setRating(n)}
           >
             ★
@@ -123,8 +123,8 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
         {photos.length < MAX_PHOTOS && (
           <label
             className={`${photoSize} rounded-lg border ${
-              isMobile ? "border-dashed border-[#a99cf0]" : "border-[#e4e0f5]"
-            } flex items-center justify-center text-xl text-[#6b6880] cursor-pointer hover:border-[#6c47ff]`}
+              isMobile ? "border-dashed border-[#9DBEDC]" : "border-[#DCE6F0]"
+            } flex items-center justify-center text-xl text-[#6b6880] cursor-pointer hover:border-[#1E4C9A]`}
           >
             +
             <input
@@ -160,7 +160,7 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
     <div className="flex flex-col">
       <p className="text-sm font-bold">리뷰 내용</p>
       <textarea
-        className={`mt-2 ${isMobile ? "h-[120px]" : "h-[110px]"} p-3 text-sm rounded-lg bg-[#f7f5ff] border border-[#e4e0f5] outline-none resize-none focus:border-[#6c47ff]`}
+        className={`mt-2 ${isMobile ? "h-[120px]" : "h-[110px]"} p-3 text-sm rounded-lg bg-[#f7f5ff] border border-[#DCE6F0] outline-none resize-none focus:border-[#1E4C9A]`}
         value={content}
         maxLength={MAX_LENGTH}
         onChange={(e) => setContent(e.target.value)}
@@ -173,7 +173,7 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
   );
 
   const submitClass =
-    "h-12 text-sm font-bold text-white rounded-lg bg-[#6c47ff] cursor-pointer disabled:bg-[#c4b8ff] disabled:cursor-not-allowed";
+    "h-12 text-sm font-bold text-white rounded-lg bg-[#1E4C9A] cursor-pointer disabled:bg-[#9DBEDC] disabled:cursor-not-allowed";
 
   // ---------- 모바일 (M6) ----------
   if (isMobile) {
@@ -185,15 +185,15 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
           {/* 상품 정보 */}
           <div className="flex items-center gap-3">
             {target.image ? (
-              <img src={target.image} alt={target.name} className="w-14 h-14 rounded-lg object-cover" />
+              <img src={resolveImageUrl(target.image)} alt={target.name} className="w-14 h-14 rounded-lg object-cover" />
             ) : (
-              <div className="w-14 h-14 rounded-lg bg-[#fde4f0] flex items-center justify-center text-[#8b7cf6]">
+              <div className="w-14 h-14 rounded-lg bg-[#fde4f0] flex items-center justify-center text-[#6F9ACB]">
                 <ImageIcon size={22} />
               </div>
             )}
             <div>
               <p className="font-bold">{target.name}</p>
-              <p className="text-xs text-[#6b6880]">배송 완료 · {target.date}</p>
+              <p className="text-xs text-[#6b6880]">구매 확정 · {target.date}</p>
             </div>
           </div>
 
@@ -205,7 +205,7 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
         </div>
 
         {/* 하단 고정 등록 버튼 */}
-        <div className="fixed bottom-0 inset-x-0 z-40 px-4 py-3 bg-white border-t border-[#eeeaff]">
+        <div className="fixed bottom-0 inset-x-0 z-40 px-4 py-3 bg-white border-t border-[#DCE6F0]">
           <button type="button" className={`w-full ${submitClass}`} disabled={!canSubmit} onClick={handleSubmit}>
             {submitLabel}
           </button>
@@ -216,21 +216,21 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
 
   // ---------- PC ----------
   return (
-    <section className="max-w-[1100px] mx-auto px-8 pt-6 pb-16 text-[#1f1b2e]">
+    <section className="site-container pt-6 pb-16 text-[#1f1b2e]">
       <h1 className="text-xl font-bold">리뷰 작성</h1>
 
       <div className="flex gap-6 mt-6 items-start">
         <div className="flex-1 min-w-0">
           {target.image ? (
-            <img src={target.image} alt={target.name} className="w-full aspect-[4/3] object-cover rounded-xl" />
+            <img src={resolveImageUrl(target.image)} alt={target.name} className="w-full aspect-[4/3] object-cover rounded-xl" />
           ) : (
-            <div className="w-full aspect-[4/3] rounded-xl bg-[#dcfce7] flex items-center justify-center text-[#8b7cf6]">
+            <div className="w-full aspect-[4/3] rounded-xl bg-[#dcfce7] flex items-center justify-center text-[#6F9ACB]">
               <ImageIcon size={22} />
             </div>
           )}
 
           <p className="mt-3 font-bold">{target.name}</p>
-          <p className="text-xs text-[#6b6880]">배송 완료 · {target.date}</p>
+          <p className="text-xs text-[#6b6880]">구매 확정 · {target.date}</p>
 
           {calcBox}
         </div>
@@ -244,7 +244,7 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
           <div className="flex gap-2">
             <button
               type="button"
-              className="flex-1 h-11 text-sm rounded-lg border border-[#e4e0f5] bg-white cursor-pointer"
+              className="flex-1 h-11 text-sm rounded-lg border border-[#DCE6F0] bg-white cursor-pointer"
               onClick={onCancel}
             >
               취소

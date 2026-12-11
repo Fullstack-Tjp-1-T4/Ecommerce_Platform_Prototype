@@ -1,8 +1,10 @@
 // 백엔드 호출 공통 코드
-// .env.local 에 VITE_API_BASE_URL=http://localhost:8080 처럼 넣으면 실제 백엔드를 호출하고,
-// 비워두면 각 api 파일의 예시 데이터(mock)로 동작함
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
-export const USE_MOCK = !API_BASE_URL;
+// .env.local 에 VITE_API_BASE_URL=http://localhost:8080 처럼 넣으면 그 백엔드를 호출함
+// 비워두면:
+//   - 개발 서버(npm run dev): 각 api 파일의 예시 데이터(mock)로 동작
+//   - 배포 빌드(npm run build): 같은 도메인의 /api, /uploads 를 호출 (EC2 Caddy가 백엔드로 넘겨 줌)
+export const API_BASE_URL = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "").trim().replace(/\/+$/, "");
+export const USE_MOCK = !API_BASE_URL && import.meta.env.DEV;
 
 // 이미지 주소: 백엔드가 "/uploads/..."(상대 주소) 또는 "https://..."(시연 데이터)로 줌
 // http로 시작하면 그대로, 아니면 API_BASE_URL을 앞에 붙임 (blob:/data: 미리보기 주소도 그대로)
@@ -39,6 +41,8 @@ export const ERROR_CODE = {
     ACCESS_DENIED: "AUTH_004",                     // 403 권한 없음 (리뷰는 일반 회원만, 상품 등록은 관리자만)
     LOGIN_REQUIRED: "AUTH_005",                    // 401 토큰 없음
     PRODUCT_NOT_FOUND: "PRODUCT_001",              // 404 상품 없음
+    UNSUPPORTED_IMAGE_TYPE: "PRODUCT_002",         // 400 지원하지 않는 이미지 형식 (jpg·jpeg·png·webp만)
+    IMAGE_SIZE_EXCEEDED: "PRODUCT_003",            // 400 이미지 크기 초과 (장당 5MB)
     REVIEW_NOT_FOUND: "REVIEW_001",                // 404 리뷰 없음 (이미 삭제됨)
     NOT_REVIEW_WRITER: "REVIEW_004",               // 403 본인 리뷰만 수정·삭제 가능
 } as const;
@@ -53,9 +57,11 @@ const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.TOKEN_EXPIRED]: "로그인이 만료됐어요. 다시 로그인해 주세요.",
     [ERROR_CODE.TOKEN_INVALID]: "로그인 정보가 올바르지 않아요. 다시 로그인해 주세요.",
     [ERROR_CODE.LOGIN_REQUIRED]: "로그인이 필요해요.",
-    // 화면마다 뜻이 달라서 기본은 일반 문구 (리뷰: REVIEW_ERRORS, 상품 등록·수정: PRODUCT_CREATE/UPDATE_ERRORS)
+    // 화면마다 뜻이 달라서 기본은 일반 문구 (리뷰: REVIEW_ERRORS, 상품 등록·수정: PRODUCT_CREATE/UPDATED_ERRORS)
     [ERROR_CODE.ACCESS_DENIED]: "권한이 없어요.",
     [ERROR_CODE.PRODUCT_NOT_FOUND]: "상품을 찾을 수 없어요.",
+    [ERROR_CODE.UNSUPPORTED_IMAGE_TYPE]: "jpg·png·webp 사진만 올릴 수 있어요.",
+    [ERROR_CODE.IMAGE_SIZE_EXCEEDED]: "사진은 장당 5MB까지 올릴 수 있어요.",
     [ERROR_CODE.REVIEW_NOT_FOUND]: "이미 삭제된 리뷰예요.",
     [ERROR_CODE.NOT_REVIEW_WRITER]: "본인이 쓴 리뷰만 수정·삭제할 수 있어요.",
     // COMMON_001은 백엔드 message에 "필드: 이유"가 담겨 오므로 그대로 보여줌

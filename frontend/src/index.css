@@ -1,13 +1,172 @@
 @import "tailwindcss";
 
+/* 색 조합: 네이비 + 스카이 블루 (배경색은 그대로) */
 @theme {
-  --color-primary: #6D4AFF;
+  --color-primary: #1E4C9A;      /* 네이비: 버튼·선택·강조 */
+  --color-primary-dark: #163B7A; /* 네이비 눌림/hover */
+  --color-sky: #BBD8EB;          /* 스카이 블루: 뱃지·진행 바 배경 */
+  --color-sky-light: #E3EFF8;    /* 연한 스카이: 선택 칩 */
+  --color-sky-deep: #6F9ACB;     /* 진행 바 채움 */
   --color-saving: #15803D;
   --color-star: #D97706;
   --color-ink: #1F1B2E;
   --color-muted: #6B6880;
   --color-surface: #F7F5FF;
-  --color-line: #E4E0F5;
+  --color-line: #DCE6F0;
+}
+
+/* PC 공통 가운데 정렬 폭: 헤더·카테고리 바·상품 목록·푸터가 같은 세로선에 맞춰짐 */
+.site-container {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 40px;
+  box-sizing: border-box;
+}
+
+/* ===================== 헤더 "전체" 필터 패널 (Category) ===================== */
+/* 왼쪽("전체" 버튼)에 맞춰 붙고, 폭은 최대 1080px. 바깥은 어둡게 하지 않고 패널에만 그림자 */
+.filter-panel {
+  max-width: 1080px;
+  padding: 16px 22px 12px;
+  background-color: white;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(15, 35, 75, 0.16), 0 2px 6px rgba(15, 35, 75, 0.06);
+}
+
+/* 그룹을 내용 폭만큼만 차지하게 나란히 배치 (배송지가 오른쪽 끝으로 떨어지지 않게) */
+.filter-panel-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+}
+
+.filter-panel-title {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: bold;
+  color: #4b5565;
+}
+
+.filter-panel-pending {
+  margin-left: 4px;
+  font-size: 11px;
+  font-weight: normal;
+  color: #b8c0cc;
+}
+
+.filter-panel-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter-chip {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+  color: var(--color-ink);
+  background-color: white;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.filter-chip:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+
+.filter-chip.active {
+  font-weight: bold;
+  color: white;
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.filter-chip:disabled {
+  color: #b5bcc8;
+  cursor: default;
+}
+
+.filter-panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.filter-reset {
+  font-size: 14px;
+  color: var(--color-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.filter-reset:hover {
+  color: var(--color-ink);
+}
+
+.filter-apply {
+  height: 36px;
+  padding: 0 22px;
+  font-size: 14px;
+  font-weight: bold;
+  color: white;
+  background-color: var(--color-primary);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.filter-apply:hover {
+  background-color: var(--color-primary-dark);
+}
+
+/* ===================== 푸터 (SiteFooter) ===================== */
+.site-footer {
+  margin-top: 80px;
+  padding: 32px 0 48px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #6b7280;
+  background-color: white;
+  border-top: 1px solid var(--color-line);
+}
+
+.site-footer-copy {
+  margin-bottom: 8px;
+  font-weight: bold;
+  color: #374151;
+}
+
+.site-footer-note {
+  margin-top: 6px;
+  color: #9ca3af;
+}
+
+.site-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin-top: 18px;
+}
+
+.site-footer-links a {
+  color: #4b5563;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-footer-links a:hover {
+  color: var(--color-primary);
+}
+
+.site-footer-links .strong {
+  font-weight: bold;
+  color: #374151;
 }
 
 /* ===================== 모바일 공통 (useIsMobile일 때만 쓰는 클래스) ===================== */
@@ -33,7 +192,7 @@
   font-size: 13px;
   color: #3a3650;
   background-color: #f7f5ff;
-  border: 1px solid #e4e0f5;
+  border: 1px solid #DCE6F0;
   border-radius: 999px;
   cursor: pointer;
 }
@@ -41,8 +200,8 @@
 .m-chip.active {
   color: white;
   font-weight: bold;
-  background-color: #6c47ff;
-  border-color: #6c47ff;
+  background-color: #1E4C9A;
+  border-color: #1E4C9A;
 }
 
 /* 모바일 상품 카드 (Image 컴포넌트) 2열 */

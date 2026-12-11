@@ -126,7 +126,7 @@ function MobileHome() {
 
 // PC 메인의 "모집 중인 공동구매" 목록
 function OpenGroupBuys() {
-  const { products, error } = useOpenProducts(8);
+  const { products, error } = useOpenProducts(10); // 한 줄 5개 × 2줄
   if (error) return <p className="product-empty">{getErrorMessage(error)}</p>;
   if (products === null) return <p className="product-empty">불러오는 중이에요...</p>;
   if (products.length === 0) return <p className="product-empty">상품이 없습니다</p>;
@@ -151,6 +151,8 @@ function Home() {
     <>
       <PcHeader />
 
+    {/* 헤더와 같은 가운데 폭(.site-container) 안에 모두 그림 → 세로선이 맞음 */}
+    <main className="site-container product-page">
     <div className="banner-row">
       <div className="main-box">
         <div>
@@ -171,10 +173,11 @@ function Home() {
       <Step />
      </div>
 
-    <div className="mt-7 ml-7">
-     <p className="font-bold text-lg">모집 중인 공동구매</p>
+    <div className="mt-10">
+     <h2 className="mb-4 text-2xl font-extrabold text-ink">모집 중인 공동구매</h2>
       <OpenGroupBuys />
      </div>
+    </main>
       </>
   );
 }
