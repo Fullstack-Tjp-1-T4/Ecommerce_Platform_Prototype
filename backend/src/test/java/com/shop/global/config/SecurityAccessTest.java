@@ -94,7 +94,7 @@ class SecurityAccessTest {
         Product product = productRepository.save(Product.create(category, "권한 상품", "설명", null, ItemCondition.NEW));
         LocalDateTime now = LocalDateTime.now(clock);
         GroupBuy groupBuy = groupBuyRepository.save(GroupBuy.create(product, "일본", 10_000, 9_000, 12_000,
-                2, 10, now.minusDays(1), now.plusDays(1)));
+                2, 10, 5, now.minusDays(1), now.plusDays(1)));
         productId = product.getId();
         groupBuyId = groupBuy.getId();
     }

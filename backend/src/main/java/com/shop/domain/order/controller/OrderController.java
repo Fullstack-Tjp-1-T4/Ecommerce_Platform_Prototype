@@ -56,7 +56,7 @@ public class OrderController {
                     description = "GROUP_BUY_001 공동구매 없음 / MEMBER_002 회원 없음",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-                    description = "ORDER_002 남은 수량 부족",
+                    description = "ORDER_002 남은 수량 부족 / GROUP_BUY_007 1인당 최대 구매 수량 초과 (이미 결제한 수량 포함)",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class)))
     })
     @PostMapping

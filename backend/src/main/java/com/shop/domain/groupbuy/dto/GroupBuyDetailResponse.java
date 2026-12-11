@@ -26,6 +26,8 @@ public record GroupBuyDetailResponse(
         int maxCount,
         int currentCount,
         int remainingQuantity,
+        @Schema(description = "1인당 최대 구매 수량", example = "3")
+        int maxPerMember,
         LocalDateTime startAt,
         LocalDateTime endAt,
         GroupBuyStatus status,
@@ -52,6 +54,7 @@ public record GroupBuyDetailResponse(
                 groupBuy.getMaxCount(),
                 groupBuy.getCurrentCount(),
                 groupBuy.getRemainingQuantity(),
+                groupBuy.getMaxPerMember(),
                 groupBuy.getStartAt(),
                 groupBuy.getEndAt(),
                 groupBuy.getStatus(),

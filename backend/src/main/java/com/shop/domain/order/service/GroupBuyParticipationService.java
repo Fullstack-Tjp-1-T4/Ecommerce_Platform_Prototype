@@ -28,11 +28,14 @@ public class GroupBuyParticipationService {
 
     private final GroupBuyStockRepository groupBuyStockRepository;
     private final OrderItemRepository orderItemRepository;
+    private final PurchaseLimitService purchaseLimitService;
     private final EntityManager entityManager;
 
     /**
      * 결제 승인 시 참여 처리. 조건부 UPDATE가 0건이면 ORDER_002(남은 수량 부족) 또는
      * GROUP_BUY_004(마감·모집 중 아님)을 던져 전체를 롤백한다.
+     * 조건부 UPDATE로 공동구매 행을 잠근 뒤 1인당 최대 구매 수량을 확인한다(넘으면 GROUP_BUY_007).
+     * 잠근 뒤에 세므로 같은 회원의 동시 승인도 하나씩 처리되고, 뒤 요청은 앞 요청이 결제한 수량을 센다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void join(Order order, LocalDateTime now) {
@@ -48,6 +51,7 @@ public class GroupBuyParticipationService {
                 }
                 throw new CustomException(GroupBuyErrorCode.NOT_PURCHASABLE);
             }
+            purchaseLimitService.validate(memberId, groupBuy, item.getQuantity(), order.getId());
             if (!orderItemRepository.existsOtherParticipation(memberId, groupBuyId, order.getId())) {
                 groupBuyStockRepository.increaseParticipantCount(groupBuyId);
             }

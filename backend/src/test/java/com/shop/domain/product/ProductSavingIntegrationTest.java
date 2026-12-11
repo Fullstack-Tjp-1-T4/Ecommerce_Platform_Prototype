@@ -60,10 +60,10 @@ class ProductSavingIntegrationTest {
         LocalDateTime now = LocalDateTime.now(clock);
         // 지난번 공동구매(실패) → 이번 공동구매(모집 중). 대표는 최근 1건
         GroupBuy failed = groupBuyRepository.save(GroupBuy.create(figure, "일본", 45000, 150000, 28000,
-                15, 40, now.minusDays(30), now.minusDays(20)));
+                15, 40, 2, now.minusDays(30), now.minusDays(20)));
         jdbcTemplate.update("update group_buy set status = 'FAILED' where group_buy_id = ?", failed.getId());
         openGroupBuy = groupBuyRepository.save(GroupBuy.create(figure, "일본", 45000, 190000, 38000,
-                20, 50, now.minusDays(1), now.plusDays(10)));
+                20, 50, 2, now.minusDays(1), now.plusDays(10)));
     }
 
     @AfterEach

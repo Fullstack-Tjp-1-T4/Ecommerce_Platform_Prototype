@@ -197,7 +197,7 @@ class OrderConcurrencyTest {
     @Test
     @DisplayName("같은 회원이 주문 5개를 동시에 결제해도 참여 인원은 1명, 판매 수량은 5개")
     void sameMemberIsCountedOnce() throws Exception {
-        GroupBuy groupBuy = openGroupBuy(5, 10);
+        GroupBuy groupBuy = openGroupBuy(2, 10); // 1인 최대 5개
         Member member = member("buyer");
         List<Callable<Object>> tasks = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
@@ -211,6 +211,31 @@ class OrderConcurrencyTest {
         assertThat(result.getCurrentCount()).isEqualTo(5);
         assertThat(result.getParticipantCount()).isEqualTo(1);
         assertThat(countOrders(OrderStatus.PAID)).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("L13. 같은 회원이 1인 최대 2개인 공동구매에 1개짜리 주문 5건을 동시에 결제하면 2건만 PAID, "
+            + "3건은 GROUP_BUY_007 (토스 승인 2번)")
+    void perMemberLimitUnderConcurrentConfirms() throws Exception {
+        GroupBuy groupBuy = openGroupBuy(5, 10); // 1인 최대 floor(10 / 5) = 2개
+        Member member = member("buyer");
+        List<Callable<Object>> tasks = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            tasks.add(confirmTask(member, createOrder(member, groupBuy, 1)));
+        }
+
+        List<Object> outcomes = runAtOnce(tasks);
+
+        assertThat(outcomes).filteredOn("OK"::equals).hasSize(2);
+        assertThat(outcomes).filteredOn(GroupBuyErrorCode.PER_MEMBER_LIMIT_EXCEEDED::equals).hasSize(3);
+        GroupBuy result = reload(groupBuy);
+        assertThat(result.getCurrentCount()).isEqualTo(2);
+        assertThat(result.getParticipantCount()).isEqualTo(1);
+        assertThat(result.getStatus()).isEqualTo(GroupBuyStatus.OPEN);
+        assertThat(countOrders(OrderStatus.PAID)).isEqualTo(2);
+        assertThat(countOrders(OrderStatus.FAILED)).isEqualTo(3);
+        verify(tossPaymentsClient, times(2)).confirm(anyString(), anyString(), anyLong(), anyString());
+        verify(tossPaymentsClient, never()).cancel(anyString(), anyString(), any(), anyString());
     }
 
     @Test
@@ -338,10 +363,10 @@ class OrderConcurrencyTest {
         List<OrderCreateResponse> lastOrders = new ArrayList<>();
         List<Callable<Object>> tasks = new ArrayList<>();
         for (int i = 0; i < pairs; i++) {
-            GroupBuy groupBuy = openGroupBuy(2, 3); // 목표 2명, 한정 3개
+            GroupBuy groupBuy = openGroupBuy(2, 4); // 목표 2명, 한정 4개, 1인 최대 2개
             Member early = member("early" + i);
-            OrderCreateResponse paid = createOrder(early, groupBuy, 1);
-            assertThat(confirmTask(early, paid).call()).isEqualTo("OK"); // 1개 판매, 1명
+            OrderCreateResponse paid = createOrder(early, groupBuy, 2);
+            assertThat(confirmTask(early, paid).call()).isEqualTo("OK"); // 2개 판매, 1명
             Member last = member("last" + i);
             OrderCreateResponse lastOrder = createOrder(last, groupBuy, 2); // 결제하면 다 팔린다
             groupBuys.add(groupBuy);
@@ -360,7 +385,7 @@ class OrderConcurrencyTest {
             OrderStatus earlyStatus = orderRepository.findById(paidOrders.get(i).orderId()).orElseThrow().getStatus();
             assertThat(orderRepository.findById(lastOrders.get(i).orderId()).orElseThrow().getStatus())
                     .isEqualTo(OrderStatus.PAID);
-            if ("CANCELED".equals(outcomes.get(i * 2 + 1))) { // 취소 먼저: 1개 되돌린 뒤 2개 판매 → 남은 1개, 모집 중
+            if ("CANCELED".equals(outcomes.get(i * 2 + 1))) { // 취소 먼저: 2개 되돌린 뒤 2개 판매 → 남은 2개, 모집 중
                 canceled++;
                 assertThat(earlyStatus).isEqualTo(OrderStatus.CANCELED);
                 assertThat(result.getStatus()).isEqualTo(GroupBuyStatus.OPEN);
@@ -370,7 +395,7 @@ class OrderConcurrencyTest {
                 assertThat(outcomes.get(i * 2 + 1)).isEqualTo(OrderErrorCode.NOT_CANCELABLE);
                 assertThat(earlyStatus).isEqualTo(OrderStatus.PAID);
                 assertThat(result.getStatus()).isEqualTo(GroupBuyStatus.SUCCESS);
-                assertThat(result.getCurrentCount()).isEqualTo(3);
+                assertThat(result.getCurrentCount()).isEqualTo(4);
                 assertThat(result.getParticipantCount()).isEqualTo(2);
             }
         }
@@ -444,7 +469,8 @@ class OrderConcurrencyTest {
     private GroupBuy openGroupBuy(int targetCount, int maxCount) {
         LocalDateTime now = LocalDateTime.now(clock);
         return groupBuyRepository.save(GroupBuy.create(product, "미국", ITEM_PRICE, TOTAL_SHIPPING_FEE, 12_000,
-                targetCount, maxCount, now.minusDays(1), now.plusDays(1)));
+                targetCount, maxCount, GroupBuy.maxAllowedPerMember(maxCount, targetCount),
+                now.minusDays(1), now.plusDays(1)));
     }
 
     private GroupBuy reload(GroupBuy groupBuy) {

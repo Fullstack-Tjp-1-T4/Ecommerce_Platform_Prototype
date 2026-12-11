@@ -2,6 +2,7 @@ package com.shop.domain.order;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -32,6 +33,7 @@ import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
 import com.shop.domain.groupbuy.entity.ShippingStatus;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
+import com.shop.domain.groupbuy.service.MaxPerMemberBackfill;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.repository.MemberRepository;
 import com.shop.domain.order.entity.OrderStatus;
@@ -57,6 +59,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -152,6 +155,9 @@ class OrderPaymentIntegrationTest {
 
     @Autowired
     GroupBuyStatusService groupBuyStatusService;
+
+    @Autowired
+    MaxPerMemberBackfill maxPerMemberBackfill;
 
     /** 서비스와 같은 공통 시계(ClockConfig). 테스트 데이터의 시각도 이 시계 기준으로 만든다. */
     @Autowired
@@ -536,8 +542,8 @@ class OrderPaymentIntegrationTest {
     @Test
     @DisplayName("C29-1. 마지막 수량을 결제하면 그 승인에서 바로 마감: 참여 인원 ≥ 목표면 SUCCESS, 자동 환불 대상 없음")
     void soldOutClosesImmediatelyWithSuccess() throws Exception {
-        GroupBuy groupBuy = openGroupBuy(2, 3);
-        orderAndPay(buyer("buyer1"), List.of(item(groupBuy, 1)));
+        GroupBuy groupBuy = openGroupBuy(2, 4); // 1인 최대 2개
+        orderAndPay(buyer("buyer1"), List.of(item(groupBuy, 2)));
         assertThat(reload(groupBuy).getStatus()).isEqualTo(GroupBuyStatus.OPEN);
 
         Buyer last = buyer("buyer2");
@@ -548,7 +554,7 @@ class OrderPaymentIntegrationTest {
 
         GroupBuy closed = reload(groupBuy);
         assertThat(closed.getStatus()).isEqualTo(GroupBuyStatus.SUCCESS);
-        assertThat(closed.getCurrentCount()).isEqualTo(3);
+        assertThat(closed.getCurrentCount()).isEqualTo(4);
         assertThat(closed.getParticipantCount()).isEqualTo(2);
         assertThat(closed.getEndAt()).isAfter(LocalDateTime.now(clock)); // 예정 마감 시각은 그대로
         assertThat(paymentService.findRefundTargetIds()).isEmpty();
@@ -556,9 +562,11 @@ class OrderPaymentIntegrationTest {
     }
 
     @Test
-    @DisplayName("C29-2. 다 팔렸지만 참여 인원이 목표 미달이면(한 회원이 여러 개) 바로 FAILED → 자동 환불")
+    @DisplayName("C29-2. 다 팔렸지만 참여 인원이 목표 미달이면(한 회원이 여러 개) 바로 FAILED → 자동 환불 "
+            + "(1인당 수량 제한 이전 데이터: 지금은 API로 만들 수 없는 상황)")
     void soldOutButShortOfTargetFails() throws Exception {
         GroupBuy groupBuy = openGroupBuy(3, 3);
+        setMaxPerMember(groupBuy, 3); // 제한 규칙(최대 1개)보다 크게: 제한 이전에 등록된 공동구매를 흉내 낸다
         Buyer buyer = buyer("buyer1");
         JsonNode order = orderAndPay(buyer, List.of(item(groupBuy, 3)));
 
@@ -1054,6 +1062,241 @@ class OrderPaymentIntegrationTest {
         withdrawRequest(pending).andExpect(status().isOk());
     }
 
+    // ===== 1인당 구매 수량 제한 (max_per_member) =====
+
+    @Test
+    @DisplayName("L1. 공동구매 등록: 1인당 최대 구매 수량이 없거나 0이면 400 COMMON_001")
+    void registerWithoutMaxPerMember() throws Exception {
+        String admin = admin();
+        createGroupBuyRequest(admin, 3, 10, null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+        createGroupBuyRequest(admin, 3, 10, 0)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+        assertThat(groupBuyRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("L2. 공동구매 등록: 1인당 최대 구매 수량이 floor(한정 수량 / 목표 인원)을 넘으면 400 GROUP_BUY_006")
+    void registerOverMaxPerMember() throws Exception {
+        createGroupBuyRequest(admin(), 3, 10, 4) // 상한 floor(10 / 3) = 3
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_006"))
+                .andExpect(jsonPath("$.message").value(containsString("최대 3개")));
+        assertThat(groupBuyRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("L3. 상한과 같으면 201, 공동구매 상세·목록·상품 카드·상품 상세에 maxPerMember가 나온다")
+    void registerAtLimitShowsMaxPerMember() throws Exception {
+        long groupBuyId = data(createGroupBuyRequest(admin(), 3, 10, 3)
+                .andExpect(status().isCreated()).andReturn()).asLong();
+
+        mockMvc.perform(get("/api/group-buys/{id}", groupBuyId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.maxPerMember").value(3));
+        mockMvc.perform(get("/api/group-buys"))
+                .andExpect(jsonPath("$.data.content[0].groupBuyId").value(groupBuyId))
+                .andExpect(jsonPath("$.data.content[0].maxPerMember").value(3));
+        mockMvc.perform(get("/api/products"))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.groupBuyId").value(groupBuyId))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.maxPerMember").value(3));
+        mockMvc.perform(get("/api/products/{id}", product.getId()))
+                .andExpect(jsonPath("$.data.groupBuy.maxPerMember").value(3));
+    }
+
+    @Test
+    @DisplayName("L4. 장바구니 담기: 1인 최대 수량을 넘으면 409 GROUP_BUY_007")
+    void cartAddOverLimit() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10); // 1인 최대 3개
+
+        addCartRequest(buyer, groupBuy, 4)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_007"));
+        assertThat(cartItemRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("L5. 장바구니 담기: 이미 담긴 수량까지 합쳐서 세고, 장바구니 응답에 maxPerMember가 나온다")
+    void cartAddCountsExistingQuantity() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+
+        addCartRequest(buyer, groupBuy, 2).andExpect(status().is2xxSuccessful());
+        addCartRequest(buyer, groupBuy, 2)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_007"));
+        addCartRequest(buyer, groupBuy, 1).andExpect(status().is2xxSuccessful());
+
+        mockMvc.perform(get("/api/cart-items").header(HttpHeaders.AUTHORIZATION, buyer.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].quantity").value(3))
+                .andExpect(jsonPath("$.data.items[0].maxPerMember").value(3));
+    }
+
+    @Test
+    @DisplayName("L6. 장바구니 수량 변경: 1인 최대 수량을 넘으면 409 GROUP_BUY_007, 수량은 그대로")
+    void cartUpdateOverLimit() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        addCartRequest(buyer, groupBuy, 1).andExpect(status().is2xxSuccessful());
+        Long cartItemId = cartItemRepository.findAll().get(0).getId();
+
+        mockMvc.perform(patch("/api/cart-items/{id}", cartItemId).header(HttpHeaders.AUTHORIZATION, buyer.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("quantity", 4))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_007"));
+        assertThat(cartItemRepository.findById(cartItemId).orElseThrow().getQuantity()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("L7. 장바구니: 이미 결제한 수량을 센다 (1인 최대 3개에 2개 결제했으면 2개 담기는 실패, 1개는 성공)")
+    void cartCountsPaidQuantity() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        orderAndPay(buyer, List.of(item(groupBuy, 2)));
+
+        addCartRequest(buyer, groupBuy, 2)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_007"))
+                .andExpect(jsonPath("$.message").value(containsString("이미 결제한 수량 2개")));
+        addCartRequest(buyer, groupBuy, 1).andExpect(status().is2xxSuccessful());
+    }
+
+    @Test
+    @DisplayName("L8. 주문 생성: 수량이 1인 최대 수량보다 크면 409 GROUP_BUY_007, 주문은 만들지 않는다")
+    void orderOverLimit() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+
+        createOrderRequest(buyer, List.of(item(groupBuy, 4)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_007"));
+        assertThat(orderRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("L9. 주문 생성: 이미 결제한 수량 + 주문 수량이 1인 최대 수량보다 크면 GROUP_BUY_007, 남은 만큼은 주문된다")
+    void orderCountsPaidQuantity() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        orderAndPay(buyer, List.of(item(groupBuy, 2)));
+
+        createOrderRequest(buyer, List.of(item(groupBuy, 2)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_007"));
+        createOrderRequest(buyer, List.of(item(groupBuy, 1))).andExpect(status().isCreated());
+        // 다른 회원은 따로 센다
+        createOrderRequest(buyer("buyer2"), List.of(item(groupBuy, 3))).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("L10. 주문 생성: 결제 대기 주문의 수량은 세지 않는다 (1인 최대 3개짜리 주문 2개 모두 생성)")
+    void pendingOrdersAreNotCounted() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+
+        createOrder(buyer, List.of(item(groupBuy, 3)));
+        createOrder(buyer, List.of(item(groupBuy, 3)));
+
+        assertThat(orderRepository.findAll()).hasSize(2)
+                .allSatisfy(order -> assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING));
+    }
+
+    @Test
+    @DisplayName("L11. 결제 승인: 대기 주문 2개 중 두 번째 승인이 제한을 넘으면 409 GROUP_BUY_007, 토스 미호출, 주문 FAILED")
+    void secondConfirmOverLimitFails() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode first = createOrder(buyer, List.of(item(groupBuy, 2)));
+        JsonNode second = createOrder(buyer, List.of(item(groupBuy, 2)));
+
+        confirmRequest(buyer, paymentKey(first), first, first.get("totalPrice").asInt()).andExpect(status().isOk());
+        confirmRequest(buyer, paymentKey(second), second, second.get("totalPrice").asInt())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_007"));
+
+        assertThat(orderStatus(first)).isEqualTo(OrderStatus.PAID);
+        assertThat(orderStatus(second)).isEqualTo(OrderStatus.FAILED);
+        assertThat(lastLog(second).getResultCode()).isEqualTo("GROUP_BUY_007");
+        GroupBuy after = reload(groupBuy);
+        assertThat(after.getCurrentCount()).isEqualTo(2); // 두 번째 주문의 판매 수량 증가는 롤백
+        assertThat(after.getParticipantCount()).isEqualTo(1);
+        verify(tossPaymentsClient, times(1)).confirm(anyString(), anyString(), anyLong(), anyString());
+        verify(tossPaymentsClient, never()).cancel(anyString(), anyString(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("L12. 취소·환불한 수량은 세지 않는다 (1인 최대까지 산 뒤 참여 취소하면 다시 살 수 있다)")
+    void canceledQuantityIsNotCounted() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode first = orderAndPay(buyer, List.of(item(groupBuy, 3)));
+        createOrderRequest(buyer, List.of(item(groupBuy, 1)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_007"));
+
+        cancelRequest(buyer, first).andExpect(status().isOk());
+        assertThat(orderStatus(first)).isEqualTo(OrderStatus.CANCELED);
+
+        orderAndPay(buyer, List.of(item(groupBuy, 3)));
+        assertThat(reload(groupBuy).getCurrentCount()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("L14. 1인 최대 수량을 지키며 다 팔면 항상 SUCCESS (회원마다 최대로 사서 참여 인원이 가장 적은 경우, 여러 조합)")
+    void soldOutUnderLimitAlwaysSucceeds() throws Exception {
+        // 규칙 자체: 1 ≤ T ≤ M ≤ 60 모든 조합에서 L = floor(M / T)이면 매진 시 최소 참여 인원 ceil(M / L) ≥ T
+        for (int target = 1; target <= 60; target++) {
+            for (int max = target; max <= 60; max++) {
+                int perMember = GroupBuy.maxAllowedPerMember(max, target);
+                assertThat(perMember).isGreaterThanOrEqualTo(1);
+                assertThat((max + perMember - 1) / perMember).as("T=%d, M=%d", target, max)
+                        .isGreaterThanOrEqualTo(target);
+            }
+        }
+
+        // 실제 결제: 회원마다 1인 최대 수량(남은 수량이 적으면 남은 만큼)으로 사서 다 팔리면 그 승인에서 SUCCESS
+        int[][] cases = {{3, 10}, {2, 5}, {4, 9}, {3, 3}};
+        int buyerNo = 0;
+        for (int[] c : cases) {
+            GroupBuy groupBuy = openGroupBuy(c[0], c[1]);
+            int perMember = groupBuy.getMaxPerMember();
+            int remaining = c[1];
+            while (remaining > 0) {
+                int quantity = Math.min(perMember, remaining);
+                orderAndPay(buyer("limit" + buyerNo++), List.of(item(groupBuy, quantity)));
+                remaining -= quantity;
+            }
+            GroupBuy closed = reload(groupBuy);
+            assertThat(closed.getStatus()).as("T=%d, M=%d", c[0], c[1]).isEqualTo(GroupBuyStatus.SUCCESS);
+            assertThat(closed.getCurrentCount()).isEqualTo(c[1]);
+            assertThat(closed.getParticipantCount()).isGreaterThanOrEqualTo(c[0]);
+        }
+        assertThat(paymentService.findRefundTargetIds()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("L15. 기존 행 보정: max_per_member가 0인 공동구매만 floor(한정 수량 / 목표 인원)으로 채우고, 두 번 돌려도 같다")
+    void backfillMaxPerMember() {
+        GroupBuy old = openGroupBuy(3, 10);
+        GroupBuy tiny = openGroupBuy(2, 2);
+        GroupBuy kept = openGroupBuy(2, 10);
+        jdbcTemplate.update("update group_buy set max_per_member = 0 where group_buy_id in (?, ?)",
+                old.getId(), tiny.getId());
+        setMaxPerMember(kept, 2); // 관리자가 상한(5)보다 작게 정한 값은 그대로
+
+        assertThat(maxPerMemberBackfill.backfill()).isEqualTo(2);
+        assertThat(reload(old).getMaxPerMember()).isEqualTo(3);
+        assertThat(reload(tiny).getMaxPerMember()).isEqualTo(1);
+        assertThat(reload(kept).getMaxPerMember()).isEqualTo(2);
+
+        assertThat(maxPerMemberBackfill.backfill()).isZero();
+        assertThat(reload(old).getMaxPerMember()).isEqualTo(3);
+    }
+
     // ===== 결제 대기·보상 미완료 정리 =====
 
     @Test
@@ -1254,7 +1497,7 @@ class OrderPaymentIntegrationTest {
         GroupBuy groupBuy = openGroupBuy(3, 5);
         LocalDateTime now = LocalDateTime.now(clock);
         GroupBuy notStarted = groupBuyRepository.save(GroupBuy.create(product, "미국", ITEM_PRICE, TOTAL_SHIPPING_FEE,
-                12_000, 3, 5, now.plusDays(1), now.plusDays(2)));
+                12_000, 3, 5, 1, now.plusDays(1), now.plusDays(2)));
 
         createOrderRequest(buyer, List.of(item(groupBuy, 1), item(groupBuy, 2)))
                 .andExpect(status().isBadRequest())
@@ -1348,7 +1591,8 @@ class OrderPaymentIntegrationTest {
     private GroupBuy openGroupBuy(int targetCount, int maxCount) {
         LocalDateTime now = LocalDateTime.now(clock);
         return groupBuyRepository.save(GroupBuy.create(product, "미국", ITEM_PRICE, TOTAL_SHIPPING_FEE, 12_000,
-                targetCount, maxCount, now.minusDays(1), now.plusDays(1)));
+                targetCount, maxCount, GroupBuy.maxAllowedPerMember(maxCount, targetCount),
+                now.minusDays(1), now.plusDays(1)));
     }
 
     /** 마감 시각을 방금 전으로 옮긴다 (마감 시각이 지난 상황 흉내) */
@@ -1426,6 +1670,38 @@ class OrderPaymentIntegrationTest {
         return mockMvc.perform(delete("/api/members/me").header(HttpHeaders.AUTHORIZATION, buyer.token())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json(Map.of("password", PASSWORD))));
+    }
+
+    /** 공동구매 등록 API (관리자). maxPerMember가 null이면 본문에서 뺀다 */
+    private ResultActions createGroupBuyRequest(String adminToken, int targetCount, int maxCount,
+                                                Integer maxPerMember) throws Exception {
+        LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        Map<String, Object> body = new HashMap<>();
+        body.put("productId", product.getId());
+        body.put("originCountry", "미국");
+        body.put("itemPrice", ITEM_PRICE);
+        body.put("totalShippingFee", TOTAL_SHIPPING_FEE);
+        body.put("soloShippingFee", 12_000);
+        body.put("targetCount", targetCount);
+        body.put("maxCount", maxCount);
+        if (maxPerMember != null) {
+            body.put("maxPerMember", maxPerMember);
+        }
+        body.put("startAt", now.minusHours(1).toString());
+        body.put("endAt", now.plusDays(1).toString());
+        return mockMvc.perform(post("/api/admin/group-buys").header(HttpHeaders.AUTHORIZATION, adminToken)
+                .contentType(MediaType.APPLICATION_JSON).content(json(body)));
+    }
+
+    private ResultActions addCartRequest(Buyer buyer, GroupBuy groupBuy, int quantity) throws Exception {
+        return mockMvc.perform(post("/api/cart-items").header(HttpHeaders.AUTHORIZATION, buyer.token())
+                .contentType(MediaType.APPLICATION_JSON).content(json(item(groupBuy, quantity))));
+    }
+
+    /** 1인당 최대 구매 수량을 JDBC로 직접 바꾼다 (등록 규칙 밖의 값·제한 이전 데이터를 흉내 낼 때) */
+    private void setMaxPerMember(GroupBuy groupBuy, int maxPerMember) {
+        jdbcTemplate.update("update group_buy set max_per_member = ? where group_buy_id = ?",
+                maxPerMember, groupBuy.getId());
     }
 
     private GroupBuy reload(GroupBuy groupBuy) {

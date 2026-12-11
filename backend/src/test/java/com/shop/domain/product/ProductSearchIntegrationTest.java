@@ -267,7 +267,7 @@ class ProductSearchIntegrationTest {
         LocalDateTime now = LocalDateTime.now(clock);
         Product soon = productRepository.save(Product.create(figure, "곧 마감 피규어", "설명", null, ItemCondition.NEW));
         LocalDateTime endAt = now.plusHours(1);
-        groupBuyRepository.save(GroupBuy.create(soon, "일본", 10000, 50000, 20000, 10, 100,
+        groupBuyRepository.save(GroupBuy.create(soon, "일본", 10000, 50000, 20000, 10, 100, 10,
                 now.minusDays(1), endAt));
         long expectedDDay = ChronoUnit.DAYS.between(now.toLocalDate(), endAt.toLocalDate());
 
@@ -337,7 +337,7 @@ class ProductSearchIntegrationTest {
         setCurrentCount(oldRobot, 95);
         LocalDateTime now = LocalDateTime.now(clock);
         Product soon = productRepository.save(Product.create(figure, "곧 마감 피규어", "설명", null, ItemCondition.NEW));
-        groupBuyRepository.save(GroupBuy.create(soon, "일본", 10000, 50000, 20000, 10, 100,
+        groupBuyRepository.save(GroupBuy.create(soon, "일본", 10000, 50000, 20000, 10, 100, 10,
                 now.minusDays(1), now.plusHours(1)));
         setCurrentCount(soon, 98);      // 남은 2
 
@@ -392,7 +392,7 @@ class ProductSearchIntegrationTest {
     private Product saveProductWithExpiredOpenGroupBuy() {
         Product expired = productRepository.save(
                 Product.create(figure, "마감 지난 피규어", "설명", null, ItemCondition.NEW));
-        groupBuyRepository.save(GroupBuy.create(expired, "일본", 10000, 50000, 20000, 10, 100,
+        groupBuyRepository.save(GroupBuy.create(expired, "일본", 10000, 50000, 20000, 10, 100, 10,
                 LocalDateTime.now(clock).minusDays(10), LocalDate.now(clock).minusDays(1).atTime(23, 0)));
         return expired;
     }
@@ -400,7 +400,8 @@ class ProductSearchIntegrationTest {
     private GroupBuy saveGroupBuy(Product product, int itemPrice, int targetCount, int endInDays) {
         LocalDateTime endAt = LocalDate.now(clock).plusDays(endInDays).atTime(23, 0);
         return groupBuyRepository.save(GroupBuy.create(product, "일본", itemPrice, 50000, 20000,
-                targetCount, 100, LocalDateTime.now(clock).minusDays(1), endAt));
+                targetCount, 100, GroupBuy.maxAllowedPerMember(100, targetCount),
+                LocalDateTime.now(clock).minusDays(1), endAt));
     }
 
     private void setParticipantCount(GroupBuy groupBuy, int count) {
