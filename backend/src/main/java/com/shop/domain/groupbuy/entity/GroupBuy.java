@@ -86,7 +86,10 @@ public class GroupBuy {
     @Column(name = "end_at", nullable = false)
     private LocalDateTime endAt;
 
-    /** 모집 상태. 마감 시각(end_at)이 지나면 백엔드C 스케줄러가 close()로 SUCCESS/FAILED로 바꾼다. */
+    /**
+     * 모집 상태. 마감 시각(end_at)이 지나거나 한정 수량이 다 팔리면(C29) close()로 SUCCESS/FAILED로 바꾼다.
+     * 일찍 마감돼도 end_at(예정 마감 시각)은 그대로 두므로, 마감 여부는 이 값으로 판단한다.
+     */
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 10)
@@ -170,9 +173,20 @@ public class GroupBuy {
         return status == GroupBuyStatus.OPEN && !now.isBefore(startAt) && now.isBefore(endAt);
     }
 
+    /** 한정 수량이 다 팔렸는지 (판매 수량 ≥ 한정 수량) */
+    public boolean isSoldOut() {
+        return currentCount >= maxCount;
+    }
+
+    /** 지금 마감할 수 있는지: 모집 중이고, 마감 시각이 지났거나 한정 수량이 다 팔림 (C29) */
+    public boolean isClosable(LocalDateTime now) {
+        return status == GroupBuyStatus.OPEN && (!now.isBefore(endAt) || isSoldOut());
+    }
+
     /**
-     * 마감 처리 (백엔드C 스케줄러가 마감 시각이 지난 뒤 호출).
+     * 마감 처리. 마감 결과는 여기서만 정한다 (마감 시각 마감·매진 마감 모두 같은 규칙).
      * 참여 인원이 목표 인원 이상이면 SUCCESS, 미달이면 FAILED. (실패한 공동구매의 환불은 스케줄러가 이어서 한다)
+     * 한정 수량이 다 팔렸는데 인원이 미달인 경우(한 회원이 여러 개 구매)도 FAILED다.
      */
     public void close() {
         if (status != GroupBuyStatus.OPEN) {

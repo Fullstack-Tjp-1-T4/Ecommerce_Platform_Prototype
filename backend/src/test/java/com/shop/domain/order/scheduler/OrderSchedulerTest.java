@@ -62,7 +62,7 @@ class OrderSchedulerTest {
     @Test
     @DisplayName("마감: 가운데 공동구매 마감이 실패해도 나머지를 마감하고, 이어서 자동 환불까지 진행한다")
     void closeContinuesAfterFailure() {
-        given(groupBuyStatusService.findExpiredOpenIds(NOW)).willReturn(List.of(1L, 2L, 3L));
+        given(groupBuyStatusService.findClosableOpenIds(NOW)).willReturn(List.of(1L, 2L, 3L));
         given(groupBuyStatusService.close(1L, NOW)).willReturn(Optional.of(GroupBuyStatus.SUCCESS));
         given(groupBuyStatusService.close(2L, NOW)).willThrow(new IllegalStateException("DB 잠금 대기 시간 초과"));
         given(groupBuyStatusService.close(3L, NOW)).willReturn(Optional.of(GroupBuyStatus.FAILED));
@@ -81,7 +81,7 @@ class OrderSchedulerTest {
     @Test
     @DisplayName("마감: 모든 마감이 실패해도 자동 환불은 돈다")
     void refundRunsEvenIfEveryCloseFails() {
-        given(groupBuyStatusService.findExpiredOpenIds(NOW)).willReturn(List.of(1L, 2L));
+        given(groupBuyStatusService.findClosableOpenIds(NOW)).willReturn(List.of(1L, 2L));
         given(groupBuyStatusService.close(1L, NOW)).willThrow(new IllegalStateException("실패 1"));
         given(groupBuyStatusService.close(2L, NOW)).willThrow(new IllegalStateException("실패 2"));
         given(paymentService.findRefundTargetIds()).willReturn(List.of(10L));
@@ -94,7 +94,7 @@ class OrderSchedulerTest {
     @Test
     @DisplayName("자동 환불: 토스 환불 실패(RefundFailedException)나 예상 못 한 오류가 나도 다음 주문 상품을 환불한다")
     void refundContinuesAfterFailure() {
-        given(groupBuyStatusService.findExpiredOpenIds(NOW)).willReturn(List.of());
+        given(groupBuyStatusService.findClosableOpenIds(NOW)).willReturn(List.of());
         given(paymentService.findRefundTargetIds()).willReturn(List.of(10L, 11L, 12L, 13L));
         given(paymentService.refundFailedGroupBuyItem(10L, NOW))
                 .willThrow(new RefundFailedException(100L, "PROVIDER_ERROR", "환불 실패 23000원", "토스 오류"));
@@ -150,7 +150,7 @@ class OrderSchedulerTest {
     @Test
     @DisplayName("대상이 없으면 처리 메서드를 부르지 않는다")
     void nothingToDo() {
-        given(groupBuyStatusService.findExpiredOpenIds(NOW)).willReturn(List.of());
+        given(groupBuyStatusService.findClosableOpenIds(NOW)).willReturn(List.of());
         given(paymentService.findRefundTargetIds()).willReturn(List.of());
         given(orderService.findAutoConfirmTargetIds(NOW)).willReturn(List.of());
         given(paymentCleanupService.findCleanupTargetIds(NOW)).willReturn(List.of());

@@ -531,6 +531,175 @@ class OrderPaymentIntegrationTest {
         assertThat(afterSecondCancel.getParticipantCount()).isZero();
     }
 
+    // ===== 한정 수량이 다 팔리면 바로 마감 (C29) =====
+
+    @Test
+    @DisplayName("C29-1. 마지막 수량을 결제하면 그 승인에서 바로 마감: 참여 인원 ≥ 목표면 SUCCESS, 자동 환불 대상 없음")
+    void soldOutClosesImmediatelyWithSuccess() throws Exception {
+        GroupBuy groupBuy = openGroupBuy(2, 3);
+        orderAndPay(buyer("buyer1"), List.of(item(groupBuy, 1)));
+        assertThat(reload(groupBuy).getStatus()).isEqualTo(GroupBuyStatus.OPEN);
+
+        Buyer last = buyer("buyer2");
+        JsonNode lastOrder = createOrder(last, List.of(item(groupBuy, 2)));
+        confirmRequest(last, paymentKey(lastOrder), lastOrder, lastOrder.get("totalPrice").asInt())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.orderStatus").value("PAID"));
+
+        GroupBuy closed = reload(groupBuy);
+        assertThat(closed.getStatus()).isEqualTo(GroupBuyStatus.SUCCESS);
+        assertThat(closed.getCurrentCount()).isEqualTo(3);
+        assertThat(closed.getParticipantCount()).isEqualTo(2);
+        assertThat(closed.getEndAt()).isAfter(LocalDateTime.now(clock)); // 예정 마감 시각은 그대로
+        assertThat(paymentService.findRefundTargetIds()).isEmpty();
+        assertThat(groupBuyStatusService.findClosableOpenIds(LocalDateTime.now(clock))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("C29-2. 다 팔렸지만 참여 인원이 목표 미달이면(한 회원이 여러 개) 바로 FAILED → 자동 환불")
+    void soldOutButShortOfTargetFails() throws Exception {
+        GroupBuy groupBuy = openGroupBuy(3, 3);
+        Buyer buyer = buyer("buyer1");
+        JsonNode order = orderAndPay(buyer, List.of(item(groupBuy, 3)));
+
+        GroupBuy closed = reload(groupBuy);
+        assertThat(closed.getStatus()).isEqualTo(GroupBuyStatus.FAILED);
+        assertThat(closed.getParticipantCount()).isEqualTo(1);
+
+        List<Long> targets = paymentService.findRefundTargetIds();
+        assertThat(targets).hasSize(1);
+        assertThat(paymentService.refundFailedGroupBuyItem(targets.get(0), LocalDateTime.now(clock))).isTrue();
+        assertThat(orderStatus(order)).isEqualTo(OrderStatus.CANCELED);
+        assertThat(paymentStatus(order)).isEqualTo(PaymentStatus.CANCELED);
+    }
+
+    @Test
+    @DisplayName("C29-3. 수량이 남아 있으면 OPEN 그대로, 스케줄러 마감 대상도 아니다")
+    void remainingKeepsOpen() throws Exception {
+        GroupBuy groupBuy = openGroupBuy(1, 3);
+        orderAndPay(buyer("buyer1"), List.of(item(groupBuy, 2)));
+
+        assertThat(reload(groupBuy).getStatus()).isEqualTo(GroupBuyStatus.OPEN);
+        assertThat(groupBuyStatusService.findClosableOpenIds(LocalDateTime.now(clock))).isEmpty();
+        assertThat(groupBuyStatusService.close(groupBuy.getId(), LocalDateTime.now(clock))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("C29-4. 마지막 수량 결제를 토스가 거절하면 마감도 롤백: OPEN, 판매 수량 0")
+    void soldOutCloseRollsBackWhenTossRejects() throws Exception {
+        GroupBuy groupBuy = openGroupBuy(1, 1);
+        Buyer buyer = buyer("buyer1");
+        JsonNode order = createOrder(buyer, List.of(item(groupBuy, 1)));
+        willThrow(new TossPaymentsException(400, "REJECT_CARD_PAYMENT", "한도초과 혹은 잔액부족으로 결제에 실패했습니다.", false))
+                .given(tossPaymentsClient).confirm(anyString(), anyString(), anyLong(), anyString());
+
+        confirmRequest(buyer, paymentKey(order), order, order.get("totalPrice").asInt())
+                .andExpect(status().isBadGateway());
+
+        GroupBuy after = reload(groupBuy);
+        assertThat(after.getStatus()).isEqualTo(GroupBuyStatus.OPEN);
+        assertThat(after.getCurrentCount()).isZero();
+        assertThat(after.getParticipantCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("C29-5. 다 팔려 마감된 뒤에는 결제 완료 주문을 참여 취소할 수 없다: 409 ORDER_005 (C32)")
+    void cannotCancelAfterSoldOutClose() throws Exception {
+        GroupBuy groupBuy = openGroupBuy(1, 2);
+        Buyer buyer = buyer("buyer1");
+        JsonNode order = orderAndPay(buyer, List.of(item(groupBuy, 2)));
+        assertThat(reload(groupBuy).getStatus()).isEqualTo(GroupBuyStatus.SUCCESS);
+
+        cancelRequest(buyer, order)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ORDER_005"));
+
+        verify(tossPaymentsClient, never()).cancel(anyString(), anyString(), any(), anyString());
+        assertThat(orderStatus(order)).isEqualTo(OrderStatus.PAID);
+        assertThat(reload(groupBuy).getCurrentCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("C29-6. 다 팔려 마감된 뒤 결제 대기 주문을 승인하면 400 GROUP_BUY_004, 토스를 부르지 않는다")
+    void pendingConfirmAfterSoldOutClose() throws Exception {
+        GroupBuy groupBuy = openGroupBuy(1, 2);
+        Buyer late = buyer("buyer2");
+        JsonNode lateOrder = createOrder(late, List.of(item(groupBuy, 1))); // 이때는 남은 수량 2
+        orderAndPay(buyer("buyer1"), List.of(item(groupBuy, 2)));          // 다 팔려 바로 마감
+
+        confirmRequest(late, paymentKey(lateOrder), lateOrder, lateOrder.get("totalPrice").asInt())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_004"));
+
+        verify(tossPaymentsClient, times(1)).confirm(anyString(), anyString(), anyLong(), anyString());
+        assertThat(orderStatus(lateOrder)).isEqualTo(OrderStatus.FAILED);
+        assertThat(lastLog(lateOrder).getResultCode()).isEqualTo("GROUP_BUY_004");
+        assertThat(reload(groupBuy).getCurrentCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("C29-7. 장바구니 주문(공동구매 2개)에서 다 팔린 공동구매만 마감한다")
+    void cartOrderClosesOnlySoldOutGroupBuy() throws Exception {
+        GroupBuy soldOut = openGroupBuy(1, 1);
+        GroupBuy remaining = openGroupBuy(2, 5);
+
+        orderAndPay(buyer("buyer1"), List.of(item(soldOut, 1), item(remaining, 1)));
+
+        assertThat(reload(soldOut).getStatus()).isEqualTo(GroupBuyStatus.SUCCESS);
+        assertThat(reload(remaining).getStatus()).isEqualTo(GroupBuyStatus.OPEN);
+        assertThat(reload(remaining).getCurrentCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("C29-8. 스케줄러 보조: 다 팔렸는데 아직 OPEN인 데이터(배포 전 매진 등)를 마감 시각 전이어도 마감한다")
+    void schedulerClosesSoldOutOpenData() {
+        GroupBuy soldOut = openGroupBuy(2, 3);
+        GroupBuy soldOutShort = openGroupBuy(3, 3);
+        GroupBuy normal = openGroupBuy(2, 3);
+        jdbcTemplate.update("update group_buy set current_count = 3, participant_count = 2 where group_buy_id = ?",
+                soldOut.getId());
+        jdbcTemplate.update("update group_buy set current_count = 3, participant_count = 1 where group_buy_id = ?",
+                soldOutShort.getId());
+        jdbcTemplate.update("update group_buy set current_count = 2, participant_count = 2 where group_buy_id = ?",
+                normal.getId());
+        LocalDateTime now = LocalDateTime.now(clock);
+
+        assertThat(groupBuyStatusService.findClosableOpenIds(now))
+                .containsExactly(soldOut.getId(), soldOutShort.getId());
+        assertThat(groupBuyStatusService.close(soldOut.getId(), now)).contains(GroupBuyStatus.SUCCESS);
+        assertThat(groupBuyStatusService.close(soldOutShort.getId(), now)).contains(GroupBuyStatus.FAILED);
+        assertThat(groupBuyStatusService.close(normal.getId(), now)).isEmpty();
+        assertThat(groupBuyStatusService.close(soldOut.getId(), now)).isEmpty(); // 이미 마감
+        assertThat(groupBuyStatusService.findClosableOpenIds(now)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("C29-11. 다 팔려 마감되면 장바구니 담기·주문 생성은 GROUP_BUY_004, 이미 담긴 항목은 purchasable=false")
+    void cartAfterSoldOutClose() throws Exception {
+        GroupBuy groupBuy = openGroupBuy(1, 2);
+        Buyer waiting = buyer("buyer2");
+        mockMvc.perform(post("/api/cart-items").header(HttpHeaders.AUTHORIZATION, waiting.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("groupBuyId", groupBuy.getId(), "quantity", 1))))
+                .andExpect(status().isCreated());
+
+        orderAndPay(buyer("buyer1"), List.of(item(groupBuy, 2))); // 다 팔려 바로 마감
+
+        mockMvc.perform(get("/api/cart-items").header(HttpHeaders.AUTHORIZATION, waiting.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].status").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.items[0].remainingQuantity").value(0))
+                .andExpect(jsonPath("$.data.items[0].purchasable").value(false));
+        mockMvc.perform(post("/api/cart-items").header(HttpHeaders.AUTHORIZATION, waiting.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("groupBuyId", groupBuy.getId(), "quantity", 1))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_004"));
+        createOrderRequest(waiting, List.of(item(groupBuy, 1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("GROUP_BUY_004"));
+    }
+
     // ===== 참여 취소 =====
 
     @Test
@@ -694,8 +863,8 @@ class OrderPaymentIntegrationTest {
         JsonNode order = orderAndPay(buyer, List.of(item(groupBuy, 2))); // 23,000원
         LocalDateTime afterEnd = afterEnd(groupBuy);
 
-        assertThat(groupBuyStatusService.findExpiredOpenIds(groupBuy.getEndAt().minusMinutes(1))).isEmpty();
-        assertThat(groupBuyStatusService.findExpiredOpenIds(afterEnd)).containsExactly(groupBuy.getId());
+        assertThat(groupBuyStatusService.findClosableOpenIds(groupBuy.getEndAt().minusMinutes(1))).isEmpty();
+        assertThat(groupBuyStatusService.findClosableOpenIds(afterEnd)).containsExactly(groupBuy.getId());
         assertThat(groupBuyStatusService.close(groupBuy.getId(), afterEnd)).contains(GroupBuyStatus.FAILED);
 
         List<Long> targets = paymentService.findRefundTargetIds();
