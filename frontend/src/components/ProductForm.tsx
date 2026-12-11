@@ -5,6 +5,7 @@ import PcHeader from "./PcHeader";
 import { MobileHeader } from "./MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
 import { ApiError, ERROR_CODE, getErrorMessage, isAbortError, resolveImageUrl } from "../api/client";
+import SafeImage from "./SafeImage";
 import {
     checkProductImage,
     clearCategoriesCache,
@@ -37,11 +38,11 @@ type Photo = { preview: string; url?: string; file?: File };
 type FieldKey = "categoryId" | "name" | "description" | "itemCondition" | "images";
 type FieldErrors = Partial<Record<FieldKey, string>>;
 
-// COMMON_001 message "name: 상품명을 입력해 주세요., categoryId: 카테고리를 선택해 주세요."
+// COMMON_001 message "categoryId: 카테고리를 선택해 주세요. / name: 상품명을 입력해 주세요." (백엔드는 " / "로 이어 붙임)
 // → { name: "상품명을 입력해 주세요.", categoryId: "카테고리를 선택해 주세요." }
 function parseFieldErrors(message: string): FieldErrors {
     const result: FieldErrors = {};
-    for (const part of message.split(", ")) {
+    for (const part of message.split(" / ")) {
         const m = part.match(/^([\w.[\]]+): (.+)$/);
         if (!m) continue;
         const field = m[1].replace(/\[\d+\]$/, "");
@@ -347,7 +348,11 @@ export default function ProductForm({
                 <div className="flex flex-wrap gap-2">
                     {photos.map((p, i) => (
                         <div key={p.preview} className="relative w-20 h-20">
-                            <img src={p.preview} alt="" className="w-full h-full object-cover rounded-lg border border-line" />
+                            <SafeImage
+                                src={p.preview}
+                                className="w-full h-full object-cover rounded-lg border border-line"
+                                fallback={<div className="w-full h-full rounded-lg border border-line bg-[#eef5fb] flex items-center justify-center text-[11px] text-muted">불러오기 실패</div>}
+                            />
                             {i === 0 && (
                                 <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-primary text-white text-[10px]">
                                     대표
