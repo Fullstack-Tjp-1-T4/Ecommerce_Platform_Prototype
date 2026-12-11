@@ -33,8 +33,8 @@ export function MobileHeader({ logo, title, onBack, icons = true }: MobileHeader
                     <button type="button" aria-label="검색" className="cursor-pointer" onClick={() => navigate("/products")}>
                         <Search size={21} />
                     </button>
-                    {/* 장바구니: 백엔드 /api/cart-items, 화면은 준비 중 */}
-                    <Link to="/cart" aria-label="장바구니">
+                    {/* 장바구니 → /cart-new (새 장바구니 화면. /cart 주소는 그대로 둠) */}
+                    <Link to="/cart-new" aria-label="장바구니">
                         <ShoppingCart size={22} />
                     </Link>
                 </div>

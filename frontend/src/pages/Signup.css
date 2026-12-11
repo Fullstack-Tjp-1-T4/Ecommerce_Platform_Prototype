@@ -1,159 +1,118 @@
-/* 회원가입 (HTML 시안의 style.css를 옮김)
-   - 모든 규칙을 .signup-page 안으로 한정해서 다른 페이지 CSS와 섞이지 않게 함
-   - 헤더는 프로젝트 공통 헤더(PageHeader)를 쓰므로 헤더 규칙은 뺌 */
+/* ===== 회원가입 페이지 ===== */
 
+/* 모든 규칙을 .signup-page 안으로 한정해서 다른 페이지와 섞이지 않게 함 */
 .signup-page {
-    min-height: calc(100vh - 100px);
-    background-color: #F7F5FF;
-    font-family: "Pretendard", "Malgun Gothic", sans-serif;
+  --blue: #2196f3;
+  --border: #5b8fe0;
+  --bg: #f7fafb;
+  --text: #111;
+  min-height: 100vh;
+  background: var(--bg);
+  font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  color: var(--text);
 }
 
 .signup-page * {
-    box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
 }
 
-.signup-page a {
-    color: #000;
-    text-decoration: none;
+.signup-page .login-wrap {
+  width: 600px;
+  max-width: calc(100% - 32px);
+  margin: 0 auto;
+  padding-top: 40px;
 }
 
-.signup-page .main {
-    display: flex;
-    justify-content: center;
-    padding-top: 169px;
+/* 로고 */
+.signup-page .logo {
+  text-align: center;
+  font-size: 44px;
+  font-weight: 400;
+  line-height: 1;
+  margin-bottom: 26px;
 }
 
+.signup-page .logo a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* 파란 테두리 박스 */
 .signup-page .login-box {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    width: 600px;
-    padding: 30px 20px 80px;
-    border-radius: 20px;
-    background-color: #6D6880;
+  border: 1px solid var(--blue);
+  border-radius: 20px;
+  padding: 146px 14px 92px 18px;
 }
 
-.signup-page .input {
-    width: 100%;
-    height: 100px;
-    padding: 0 13px;
-    border: none;
-    border-radius: 8px;
-    outline: none;
-    font-family: inherit;
-    font-size: 22px;
+/* 이 페이지 박스 (로그인 페이지 CSS와 섞여도 이 값이 적용되도록 .login-box.find-box로 지정) */
+.signup-page .login-box.find-box {
+  padding-top: 101px;
+  min-height: 570px;
 }
 
-.signup-page .input::placeholder {
-    color: #6D6880;
+/* 제목, 안내 문구 */
+.signup-page .find-title {
+  font-size: 30px;
+  font-weight: 700;
+  color: #6b5d5a;
+  padding-left: 3px;
 }
 
-.signup-page .input:focus {
-    box-shadow: 0 0 0 3px #6A4BFF;
+.signup-page .find-desc {
+  font-size: 22px;
+  margin: 26px 0 24px 3px;
 }
 
-.signup-page .guest-link {
-    align-self: center;
-    margin-top: -8px;
-    color: #FFFFFF;
-    font-size: 18px;
-    text-decoration: underline;
-    text-underline-offset: 4px;
+/* 카카오 / 구글 버튼 */
+.signup-page .social-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 6px;
 }
 
-.signup-page .guest-link:hover {
-    color: #D9D2FF;
+.signup-page .social-btn {
+  width: 100%;
+  height: 80px;
+  border-radius: 10px;
+  font-size: 22px;
+  font-weight: 700;
+  font-family: inherit;
+  color: #111;
+  cursor: pointer;
+  transition: filter 0.2s, background 0.2s;
 }
 
-.signup-page .buttons {
-    display: flex;
-    justify-content: center;
-    gap: 14px;
-    margin-top: 55px;
+.signup-page .social-btn.kakao {
+  background: #ffe500;
+  border: 1px solid #8a7a00;
 }
 
-.signup-page .btn {
-    height: 72px;
-    padding: 0 6px;
-    min-width: 160px;
-    border: none;
-    border-radius: 36px;
-    background-color: #6A4BFF;
-    color: #FFFFFF;
-    font-family: inherit;
-    font-size: 28px;
-    cursor: pointer;
+.signup-page .social-btn.kakao:hover {
+  filter: brightness(0.96);
 }
 
-.signup-page .btn:hover {
-    background-color: #5536E8;
+.signup-page .social-btn.google {
+  background: transparent;
+  border: 1px solid var(--border);
 }
 
-.signup-page .main {
-    width: min(1200px, calc(100% - 48px));
+.signup-page .social-btn.google:hover {
+  background: rgba(33, 150, 243, 0.06);
 }
 
-@media (max-width: 768px) {
-    .signup-page .main {
-        width: calc(100% - 32px);
-    }
-
+/* 하단 문구 */
+.signup-page .signup-bottom {
+  text-align: center;
+  font-size: 22px;
+  margin-top: 36px;
 }
 
-.signup-page .main {
-    width: auto;
-}
-
-.signup-page .login-box {
-    width: 100%;
-    max-width: 600px;
-}
-
-@media (max-width: 1100px) {
-    .signup-page .main {
-        padding: 100px 24px 60px;
-    }
-
-    .signup-page .btn {
-        padding: 0 16px;
-        font-size: 24px;
-    }
-
-}
-
-@media (max-width: 768px) {
-    .signup-page .main {
-        padding: 32px 16px 40px;
-    }
-
-    .signup-page .login-box {
-        gap: 16px;
-        padding: 20px 16px 32px;
-        border-radius: 16px;
-    }
-
-    .signup-page .input {
-        height: 60px;
-        font-size: 17px;
-    }
-
-    .signup-page .guest-link {
-        margin-top: 0;
-        font-size: 15px;
-    }
-
-    .signup-page .buttons {
-        gap: 8px;
-        margin-top: 24px;
-    }
-
-    .signup-page .btn {
-        flex: 1;
-        min-width: 0;
-        height: 48px;
-        padding: 0 4px;
-        border-radius: 24px;
-        font-size: 15px;
-    }
-
+/* 모바일 대응 */
+@media (max-width: 520px) {
+  .signup-page .login-box.find-box {
+    padding: 60px 14px 50px;
+  }
 }

@@ -13,6 +13,13 @@ import OrderHistory from "./pages/OrderHistory";
 import Payment from "./pages/Payment";
 import PaymentSuccess from "./pages/PaymentSuccess";
 import PaymentFail from "./pages/PaymentFail";
+import Login from "./pages/Login";
+import FindId from "./pages/FindId";
+import FindPassword from "./pages/FindPassword";
+import CartPage from "./pages/CartPage";
+import CheckoutPage from "./pages/CheckoutPage";
+import OrderSummaryPage from "./pages/OrderSummaryPage";
+import PurchaseCompletePage from "./pages/PurchaseCompletePage";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SiteFooter from "./components/SiteFooter";
 import useIsMobile from "./hooks/useIsMobile";
@@ -40,6 +47,14 @@ function App() {
           {/* 토스페이먼츠 successUrl / failUrl */}
           <Route path="/payment/success" element={<PaymentSuccess />} />
           <Route path="/payment/fail" element={<PaymentFail />} />
+          {/* 새 화면 (로그인·아이디/비밀번호 찾기, 장바구니 → 주문 → 주문 요약 → 구매 완료) */}
+          <Route path="/login-new" element={<Login />} />
+          <Route path="/find-id" element={<FindId />} />
+          <Route path="/find-password" element={<FindPassword />} />
+          <Route path="/cart-new" element={<CartPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/order-summary" element={<OrderSummaryPage />} />
+          <Route path="/purchase-complete" element={<PurchaseCompletePage />} />
           {/* 푸터의 약관·정책 링크 (화면은 아직 없음) */}
           <Route path="/policy/:policy" element={<ComingSoon title="약관·정책" message="약관 화면은 준비 중이에요." />} />
           {/* 백엔드 API는 있지만 화면은 아직 없음 */}

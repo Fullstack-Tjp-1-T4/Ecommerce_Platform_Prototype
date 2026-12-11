@@ -1,46 +1,45 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import PageHeader from "../components/PageHeader";
-import "./Signup.css";
+import './Signup.css';
+import { Link } from 'react-router-dom';
 
-// 로그인 / 회원가입 화면 (로그인 기능은 아직 없음)
+type Provider = '카카오' | '구글';
+
 export default function Signup() {
-  const [userId, setUserId] = useState("");
-  const [password, setPassword] = useState("");
+  const handleSocialSignup = (provider: Provider) => {
+    // TODO: 실제 소셜 로그인(OAuth) 연동
+    alert(`${provider}로 회원가입을 진행합니다.`);
+  };
 
   return (
-    <>
-      <PageHeader />
-      <div className="signup-page">
-        <main className="main">
-          <form className="login-box" onSubmit={(e) => e.preventDefault()}>
-            <input
-              type="text"
-              className="input"
-              placeholder="아이디 입력"
-              value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-            />
-            <input
-              type="password"
-              className="input"
-              placeholder="비밀번호 입력"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+    <div className="signup-page">
+      <main className="login-wrap">
+        <h1 className="logo">
+          <Link to="/">로고</Link>
+        </h1>
 
-            <Link to="/cart" className="guest-link">
-              로그인 없이 게스트로 둘러보기 &rarr;
-            </Link>
+        <section className="login-box find-box">
+          <h2 className="find-title">회원가입 하기</h2>
+          <p className="find-desc">방법을 골라주세요</p>
 
-            <div className="buttons">
-              <button type="button" className="btn">아이디 찾기</button>
-              <button type="button" className="btn">비밀번호 찾기</button>
-              <button type="button" className="btn">회원가입</button>
-            </div>
-          </form>
-        </main>
-      </div>
-    </>
+          <div className="social-buttons">
+            <button
+              type="button"
+              className="social-btn kakao"
+              onClick={() => handleSocialSignup('카카오')}
+            >
+              카카오로 시작하기
+            </button>
+            <button
+              type="button"
+              className="social-btn google"
+              onClick={() => handleSocialSignup('구글')}
+            >
+              구글로 시작하기
+            </button>
+          </div>
+
+          <p className="signup-bottom">방법을 선택해주세요</p>
+        </section>
+      </main>
+    </div>
   );
 }

@@ -1,0 +1,200 @@
+/* ===== 로그인 페이지 ===== */
+
+/* 모든 규칙을 .login-page 안으로 한정해서 다른 페이지와 섞이지 않게 함 */
+.login-page {
+  --blue: #2196f3;
+  --blue-dark: #1a84d8;
+  --border: #5b8fe0;
+  --bg: #f7fafb;
+  --text: #111;
+  --muted: #666;
+  min-height: 100vh;
+  background: var(--bg);
+  font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  color: var(--text);
+}
+
+.login-page * {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.login-page .login-wrap {
+  width: 600px;
+  max-width: calc(100% - 32px);
+  margin: 0 auto;
+  padding-top: 40px;
+}
+
+/* 로고 */
+.login-page .logo {
+  text-align: center;
+  font-size: 44px;
+  font-weight: 400;
+  line-height: 1;
+  margin-bottom: 26px;
+}
+
+/* 파란 테두리 박스 */
+.login-page .login-box {
+  border: 1px solid var(--blue);
+  border-radius: 20px;
+  padding: 146px 14px 92px 18px;
+}
+
+/* 입력칸 */
+.login-page .fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 6px;
+}
+
+.login-page .fields input {
+  width: 100%;
+  height: 70px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  font-size: 22px;
+  font-family: inherit;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.login-page .fields input::placeholder {
+  color: var(--muted);
+}
+
+.login-page .fields input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.15);
+}
+
+/* 로그인 상태 유지 */
+.login-page .keep-login {
+  display: inline-flex;
+  align-items: center;
+  gap: 13px;
+  margin-top: 40px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.login-page .keep-login input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.login-page .keep-login .circle {
+  width: 49px;
+  height: 49px;
+  border-radius: 50%;
+  border: 2px solid var(--blue);
+  background: transparent;
+  position: relative;
+  transition: background 0.2s;
+}
+
+.login-page .keep-login input:checked + .circle {
+  background: var(--blue);
+}
+
+.login-page .keep-login input:checked + .circle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: 10px;
+  height: 18px;
+  border: solid #fff;
+  border-width: 0 3px 3px 0;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.login-page .keep-login input:focus-visible + .circle {
+  box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.3);
+}
+
+.login-page .keep-login .label-text {
+  font-size: 22px;
+}
+
+/* 에러 메시지 */
+.login-page .error {
+  color: #e53935;
+  font-size: 15px;
+  margin-top: 8px;
+}
+
+.login-page .error:empty {
+  display: none;
+}
+
+/* 로그인 버튼 */
+.login-page .buttons {
+  display: flex;
+  justify-content: center;
+  padding-right: 4px;
+  margin-top: 32px;
+}
+
+.login-page .btn {
+  height: 60px;
+  border: none;
+  border-radius: 8px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 30px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.login-page .btn:hover {
+  background: var(--blue-dark);
+}
+
+.login-page .btn-main {
+  width: 279px;
+}
+
+/* 하단 링크 */
+.login-page .links {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 72px 0 70px;
+}
+
+.login-page .links a {
+  color: var(--muted);
+  font-size: 16px;
+  text-decoration: none;
+}
+
+.login-page .links a:hover {
+  color: var(--blue);
+  text-decoration: underline;
+}
+
+/* 모바일 대응 */
+@media (max-width: 520px) {
+  .login-page .login-box {
+    padding: 60px 14px 50px;
+  }
+  .login-page .fields input,
+  .login-page .keep-login .label-text {
+    font-size: 18px;
+  }
+  .login-page .btn {
+    font-size: 24px;
+  }
+  .login-page .links {
+    padding: 8px 16px 0;
+  }
+}

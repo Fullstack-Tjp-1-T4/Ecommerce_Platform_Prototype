@@ -11,15 +11,17 @@ export default function PaymentFail() {
   const message = params.get("message") || "결제가 정상적으로 처리되지 않았습니다.";
   const code = params.get("code");
 
-  // 같은 금액으로 결제 페이지에 돌아가기 (처음 한 번만 계산)
-  const [retryPath] = useState(() => {
-    const pending = readPendingPayment();
-    return pending ? `/payment?total=${pending.amount + pending.coupon}&coupon=${pending.coupon}` : "/payment";
-  });
+  // 다시 결제하기 (docs/frontend-payment-guide.md 5장·6장, 처음 한 번만 계산)
+  //   백엔드 주문이 있으면 아직 결제 대기(PENDING)라 저장값을 남겨 두고 같은 주문으로 다시 결제
+  //     (주문 요약에서 결제했으면 /order-summary, 주문서에서 결제했으면 /payment)
+  //   백엔드 주문이 없으면 주문서로 돌아가 새로 주문
+  const [pending] = useState(readPendingPayment);
+  const keepOrder = pending?.orderId != null;
+  const retryPath = !keepOrder ? "/order" : pending?.items?.length ? "/order-summary" : "/payment";
 
   useEffect(() => {
-    clearPendingPayment();
-  }, []);
+    if (!keepOrder) clearPendingPayment();
+  }, [keepOrder]);
 
   return (
     <>
