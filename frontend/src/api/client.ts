@@ -30,9 +30,13 @@ export class ApiError extends Error {
 export const ERROR_CODE = {
     CATEGORY_NOT_FOUND: "CATEGORY_001",
     GROUP_BUY_001: "GROUP_BUY_001",
+    GROUP_BUY_NOT_FOUND: "GROUP_BUY_001",          // 404 공동구매 없음
     GROUP_BUY_002: "GROUP_BUY_002",
     GROUP_BUY_TARGET_OVER_LIMIT: "GROUP_BUY_003",  // 목표 인원 > 한정 수량
-    GROUP_BUY_NOT_JOINABLE: "GROUP_BUY_004",       // 참여할 수 없는 공동구매
+    GROUP_BUY_NOT_JOINABLE: "GROUP_BUY_004",       // 400 참여할 수 없는 공동구매 (모집 중 아님·기간 밖·마감)
+    GROUP_BUY_ALREADY_OPEN: "GROUP_BUY_005",       // 409 이미 모집 중인 공동구매가 있음
+    GROUP_BUY_INVALID_MAX_PER_MEMBER: "GROUP_BUY_006", // 400 1인당 최대 수량이 1 미만이거나 한정 수량 ÷ 목표 인원(내림)보다 큼
+    GROUP_BUY_PER_MEMBER_LIMIT_EXCEEDED: "GROUP_BUY_007", // 409 1인당 구매 가능 수량 초과 (이미 결제한 수량 포함)
     REVIEW_DUPLICATED: "REVIEW_002",               // 409 같은 주문 상품으로 이미 리뷰를 씀
     REVIEW_NOT_ALLOWED: "REVIEW_003",              // 400 구매 확정한 본인 주문 상품이 아님
     INVALID_INPUT: "COMMON_001",                   // 400 입력값 오류 (message에 이유가 옴)
@@ -45,13 +49,21 @@ export const ERROR_CODE = {
     IMAGE_SIZE_EXCEEDED: "PRODUCT_003",            // 400 이미지 크기 초과 (장당 5MB)
     REVIEW_NOT_FOUND: "REVIEW_001",                // 404 리뷰 없음 (이미 삭제됨)
     NOT_REVIEW_WRITER: "REVIEW_004",               // 403 본인 리뷰만 수정·삭제 가능
+    MEMBER_NOT_FOUND: "MEMBER_002",                // 404 회원 없음 (탈퇴 회원 포함)
+    NICKNAME_DUPLICATED: "MEMBER_003",             // 409 이미 사용 중인 닉네임
+    PASSWORD_MISMATCH: "MEMBER_004",               // 400 현재 비밀번호 불일치
+    ADMIN_CANNOT_WITHDRAW: "MEMBER_005",           // 400 관리자 계정은 탈퇴 불가
 } as const;
 
 // 화면에 보여줄 안내 문구 (없는 코드는 백엔드 message를 그대로 사용)
 const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.CATEGORY_NOT_FOUND]: "카테고리가 없는 상품입니다.",
-    [ERROR_CODE.GROUP_BUY_TARGET_OVER_LIMIT]: "목표 인원이 한정 수량보다 많아요.",
-    [ERROR_CODE.GROUP_BUY_NOT_JOINABLE]: "참여할 수 없는 공동구매예요.",
+    [ERROR_CODE.GROUP_BUY_NOT_FOUND]: "공동구매를 찾을 수 없어요.",
+    [ERROR_CODE.GROUP_BUY_TARGET_OVER_LIMIT]:"목표 인원이 한정 수량보다 많아요.",
+    [ERROR_CODE.GROUP_BUY_NOT_JOINABLE]: "지금은 참여할 수 없는 공동구매예요. 모집이 끝났거나 아직 시작 전이에요.",
+    [ERROR_CODE.GROUP_BUY_ALREADY_OPEN]: "이 상품은 이미 모집 중인 공동구매가 있어요.",
+    [ERROR_CODE.GROUP_BUY_INVALID_MAX_PER_MEMBER]: "1인당 최대 수량은 1개 이상, 한정 수량 ÷ 목표 인원(내림) 이하로 정해 주세요.",
+    [ERROR_CODE.GROUP_BUY_PER_MEMBER_LIMIT_EXCEEDED]: "1인당 구매할 수 있는 수량을 넘었어요. 이미 결제한 수량을 포함해 수량을 줄여 주세요.",
     [ERROR_CODE.REVIEW_DUPLICATED]: "이미 리뷰를 작성한 주문 상품이에요.",
     [ERROR_CODE.REVIEW_NOT_ALLOWED]: "구매 확정한 본인 주문 상품만 리뷰를 쓸 수 있어요. (취소됐거나 아직 구매 확정 전인 주문은 쓸 수 없어요)",
     [ERROR_CODE.TOKEN_EXPIRED]: "로그인이 만료됐어요. 다시 로그인해 주세요.",
@@ -64,6 +76,10 @@ const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.IMAGE_SIZE_EXCEEDED]: "사진은 장당 5MB까지 올릴 수 있어요.",
     [ERROR_CODE.REVIEW_NOT_FOUND]: "이미 삭제된 리뷰예요.",
     [ERROR_CODE.NOT_REVIEW_WRITER]: "본인이 쓴 리뷰만 수정·삭제할 수 있어요.",
+    [ERROR_CODE.MEMBER_NOT_FOUND]: "회원 정보를 찾을 수 없어요. 다시 로그인해 주세요.",
+    [ERROR_CODE.NICKNAME_DUPLICATED]: "이미 사용 중인 닉네임이에요.",
+    [ERROR_CODE.PASSWORD_MISMATCH]: "현재 비밀번호가 일치하지 않아요.",
+    [ERROR_CODE.ADMIN_CANNOT_WITHDRAW]: "관리자 계정은 탈퇴할 수 없어요.",
     // COMMON_001은 백엔드 message에 "필드: 이유"가 담겨 오므로 그대로 보여줌
 };
 
@@ -76,13 +92,31 @@ const STATUS_MESSAGES: Record<number, string> = {
     409: "이미 처리된 요청이에요.",
 };
 
-// COMMON_001 message: "content: 리뷰 내용을 입력해 주세요., rating: 평점은 1~5 사이로…"
+// COMMON_001 message: 칸마다 "필드: 이유"를 " / "로 이어 붙임 (백엔드 GlobalExceptionHandler.FIELD_ERROR_DELIMITER)
+//   예: "content: 리뷰 내용을 입력해 주세요. / rating: 평점은 1~5 사이로…"
+const FIELD_ERROR_DELIMITER = " / ";
+const FIELD_PREFIX = /^([\w.[\]]+): /;
+
 // → 영어 필드명은 빼고 "리뷰 내용을 입력해 주세요. / 평점은 1~5 사이로…"
 function formatInvalidInput(message: string) {
     return message
-        .split(", ")
-        .map((part) => part.replace(/^[\w.[\]]+: /, ""))
-        .join(" / ");
+        .split(FIELD_ERROR_DELIMITER)
+        .map((part) => part.replace(FIELD_PREFIX, ""))
+        .join(FIELD_ERROR_DELIMITER);
+}
+
+// COMMON_001을 입력칸별로 나눔: { nickname: "닉네임은 1~20자로…", phone: "전화번호 형식이…" }
+// 필드명이 없는 부분(예: 파라미터 검증)은 "" 키로 모음
+export function getFieldErrors(error: unknown): Record<string, string> {
+    if (!(error instanceof ApiError) || error.code !== ERROR_CODE.INVALID_INPUT) return {};
+    const result: Record<string, string> = {};
+    for (const part of error.message.split(FIELD_ERROR_DELIMITER)) {
+        const m = part.match(FIELD_PREFIX);
+        const key = m ? m[1] : "";
+        const text = m ? part.slice(m[0].length) : part;
+        result[key] = result[key] ? `${result[key]} / ${text}` : text;
+    }
+    return result;
 }
 
 // overrides: 같은 코드라도 화면마다 문구가 다를 때 (예: AUTH_004 → 상품 등록에서는 "관리자만…")
@@ -106,11 +140,15 @@ export function getAccessToken(): string | null {
     }
 }
 
+// 예시 데이터(mock) 모드에서 "나"로 보는 회원 id (로그인 화면이 없어서 토큰 없이도 내 리뷰 수정·삭제를 확인할 수 있게)
+export const MOCK_MY_MEMBER_ID = 1;
+
 // 로그인한 회원 id: 토큰(JWT)의 sub 값 (백엔드가 memberId를 넣어 줌). 로그인 안 했으면 null
 // 화면에서 "내 리뷰"인지 가려 수정·삭제 버튼을 보여줄 때만 씀 (실제 권한 확인은 백엔드가 함)
+// mock 모드이고 토큰이 없으면 MOCK_MY_MEMBER_ID
 export function getMyMemberId(): number | null {
     const token = getAccessToken();
-    if (!token) return null;
+    if (!token) return USE_MOCK ? MOCK_MY_MEMBER_ID : null;
     try {
         const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
         const { sub } = JSON.parse(atob(payload)) as { sub?: string };
@@ -127,15 +165,30 @@ export function isAbortError(error: unknown) {
 
 type QueryParams = Record<string, string | number | boolean | undefined | null>;
 
+// 로그아웃·비밀번호 변경·탈퇴 뒤: 두 토큰 모두 삭제 (frontend-auth-guide 5장)
+export function clearTokens() {
+    try {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem("refreshToken");
+    } catch {
+        // 저장소를 못 쓰는 환경이면 지울 것도 없음
+    }
+}
+
 // GET 요청: 값이 비어 있는 파라미터는 보내지 않고, 응답 { success, code, message, data } 에서 data만 돌려줌
-export async function apiGet<T>(path: string, params: QueryParams = {}, signal?: AbortSignal): Promise<T> {
+// auth: true면 로그인 토큰을 붙임 (내 정보처럼 로그인이 필요한 조회). 공개 조회는 붙이지 않음
+export async function apiGet<T>(path: string, params: QueryParams = {}, signal?: AbortSignal, options: { auth?: boolean } = {}): Promise<T> {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
         if (value !== undefined && value !== null && value !== "") query.set(key, String(value));
     }
     const qs = query.toString();
 
-    const res = await fetch(`${API_BASE_URL}${path}${qs ? `?${qs}` : ""}`, { signal });
+    const token = options.auth ? getAccessToken() : null;
+    const res = await fetch(`${API_BASE_URL}${path}${qs ? `?${qs}` : ""}`, {
+        signal,
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
     // 에러 본문이 JSON이 아니어도 status로 처리할 수 있게 함
     const body = (await res.json().catch(() => null)) as Partial<ApiResponse<T>> | null;
 
@@ -184,7 +237,8 @@ export async function apiPostForm<T>(path: string, form: FormData, signal?: Abor
 
 export const apiPost =<T>(path: string, body: unknown, signal?: AbortSignal) => apiSend<T>("POST", path, body, signal);
 export const apiPatch = <T>(path: string, body: unknown, signal?: AbortSignal) => apiSend<T>("PATCH", path, body, signal);
-export const apiDelete = <T>(path: string, signal?: AbortSignal) => apiSend<T>("DELETE", path, undefined, signal);
+// body: 회원 탈퇴처럼 DELETE에 JSON 본문이 필요할 때 (fetch는 DELETE에도 body를 그대로 보냄)
+export const apiDelete = <T>(path: string, body?: unknown, signal?: AbortSignal) => apiSend<T>("DELETE", path, body, signal);
 
 // 백엔드 공통 응답: 실제 내용은 data 안에 있음
 export type ApiResponse<T> = {
