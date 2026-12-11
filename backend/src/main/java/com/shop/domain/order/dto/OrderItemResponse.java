@@ -20,10 +20,12 @@ public record OrderItemResponse(
         int quantity,
         @Schema(description = "주문 당시 상품 1개 가격 (원)")
         int itemPrice,
-        @Schema(description = "주문 당시 1인당 배송비 (원)")
+        @Schema(description = "주문 당시 1인당 배송비 (원, 그때 인원 구간의 배송비)")
         int shippingFee,
-        @Schema(description = "이 줄 금액 = itemPrice × quantity + shippingFee")
+        @Schema(description = "이 줄 결제 금액 = itemPrice × quantity + shippingFee")
         int amount,
+        @Schema(description = "환불한 배송비 차액 (원). 목표 달성 마감 때 확정 배송비보다 더 낸 만큼, 환불 전이면 0")
+        int shippingRefundAmount,
         @Schema(description = "ORDERED(주문됨) / CANCELED(취소·환불됨)")
         OrderItemStatus status,
         @Schema(description = "공동구매 상태 OPEN / SUCCESS / FAILED")
@@ -38,7 +40,7 @@ public record OrderItemResponse(
         Product product = groupBuy.getProduct();
         return new OrderItemResponse(item.getId(), groupBuy.getId(), product.getId(), product.getName(),
                 product.getThumbnailUrl(), item.getQuantity(), item.getItemPrice(), item.getShippingFee(),
-                item.getAmount(), item.getStatus(), groupBuy.getStatus(), groupBuy.getShippingStatus(),
+                item.getAmount(), item.getShippingRefundAmount(), item.getStatus(), groupBuy.getStatus(), groupBuy.getShippingStatus(),
                 groupBuy.getDeliveredAt());
     }
 }

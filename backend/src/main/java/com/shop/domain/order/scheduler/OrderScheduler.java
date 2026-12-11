@@ -33,8 +33,9 @@ public class OrderScheduler {
     /**
      * 1분마다: 마감 시각이 지났거나 한정 수량이 다 팔린 공동구매를 마감(목표 인원 이상 SUCCESS, 미달 FAILED)하고,
      * (매진은 결제 승인 때 바로 마감되므로 여기서는 그 전에 다 팔린 데이터 등을 처리하는 보조 역할)
-     * FAILED 공동구매의 결제 완료 주문을 자동 환불한다.
-     * 환불이 실패한 상품은 재시도 간격(기본 10분)이 지난 뒤 다시 시도하고, 최대 횟수(기본 5번)를 넘기면 대상에서 빠진다.
+     * FAILED 공동구매의 결제 완료 주문을 자동 환불하고, SUCCESS 공동구매에서 확정 배송비보다 더 낸 참여자에게
+     * 차액만 부분 환불한다. 환불이 실패한 상품은 재시도 간격(기본 10분)이 지난 뒤 다시 시도하고,
+     * 최대 횟수(기본 5번)를 넘기면 대상에서 빠진다. (두 환불 모두 같은 규칙)
      */
     @Scheduled(cron = "${app.order.close-cron:0 * * * * *}")
     public void closeGroupBuysAndRefund() {
@@ -53,6 +54,15 @@ public class OrderScheduler {
                 String code = e instanceof RefundFailedException refundFailed
                         ? refundFailed.getTossCode() : e.getClass().getSimpleName();
                 log.warn("자동 환불 실패 (재시도 간격이 지난 뒤 다시 시도): orderItemId={}, code={}", orderItemId, code);
+            }
+        }
+        for (Long orderItemId : paymentService.findShippingRefundTargetIds()) {
+            try {
+                paymentService.refundShippingDifference(orderItemId, LocalDateTime.now(clock));
+            } catch (RuntimeException e) {
+                String code = e instanceof RefundFailedException refundFailed
+                        ? refundFailed.getTossCode() : e.getClass().getSimpleName();
+                log.warn("배송비 차액 환불 실패 (재시도 간격이 지난 뒤 다시 시도): orderItemId={}, code={}", orderItemId, code);
             }
         }
     }

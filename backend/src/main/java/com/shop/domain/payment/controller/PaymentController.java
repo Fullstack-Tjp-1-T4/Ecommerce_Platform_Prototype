@@ -47,7 +47,8 @@ public class PaymentController {
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
                     description = "PAYMENT_002 이미 처리된 결제 / ORDER_002 남은 수량 부족 / "
-                            + "GROUP_BUY_007 1인당 최대 구매 수량 초과",
+                            + "GROUP_BUY_007 1인당 최대 구매 수량 초과 / "
+                            + "ORDER_009 참여 인원이 줄어 인원 구간 배송비가 주문 때보다 올라감 (새로 주문 필요)",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
                     description = "PAYMENT_003 토스 결제 승인 실패 (메시지에 토스 사유 포함)",

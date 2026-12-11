@@ -118,11 +118,11 @@ class DevOrderReviewInitializerTest {
         assertThat(rows).extracting(r -> r.get("email") + "|" + r.get("name") + "|" + r.get("order_status") + "|"
                 + r.get("item_status") + "|" + r.get("total_price") + "|" + r.get("pay_status") + "|" + r.get("amount"))
                 .containsExactlyInAnyOrder(
-                        "user1@test.com|시카 진정 크림|PAID|ORDERED|36000|DONE|36000",
+                        "user1@test.com|시카 진정 크림|PAID|ORDERED|34700|DONE|34700",
                         "user1@test.com|무쇠 주물 냄비|CONFIRMED|ORDERED|149000|DONE|149000",
                         "user2@test.com|무쇠 주물 냄비|PAID|ORDERED|149000|DONE|149000",
                         "user3@test.com|무쇠 주물 냄비|CONFIRMED|ORDERED|149000|DONE|149000",
-                        "user3@test.com|구형 블루투스 스피커|CANCELED|CANCELED|48000|CANCELED|48000");
+                        "user3@test.com|구형 블루투스 스피커|CANCELED|CANCELED|50300|CANCELED|50300");
         for (Map<String, Object> row : rows) {
             assertThat((String) row.get("payment_key")).startsWith("DEV-SEED-ORD");
             LocalDateTime createdAt = ((Timestamp) row.get("created_at")).toLocalDateTime();

@@ -5,6 +5,7 @@ import com.shop.domain.cart.repository.CartItemRepository;
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.entity.ShippingStatus;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.member.repository.MemberRepository;
@@ -166,19 +167,35 @@ public class DevCatalogInitializer {
 
     /**
      * 공동구매를 만들고 참여 인원·판매 수량을 시연 값으로 넣는다 (주문 없이 JDBC로 직접).
-     * 1인당 최대 구매 수량은 등록 규칙의 상한 floor(한정 수량 / 목표 인원)을 쓴다.
+     * 1인당 최대 구매 수량은 등록 규칙의 상한 floor(한정 수량 / 목표 인원)을, 구간 배송비는 demoShippingFeeTiers를 쓴다.
      */
     private GroupBuy groupBuy(Product product, String country, int itemPrice, int totalShippingFee,
                               int soloShippingFee, int targetCount, int maxCount,
                               int participantCount, int currentCount,
                               LocalDateTime startAt, LocalDateTime endAt) {
         GroupBuy groupBuy = groupBuyRepository.saveAndFlush(GroupBuy.create(product, country, itemPrice,
-                totalShippingFee, soloShippingFee, targetCount, maxCount,
-                GroupBuy.maxAllowedPerMember(maxCount, targetCount), startAt, endAt));
+                totalShippingFee, soloShippingFee, demoShippingFeeTiers(totalShippingFee, soloShippingFee),
+                targetCount, maxCount, GroupBuy.maxAllowedPerMember(maxCount, targetCount), startAt, endAt));
         jdbcTemplate.update("update group_buy set participant_count = ?, current_count = ? where group_buy_id = ?",
                 participantCount, currentCount, groupBuy.getId());
         entityManager.refresh(groupBuy);
         return groupBuy;
+    }
+
+    /**
+     * 시연용 인원 구간 배송비: 배송비 총액을 8명 / 12명 / 20명이 나눈 값(100원 단위 올림)을 각 구간에 쓰고,
+     * 개별 배송비보다 비싸지 않게 한다. 인원이 많은 구간일수록 같거나 낮다.
+     * 예: 총액 190,000원 → 23,800 / 15,900 / 9,500원
+     */
+    static ShippingFeeTiers demoShippingFeeTiers(int totalShippingFee, int soloShippingFee) {
+        return new ShippingFeeTiers(demoTierFee(totalShippingFee, 8, soloShippingFee),
+                demoTierFee(totalShippingFee, 12, soloShippingFee),
+                demoTierFee(totalShippingFee, ShippingFeeTiers.TIER3_MIN_PARTICIPANTS, soloShippingFee));
+    }
+
+    private static int demoTierFee(int totalShippingFee, int people, int soloShippingFee) {
+        int perPerson = (totalShippingFee + people - 1) / people;
+        return Math.min(soloShippingFee, (perPerson + 99) / 100 * 100);
     }
 
     /** 마감 처리(목표 달성이면 SUCCESS, 미달이면 FAILED) 후 배송 단계를 순서대로 바꾼다 */

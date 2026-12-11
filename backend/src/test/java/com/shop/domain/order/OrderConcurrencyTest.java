@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,6 +15,7 @@ import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.exception.GroupBuyErrorCode;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.member.entity.Member;
@@ -26,6 +28,7 @@ import com.shop.domain.order.entity.OrderStatus;
 import com.shop.domain.order.exception.OrderErrorCode;
 import com.shop.domain.order.repository.OrderItemRepository;
 import com.shop.domain.order.repository.OrderRepository;
+import com.shop.domain.order.service.GroupBuyStatusService;
 import com.shop.domain.order.service.OrderService;
 import com.shop.domain.payment.client.TossPaymentResponse;
 import com.shop.domain.payment.client.TossPaymentsClient;
@@ -57,6 +60,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ActiveProfilesResolver;
@@ -142,6 +146,12 @@ class OrderConcurrencyTest {
 
     @Autowired
     PaymentService paymentService;
+
+    @Autowired
+    GroupBuyStatusService groupBuyStatusService;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
 
     /** 서비스와 같은 공통 시계(ClockConfig). 테스트 데이터의 시각도 이 시계 기준으로 만든다. */
     @Autowired
@@ -236,6 +246,81 @@ class OrderConcurrencyTest {
         assertThat(countOrders(OrderStatus.FAILED)).isEqualTo(3);
         verify(tossPaymentsClient, times(2)).confirm(anyString(), anyString(), anyLong(), anyString());
         verify(tossPaymentsClient, never()).cancel(anyString(), anyString(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("S15. 구간 경계 직전(8명)에 새 회원 3명이 동시에 결제해도 모두 승인되고(구간은 내려가기만 함) 인원 11명, "
+            + "마감 확정 배송비 10~19명 구간, 더 낸 3명에게 차액만 환불")
+    void tierBoundaryUnderConcurrentConfirms() throws Exception {
+        LocalDateTime now = LocalDateTime.now(clock);
+        GroupBuy groupBuy = groupBuyRepository.save(GroupBuy.create(product, "미국", ITEM_PRICE, TOTAL_SHIPPING_FEE,
+                12_000, new ShippingFeeTiers(12_000, 9_000, 6_000), 2, 100, 50, now.minusDays(1), now.plusDays(1)));
+        jdbcTemplate.update("update group_buy set participant_count = 8 where group_buy_id = ?", groupBuy.getId());
+        List<Callable<Object>> tasks = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            Member member = member("tier" + i);
+            OrderCreateResponse order = createOrder(member, groupBuy, 1);
+            assertThat(order.totalPrice()).isEqualTo(ITEM_PRICE + 12_000); // 주문할 때 9번째 기준
+            tasks.add(confirmTask(member, order));
+        }
+
+        List<Object> outcomes = runAtOnce(tasks);
+
+        assertThat(outcomes).containsOnly("OK");
+        assertThat(reload(groupBuy).getParticipantCount()).isEqualTo(11);
+        assertThat(groupBuyStatusService.close(groupBuy.getId(), now.plusDays(2))).contains(GroupBuyStatus.SUCCESS);
+        assertThat(reload(groupBuy).getFinalShippingFee()).isEqualTo(9_000);
+
+        List<Long> targets = paymentService.findShippingRefundTargetIds();
+        assertThat(targets).hasSize(3);
+        for (Long itemId : targets) {
+            assertThat(paymentService.refundShippingDifference(itemId, now.plusDays(2))).isTrue();
+        }
+        assertThat(paymentService.findShippingRefundTargetIds()).isEmpty();
+        verify(tossPaymentsClient, times(3)).cancel(anyString(), anyString(), eq(3_000L), anyString());
+    }
+
+    @Test
+    @DisplayName("S15-2. 기존 참여자 8명이 실제로 1구간(12,000원)으로 결제한 뒤 새 회원 3명이 동시에 결제하면, "
+            + "마감 확정 9,000원으로 11명 모두 3,000원씩 차액 환불 (기존 참여자 포함)")
+    void allParticipantsGetShippingRefund() throws Exception {
+        LocalDateTime now = LocalDateTime.now(clock);
+        GroupBuy groupBuy = groupBuyRepository.save(GroupBuy.create(product, "미국", ITEM_PRICE, TOTAL_SHIPPING_FEE,
+                12_000, new ShippingFeeTiers(12_000, 9_000, 6_000), 2, 100, 50, now.minusDays(1), now.plusDays(1)));
+        for (int i = 0; i < 8; i++) { // 1~8번째 참여자: 모두 10명 미만 구간
+            Member early = member("early" + i);
+            OrderCreateResponse order = createOrder(early, groupBuy, 1);
+            assertThat(order.totalPrice()).isEqualTo(ITEM_PRICE + 12_000);
+            assertThat(confirmTask(early, order).call()).isEqualTo("OK");
+        }
+        assertThat(reload(groupBuy).getParticipantCount()).isEqualTo(8);
+        List<Callable<Object>> tasks = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            Member member = member("late" + i);
+            OrderCreateResponse order = createOrder(member, groupBuy, 1); // 9번째 기준이라 12,000원
+            assertThat(order.totalPrice()).isEqualTo(ITEM_PRICE + 12_000);
+            tasks.add(confirmTask(member, order));
+        }
+
+        List<Object> outcomes = runAtOnce(tasks);
+
+        assertThat(outcomes).containsOnly("OK");
+        assertThat(reload(groupBuy).getParticipantCount()).isEqualTo(11);
+        assertThat(groupBuyStatusService.close(groupBuy.getId(), now.plusDays(2))).contains(GroupBuyStatus.SUCCESS);
+        assertThat(reload(groupBuy).getFinalShippingFee()).isEqualTo(9_000);
+
+        List<Long> targets = paymentService.findShippingRefundTargetIds();
+        assertThat(targets).hasSize(11);
+        for (Long itemId : targets) {
+            assertThat(paymentService.refundShippingDifference(itemId, now.plusDays(2))).isTrue();
+        }
+        assertThat(paymentService.findShippingRefundTargetIds()).isEmpty();
+        assertThat(orderItemRepository.findAll()).hasSize(11)
+                .allSatisfy(item -> assertThat(item.getShippingRefundAmount()).isEqualTo(3_000));
+        assertThat(paymentRepository.findAll()).hasSize(11)
+                .allSatisfy(payment -> assertThat(payment.getStatus()).isEqualTo(PaymentStatus.PARTIAL_CANCELED));
+        assertThat(countOrders(OrderStatus.PAID)).isEqualTo(11);
+        verify(tossPaymentsClient, times(11)).cancel(anyString(), anyString(), eq(3_000L), anyString());
     }
 
     @Test
@@ -469,6 +554,7 @@ class OrderConcurrencyTest {
     private GroupBuy openGroupBuy(int targetCount, int maxCount) {
         LocalDateTime now = LocalDateTime.now(clock);
         return groupBuyRepository.save(GroupBuy.create(product, "미국", ITEM_PRICE, TOTAL_SHIPPING_FEE, 12_000,
+                ShippingFeeTiers.flat((TOTAL_SHIPPING_FEE + targetCount - 1) / targetCount),
                 targetCount, maxCount, GroupBuy.maxAllowedPerMember(maxCount, targetCount),
                 now.minusDays(1), now.plusDays(1)));
     }

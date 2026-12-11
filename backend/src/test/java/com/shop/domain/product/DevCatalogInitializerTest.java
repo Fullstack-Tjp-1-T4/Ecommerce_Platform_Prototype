@@ -11,6 +11,7 @@ import com.shop.domain.cart.repository.CartItemRepository;
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.member.entity.Member;
@@ -131,9 +132,16 @@ class DevCatalogInitializerTest {
         mockMvc.perform(get("/api/products").param("keyword", "핸드드립"))
                 .andExpect(jsonPath("$.data.totalElements").value(1))
                 .andExpect(jsonPath("$.data.content[0].groupBuy.status").value("OPEN"));
-        // 상세 화면 예시: 개별 38,000원 → 1인 9,500원
+        // 상세 화면 예시: 개별 38,000원, 구간 23,800 / 15,900 / 9,500원. 지금 6명이라 7번째 참여자는 23,800원,
+        // 4명 더 모이면(10명) 15,900원
         mockMvc.perform(get("/api/products").param("keyword", "피규어"))
-                .andExpect(jsonPath("$.data.content[0].groupBuy.perPersonShippingFee").value(9500));
+                .andExpect(jsonPath("$.data.content[0].groupBuy.perPersonShippingFee").value(23800))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.shippingFeeTiers[0].shippingFee").value(23800))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.shippingFeeTiers[1].shippingFee").value(15900))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.shippingFeeTiers[2].shippingFee").value(9500))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.nextTierParticipantsNeeded").value(4))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.nextTierShippingFee").value(15900))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.finalShippingFee").doesNotExist());
     }
 
     @Test
@@ -229,6 +237,30 @@ class DevCatalogInitializerTest {
         });
         assertThat(jdbcTemplate.queryForObject("select count(*) from cart_item c join group_buy g"
                 + " on c.group_buy_id = g.group_buy_id where c.quantity > g.max_per_member", Long.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("8. 인원 구간 배송비: 모든 공동구매가 구간1 ≥ 구간2 ≥ 구간3 ≤ 개별 배송비, 목표 달성 공동구매는 최종 인원 구간으로 확정")
+    void shippingFeeTiersFollowRule() {
+        saveUser1();
+        seed();
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("select solo_shipping_fee, shipping_fee_tier1,"
+                + " shipping_fee_tier2, shipping_fee_tier3, final_shipping_fee, status, participant_count from group_buy");
+        assertThat(rows).hasSize(10).allSatisfy(row -> {
+            ShippingFeeTiers tiers = new ShippingFeeTiers(((Number) row.get("shipping_fee_tier1")).intValue(),
+                    ((Number) row.get("shipping_fee_tier2")).intValue(),
+                    ((Number) row.get("shipping_fee_tier3")).intValue());
+            assertThat(tiers.isValid()).isTrue();
+            assertThat(tiers.tier1()).isLessThanOrEqualTo(((Number) row.get("solo_shipping_fee")).intValue());
+            Number finalFee = (Number) row.get("final_shipping_fee");
+            if ("SUCCESS".equals(row.get("status"))) {
+                assertThat(finalFee.intValue())
+                        .isEqualTo(tiers.feeFor(((Number) row.get("participant_count")).intValue()));
+            } else {
+                assertThat(finalFee).isNull();
+            }
+        });
     }
 
     private void seed() {
