@@ -28,6 +28,8 @@ import com.shop.domain.order.service.OrderService;
 import com.shop.domain.payment.client.TossPaymentResponse;
 import com.shop.domain.payment.client.TossPaymentsClient;
 import com.shop.domain.payment.dto.PaymentConfirmRequest;
+import com.shop.domain.payment.entity.PaymentStatus;
+import com.shop.domain.payment.exception.PaymentErrorCode;
 import com.shop.domain.payment.repository.PaymentLogRepository;
 import com.shop.domain.payment.repository.PaymentRepository;
 import com.shop.domain.payment.service.PaymentService;
@@ -234,6 +236,68 @@ class OrderConcurrencyTest {
         assertThat(result.getParticipantCount()).isEqualTo((int) paidMembers);
     }
 
+    @Test
+    @DisplayName("같은 paymentKey로 승인 요청 5건이 동시에 와도(새로고침·중복 클릭) 토스 승인은 1번, 결제 1건, 모두 같은 결과(200)")
+    void sameKeyConfirmedOnce() throws Exception {
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        Member member = member("buyer");
+        OrderCreateResponse order = createOrder(member, groupBuy, 1);
+        List<Callable<Object>> tasks = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            tasks.add(confirmTask(member, order));
+        }
+
+        List<Object> outcomes = runAtOnce(tasks);
+
+        assertThat(outcomes).hasSize(5).containsOnly("OK");
+        verify(tossPaymentsClient, times(1)).confirm(anyString(), anyString(), anyLong(), anyString());
+        assertThat(paymentRepository.count()).isEqualTo(1);
+        assertThat(reload(groupBuy).getCurrentCount()).isEqualTo(1);
+        assertThat(countOrders(OrderStatus.PAID)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("같은 주문에 취소와 승인이 동시에 와도 결과가 둘 중 하나로 맞는다: 승인 먼저면 승인 후 전액 환불, 취소 먼저면 토스 승인 없이 409 PAYMENT_002")
+    void cancelAndConfirmAtOnce() throws Exception {
+        given(tossPaymentsClient.cancel(anyString(), anyString(), any(), anyString()))
+                .willAnswer(invocation -> tossCanceled(invocation.getArgument(0)));
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        int pairs = 5;
+        List<Callable<Object>> tasks = new ArrayList<>();
+        List<OrderCreateResponse> orders = new ArrayList<>();
+        for (int i = 0; i < pairs; i++) {
+            Member member = member("buyer" + i);
+            OrderCreateResponse order = createOrder(member, groupBuy, 1);
+            orders.add(order);
+            tasks.add(confirmTask(member, order));
+            tasks.add(cancelTask(member, order));
+        }
+
+        List<Object> outcomes = runAtOnce(tasks);
+
+        int confirmed = 0;
+        for (int i = 0; i < pairs; i++) {
+            Object confirmOutcome = outcomes.get(i * 2);
+            assertThat(outcomes.get(i * 2 + 1)).isEqualTo("CANCELED"); // 취소는 언제나 성공 (PENDING 취소 또는 결제 후 환불)
+            Order saved = orderRepository.findById(orders.get(i).orderId()).orElseThrow();
+            assertThat(saved.getStatus()).isEqualTo(OrderStatus.CANCELED);
+            if ("OK".equals(confirmOutcome)) {
+                confirmed++;
+                assertThat(paymentRepository.findByOrderId(saved.getId()).orElseThrow().getStatus())
+                        .isEqualTo(PaymentStatus.CANCELED);
+            } else {
+                assertThat(confirmOutcome).isEqualTo(PaymentErrorCode.ALREADY_PROCESSED);
+                assertThat(paymentRepository.findByOrderId(saved.getId())).isEmpty();
+            }
+        }
+        // 승인된 만큼만 토스 승인·환불이 1번씩 불렸고, 판매 수량·인원은 모두 되돌려졌다
+        verify(tossPaymentsClient, times(confirmed)).confirm(anyString(), anyString(), anyLong(), anyString());
+        verify(tossPaymentsClient, times(confirmed)).cancel(anyString(), anyString(), any(), anyString());
+        GroupBuy result = reload(groupBuy);
+        assertThat(result.getCurrentCount()).isZero();
+        assertThat(result.getParticipantCount()).isZero();
+    }
+
     // ===== 도우미 =====
 
     /** 모든 작업을 스레드에 올려 두고 한 번에 출발시킨다. 결과는 성공이면 "OK", 비즈니스 예외면 그 ErrorCode */
@@ -275,6 +339,17 @@ class OrderConcurrencyTest {
         };
     }
 
+    private Callable<Object> cancelTask(Member member, OrderCreateResponse order) {
+        return () -> {
+            try {
+                orderService.cancelOrder(member.getId(), order.orderId(), null);
+                return "CANCELED";
+            } catch (CustomException e) {
+                return e.getErrorCode();
+            }
+        };
+    }
+
     private OrderCreateResponse createOrder(Member member, GroupBuy groupBuy, int quantity) {
         return orderService.createOrder(member.getId(), new OrderCreateRequest(
                 List.of(new OrderItemRequest(groupBuy.getId(), quantity)),
@@ -310,6 +385,11 @@ class OrderConcurrencyTest {
         productRepository.deleteAllInBatch();
         categoryRepository.deleteAllInBatch();
         memberRepository.deleteAllInBatch();
+    }
+
+    private static TossPaymentResponse tossCanceled(String paymentKey) {
+        OffsetDateTime now = OffsetDateTime.now();
+        return new TossPaymentResponse(paymentKey, null, "에어팟 맥스", "CANCELED", "카드", null, 0L, now, now);
     }
 
     private static TossPaymentResponse tossDone(String paymentKey, String orderId, long amount) {

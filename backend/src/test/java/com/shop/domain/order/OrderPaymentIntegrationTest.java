@@ -92,6 +92,7 @@ class OrderPaymentIntegrationTest {
     /** TossPaymentsClient가 통신 실패·5xx에 담는 사용자용 문구 (토스 URL·paymentKey 없음) */
     private static final String NETWORK_ERROR_MESSAGE = "결제 서비스와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.";
     private static final String SERVER_ERROR_MESSAGE = "결제 서비스에 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.";
+    private static final String NOT_CONFIGURED_MESSAGE = "결제 서비스 설정 오류로 결제를 진행할 수 없습니다. 관리자에게 문의해 주세요.";
 
     private static final String PASSWORD = "password123";
     private static final int ITEM_PRICE = 10_000;
@@ -264,6 +265,50 @@ class OrderPaymentIntegrationTest {
         confirmRequest(buyer, "pk-1", order, order.get("totalPrice").asInt())
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PAYMENT_002"));
+    }
+
+    @Test
+    @DisplayName("승인 요청 입력값 검증: paymentKey 빈 값·amount 0·orderId 65자 → 400 COMMON_001 (토스를 부르지 않고 주문은 PENDING 그대로)")
+    void confirmRequestValidation() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode order = createOrder(buyer, List.of(item(groupBuy, 1)));
+        int amount = order.get("totalPrice").asInt();
+
+        rawConfirm(buyer, Map.of("paymentKey", "", "orderId", orderNumber(order), "amount", amount))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"))
+                .andExpect(jsonPath("$.message").value("paymentKey: paymentKey를 입력해 주세요."));
+        rawConfirm(buyer, Map.of("paymentKey", "pk-1", "orderId", orderNumber(order), "amount", 0))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("amount: amount는 1 이상이어야 합니다."));
+        rawConfirm(buyer, Map.of("paymentKey", "pk-1", "orderId", "O".repeat(65), "amount", amount))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("orderId: orderId(주문 번호)가 너무 깁니다."));
+
+        verify(tossPaymentsClient, never()).confirm(anyString(), anyString(), anyLong(), anyString());
+        assertThat(orderStatus(order)).isEqualTo(OrderStatus.PENDING);
+    }
+
+    @Test
+    @DisplayName("토스 시크릿 키 미설정: 502 PAYMENT_003, 메시지에 설정 이름 없음, 보상 취소 없음, 주문 FAILED")
+    void secretKeyNotConfigured() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode order = createOrder(buyer, List.of(item(groupBuy, 1)));
+        willThrow(new TossPaymentsException(0, "SECRET_KEY_NOT_SET", NOT_CONFIGURED_MESSAGE, false))
+                .given(tossPaymentsClient).confirm(anyString(), anyString(), anyLong(), anyString());
+
+        confirmRequest(buyer, "pk-1", order, order.get("totalPrice").asInt())
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("PAYMENT_003"))
+                .andExpect(jsonPath("$.message").value("결제 승인에 실패했습니다. (" + NOT_CONFIGURED_MESSAGE + ")"));
+
+        verify(tossPaymentsClient, never()).getPayment(anyString());
+        verify(tossPaymentsClient, never()).cancel(anyString(), anyString(), any(), anyString());
+        assertThat(orderStatus(order)).isEqualTo(OrderStatus.FAILED);
+        assertThat(lastLog(order)).extracting(PaymentLog::getEvent, PaymentLog::getResultCode)
+                .containsExactly(PaymentEvent.FAIL, "SECRET_KEY_NOT_SET");
     }
 
     @Test
@@ -1175,6 +1220,13 @@ class OrderPaymentIntegrationTest {
         return mockMvc.perform(post("/api/payments/confirm").header(HttpHeaders.AUTHORIZATION, buyer.token())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json(Map.of("paymentKey", paymentKey, "orderId", orderNumber(order), "amount", amount))));
+    }
+
+    /** 승인 요청 본문을 그대로 보낸다 (입력값 검증용) */
+    private ResultActions rawConfirm(Buyer buyer, Map<String, Object> body) throws Exception {
+        return mockMvc.perform(post("/api/payments/confirm").header(HttpHeaders.AUTHORIZATION, buyer.token())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(body)));
     }
 
     /** 주문을 만들고 결제 승인까지 (PAID). paymentKey는 "pk-" + 주문 번호 */
