@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Image as ImageIcon, X } from "lucide-react";
 import { MobileHeader } from "./MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
-import { resolveImageUrl } from "../api/client";
+import SafeImage from "./SafeImage";
 
 export type ReviewTarget = {
   name: string;
@@ -184,13 +184,16 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
         <div className="flex flex-col gap-5 px-4 pt-4">
           {/* 상품 정보 */}
           <div className="flex items-center gap-3">
-            {target.image ? (
-              <img src={resolveImageUrl(target.image)} alt={target.name} className="w-14 h-14 rounded-lg object-cover" />
-            ) : (
-              <div className="w-14 h-14 rounded-lg bg-[#fde4f0] flex items-center justify-center text-[#6F9ACB]">
-                <ImageIcon size={22} />
-              </div>
-            )}
+            <SafeImage
+              src={target.image}
+              alt={target.name}
+              className="w-14 h-14 rounded-lg object-cover"
+              fallback={
+                <div className="w-14 h-14 rounded-lg bg-[#fde4f0] flex items-center justify-center text-[#6F9ACB]">
+                  <ImageIcon size={22} />
+                </div>
+              }
+            />
             <div>
               <p className="font-bold">{target.name}</p>
               <p className="text-xs text-[#6b6880]">구매 확정 · {target.date}</p>
@@ -221,13 +224,16 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
 
       <div className="flex gap-6 mt-6 items-start">
         <div className="flex-1 min-w-0">
-          {target.image ? (
-            <img src={resolveImageUrl(target.image)} alt={target.name} className="w-full aspect-[4/3] object-cover rounded-xl" />
-          ) : (
-            <div className="w-full aspect-[4/3] rounded-xl bg-[#dcfce7] flex items-center justify-center text-[#6F9ACB]">
-              <ImageIcon size={22} />
-            </div>
-          )}
+          <SafeImage
+            src={target.image}
+            alt={target.name}
+            className="w-full aspect-[4/3] object-cover rounded-xl"
+            fallback={
+              <div className="w-full aspect-[4/3] rounded-xl bg-[#dcfce7] flex items-center justify-center text-[#6F9ACB]">
+                <ImageIcon size={22} />
+              </div>
+            }
+          />
 
           <p className="mt-3 font-bold">{target.name}</p>
           <p className="text-xs text-[#6b6880]">구매 확정 · {target.date}</p>

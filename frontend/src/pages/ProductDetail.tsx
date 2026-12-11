@@ -7,6 +7,7 @@ import ComingSoon from "./ComingSoon";
 import { MobileHeader } from "../components/MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
 import ReviewList from "../components/ReviewList";
+import SafeImage from "../components/SafeImage";
 import {
   conditionText,
   ddayText,
@@ -20,16 +21,21 @@ import { getErrorMessage, isAbortError, resolveImageUrl } from "../api/client";
 
 const placeholderColors = ["gray"];
 
+// 사진이 없거나 불러오지 못하면(외부 주소 깨짐 등) 빈 이미지 자리
 function Photo({ src, index, className }: { src: string; index: number; className: string }) {
-  return src ? (
-    <img src={src} alt="" className={`${className} photo-img`} />
-  ) : (
-    <div
-      className={`${className} photo-empty`}
-      style={{ backgroundColor: placeholderColors[index % placeholderColors.length] }}
-    >
-      <ImageIcon size={className === "detail-main-photo" || className === "m-detail-photo" ? 26 : 18} />
-    </div>
+  return (
+    <SafeImage
+      src={src}
+      className={`${className} photo-img`}
+      fallback={
+        <div
+          className={`${className} photo-empty`}
+          style={{ backgroundColor: placeholderColors[index % placeholderColors.length] }}
+        >
+          <ImageIcon size={className === "detail-main-photo" || className === "m-detail-photo" ? 26 : 18} />
+        </div>
+      }
+    />
   );
 }
 
@@ -152,6 +158,7 @@ function ProductDetailView({ productId }: { productId: number }) {
 
   const badges = (
     <div className="detail-badges">
+      {product.categoryName && <span className="detail-badge purple">{product.categoryName}</span>}
       <span className="detail-badge purple">{status}</span>
       {recruit && <span className="detail-badge green">{recruit}</span>}
       {g?.originCountry && <span className="detail-badge purple">원산지 {g.originCountry}</span>}
@@ -173,6 +180,13 @@ function ProductDetailView({ productId }: { productId: number }) {
 
   const calc = g && (
     <div className="detail-calc">
+      {/* 1인당 최대 구매 수량: 맨 위에 따로 두고 점선 아래에 배송비 절감 계산 (응답에 maxPerMember가 없으면 숨김) */}
+      {g.maxPerMember != null && g.maxPerMember > 0 && (
+        <div className="detail-calc-row limit">
+          <span>1인 최대 구매 수량</span>
+          <span>{g.maxPerMember}개</span>
+        </div>
+      )}
       <p className="detail-calc-title">배송비 절감 계산</p>
       <div className="detail-calc-row">
         <span>개별 구매 예상 배송비</span>
@@ -201,8 +215,14 @@ function ProductDetailView({ productId }: { productId: number }) {
       >
         {liked ? "♥ 찜" : "♡ 찜"}
       </button>
-      <button type="button" className="detail-join" disabled={!canJoin}>
-        {canJoin ? "공동구매 참여하기" : g ? "모집이 끝난 공동구매예요" : "진행 중인 공동구매가 없어요"}
+      {/* 공동구매가 있으면 항상 공동구매 상세(/group-buys/{id})로 이동 (모집이 끝났어도 배송 단계를 볼 수 있게) */}
+      <button
+        type="button"
+        className="detail-join"
+        disabled={!g}
+        onClick={() => g && navigate(`/group-buys/${g.groupBuyId}`)}
+      >
+        {canJoin ? "공동구매 참여하기" : g ? "공동구매 상세 보기" : "진행 중인 공동구매가 없어요"}
       </button>
     </>
   );

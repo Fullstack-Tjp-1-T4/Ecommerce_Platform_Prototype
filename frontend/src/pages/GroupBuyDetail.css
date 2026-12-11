@@ -1,0 +1,449 @@
+/* 공동구매 상세 (GroupBuyDetail.tsx): 회차·진행 단계 중심 */
+.gb-page {
+  color: #1f1b2e;
+  background-color: white;
+}
+
+.gb-main {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 28px 40px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.gb-muted {
+  font-size: 12px;
+  color: #6b6880;
+}
+
+.gb-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 64px 0;
+  text-align: center;
+}
+
+.gb-btn,
+.gb-btn-outline {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.gb-btn { color: white; font-weight: bold; background-color: #1E4C9A; border: none; }
+.gb-btn-outline { background-color: white; border: 1px solid #DCE6F0; }
+
+/* ---------- 상품 한 줄 ---------- */
+.gb-product {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #DCE6F0;
+  border-radius: 12px;
+  background-color: #f8fbfe;
+}
+
+.gb-thumb {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.gb-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  background-color: gray;
+}
+
+.gb-product-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gb-product-name {
+  font-size: 14px;
+  font-weight: bold;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gb-product-link {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #1E4C9A;
+}
+
+/* ---------- 회차 제목 + 진행 단계 ---------- */
+.gb-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 22px 24px;
+  border-radius: 14px;
+  background-color: #eef5fb;
+}
+
+.gb-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gb-title {
+  font-size: 24px;
+  font-weight: bold;
+}
+
+.gb-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gb-badge {
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: bold;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.gb-badge.recruit-open    { color: #15803d; background-color: #dcfce7; }
+.gb-badge.recruit-success { color: #1E4C9A; background-color: #BBD8EB; }
+.gb-badge.recruit-failed  { color: #6b6880; background-color: #ececf1; }
+.gb-badge.dday            { color: #b91c1c; background-color: #fee2e2; }
+.gb-badge.shipping        { color: #b45309; background-color: #fef3c7; }
+
+/* 진행 단계: PC는 가로 (점 + 선), 모바일은 세로 */
+.gb-steps {
+  display: flex;
+  margin-top: 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.gb-step {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+/* 점 사이 선 (앞 단계에서 이어짐) */
+.gb-step + .gb-step::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background-color: #BBD8EB;
+}
+
+.gb-step.done::before,
+.gb-step.current::before,
+.gb-step.failed::before {
+  background-color: #1E4C9A;
+}
+
+.gb-step-dot {
+  position: relative;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #BBD8EB;
+  background-color: white;
+}
+
+.gb-step.done .gb-step-dot    { border-color: #1E4C9A; background-color: #1E4C9A; }
+.gb-step.current .gb-step-dot { border-color: #1E4C9A; box-shadow: 0 0 0 4px rgba(30, 76, 154, 0.18); }
+.gb-step.failed .gb-step-dot  { border-color: #9ca3af; background-color: #9ca3af; }
+
+.gb-step-label {
+  font-size: 13px;
+  color: #9aa3b5;
+}
+
+.gb-step.done .gb-step-label,
+.gb-step.current .gb-step-label { color: #1f1b2e; font-weight: bold; }
+.gb-step.failed .gb-step-label  { color: #6b6880; font-weight: bold; }
+
+.gb-step-date {
+  min-height: 15px;
+  font-size: 11px;
+  color: #6b6880;
+}
+
+/* ---------- 숫자 카드 ---------- */
+.gb-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid #DCE6F0;
+  border-radius: 12px;
+}
+
+.gb-card-title {
+  font-size: 13px;
+  font-weight: bold;
+  color: #6b6880;
+}
+
+.gb-big {
+  font-size: 26px;
+  font-weight: bold;
+}
+
+.gb-big.green { color: #15803d; }
+
+.gb-big-unit {
+  font-size: 13px;
+  font-weight: normal;
+  color: #6b6880;
+}
+
+.gb-bar {
+  height: 6px;
+  border-radius: 999px;
+  background-color: #BBD8EB;
+  overflow: hidden;
+}
+
+.gb-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: #1E4C9A;
+}
+
+.gb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid #DCE6F0;
+}
+
+.gb-rows > div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #6b6880;
+}
+
+.gb-rows > div.strong {
+  font-weight: bold;
+  color: #1f1b2e;
+}
+
+/* ---------- 회차 목록 ---------- */
+.gb-section-title {
+  margin-bottom: 10px;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.gb-round-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid #DCE6F0;
+}
+
+.gb-round {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 4px;
+  font-size: 13px;
+  border-bottom: 1px solid #DCE6F0;
+}
+
+.gb-round.current {
+  background-color: #f8fbfe;
+}
+
+a.gb-round:hover {
+  background-color: #f8fbfe;
+}
+
+.gb-round-no {
+  width: 36px;
+  font-weight: bold;
+}
+
+.gb-round-period {
+  flex: 1;
+  color: #6b6880;
+}
+
+.gb-round-count {
+  width: 64px;
+  text-align: right;
+  color: #6b6880;
+}
+
+.gb-round-current {
+  font-size: 11px;
+  color: #1E4C9A;
+}
+
+.gb-round-arrow {
+  color: #9aa3b5;
+}
+
+/* ---------- 하단 주문 ---------- */
+.gb-footer {
+  display: flex;
+  gap: 8px;
+}
+
+.gb-qty {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 6px;
+  font-size: 15px;
+  font-weight: bold;
+  border: 1px solid #DCE6F0;
+  border-radius: 10px;
+  background-color: white;
+}
+
+.gb-qty button {
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.gb-qty button:disabled {
+  color: #BBD8EB;
+  cursor: not-allowed;
+}
+
+.gb-order {
+  flex: 2;
+  height: 48px;
+  font-size: 14px;
+  font-weight: bold;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  background-color: #1E4C9A;
+  cursor: pointer;
+}
+
+.gb-order:disabled {
+  background-color: #9DBEDC;
+  cursor: not-allowed;
+}
+
+/* ===================== 모바일 ===================== */
+.gb-page.is-mobile {
+  min-height: 100vh;
+  padding-bottom: 84px; /* 하단 고정 버튼 높이만큼 */
+}
+
+.is-mobile .gb-main {
+  padding: 16px;
+  gap: 16px;
+}
+
+.is-mobile .gb-title {
+  font-size: 20px;
+}
+
+.is-mobile .gb-hero {
+  padding: 18px;
+}
+
+/* 진행 단계 세로: 점 · 이름 · 날짜를 한 줄씩 */
+.is-mobile .gb-steps {
+  flex-direction: column;
+  gap: 18px;
+}
+
+.is-mobile .gb-step {
+  flex-direction: row;
+  gap: 10px;
+  text-align: left;
+}
+
+.is-mobile .gb-step + .gb-step::before {
+  top: auto;
+  bottom: 50%;
+  right: auto;
+  left: 7px;
+  width: 2px;
+  height: 34px;
+}
+
+.is-mobile .gb-step-label {
+  flex: 1;
+}
+
+.is-mobile .gb-cards {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.is-mobile .gb-round-count {
+  display: none;
+}
+
+.is-mobile .gb-footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  padding: 12px 16px;
+  background-color: white;
+  border-top: 1px solid #DCE6F0;
+}
+
+/* 수량 칸 위 "1인 최대 N개" */
+.gb-qty-limit {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 2px;
+  font-size: 11px;
+  font-weight: normal;
+  color: #8a86a0;
+  white-space: nowrap;
+}

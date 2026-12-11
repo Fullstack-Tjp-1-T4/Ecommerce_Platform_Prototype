@@ -1,0 +1,210 @@
+/* 마이페이지 계정 설정 (AccountSettings.tsx) — 클래스는 account- 로 시작 */
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.account-panel {
+  padding: 20px;
+  border: 1px solid #DCE6F0;
+  border-radius: 12px;
+  background-color: white;
+  color: #1f1b2e;
+}
+
+.account-title {
+  margin-bottom: 14px;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.account-muted {
+  font-size: 12px;
+  color: #8a86a0;
+}
+
+.account-strong {
+  font-size: 15px;
+  font-weight: bold;
+}
+
+.account-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 0;
+  text-align: center;
+}
+
+.account-row {
+  display: flex;
+  gap: 8px;
+}
+
+/* 조회 전용 정보 */
+.account-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #DCE6F0;
+}
+
+.account-info > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.account-info dt {
+  font-size: 12px;
+  color: #8a86a0;
+}
+
+.account-info dd {
+  font-size: 14px;
+  word-break: break-all;
+}
+
+/* 입력 폼 */
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.account-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.account-label {
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.account-input {
+  height: 42px;
+  padding: 0 12px;
+  font-size: 14px;
+  border: 1px solid #DCE6F0;
+  border-radius: 8px;
+  background-color: #f8fbfe;
+  outline: none;
+}
+
+.account-input:focus {
+  border-color: #1E4C9A;
+}
+
+.account-error {
+  font-size: 12px;
+  color: #b42318;
+}
+
+.account-success {
+  font-size: 13px;
+  color: #067647;
+}
+
+.account-btn {
+  align-self: flex-start;
+  height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+  color: #1f1b2e;
+  border: 1px solid #DCE6F0;
+  border-radius: 8px;
+  background-color: white;
+  cursor: pointer;
+}
+
+.account-center .account-btn {
+  align-self: center;
+}
+
+.account-btn.primary {
+  color: white;
+  font-weight: bold;
+  border-color: #1E4C9A;
+  background-color: #1E4C9A;
+}
+
+.account-btn.danger {
+  color: white;
+  font-weight: bold;
+  border-color: #b42318;
+  background-color: #b42318;
+}
+
+.account-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 회원 탈퇴: 접어 두고 눌렀을 때만 펼침 */
+.account-panel.withdraw {
+  padding: 14px 20px;
+  border-style: dashed;
+}
+
+.account-withdraw-toggle {
+  padding: 0;
+  font-size: 13px;
+  color: #8a86a0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.account-notice {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #6b6880;
+  list-style: disc;
+}
+
+@media (max-width: 767px) {
+  .account-info {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 비밀번호 칸 + 눈 아이콘 */
+.account-password {
+  position: relative;
+  display: flex;
+}
+
+.account-password .account-input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 42px;
+}
+
+.account-eye {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: #8a86a0;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.account-eye:hover {
+  color: #1E4C9A;
+}

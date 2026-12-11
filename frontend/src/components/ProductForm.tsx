@@ -5,6 +5,7 @@ import PcHeader from "./PcHeader";
 import { MobileHeader } from "./MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
 import { ApiError, ERROR_CODE, getErrorMessage, isAbortError, resolveImageUrl } from "../api/client";
+import SafeImage from "./SafeImage";
 import {
     checkProductImage,
     clearCategoriesCache,
@@ -30,23 +31,26 @@ export type ProductFormValues = {
     description: string;    // 앞뒤 공백 제거됨, 비어 있으면 ""
     itemCondition: ItemCondition;
     imageUrls: string[];    // 업로드된 이미지 주소 ("/uploads/..." 백엔드 값 그대로), 첫 번째 = 대표 사진
+    // 1인당 최대 구매 수량 (showMaxPerMember일 때만 값이 있음)
+    // 공동구매 등록 POST /api/admin/group-buys의 maxPerMember로 보낼 값 (1 이상, 한정 수량 ÷ 목표 인원(내림) 이하)
+    maxPerMember?: number;
 };
 
 // preview: 화면에 보여줄 주소 / url: 업로드된(또는 원래 있던) 주소 / file: 아직 안 올린 새 사진
 type Photo = { preview: string; url?: string; file?: File };
-type FieldKey = "categoryId" | "name" | "description" | "itemCondition" | "images";
+type FieldKey = "categoryId" | "name" | "description" | "itemCondition" | "images" | "maxPerMember";
 type FieldErrors = Partial<Record<FieldKey, string>>;
 
-// COMMON_001 message "name: 상품명을 입력해 주세요., categoryId: 카테고리를 선택해 주세요."
+// COMMON_001 message "categoryId: 카테고리를 선택해 주세요. / name: 상품명을 입력해 주세요." (백엔드는 " / "로 이어 붙임)
 // → { name: "상품명을 입력해 주세요.", categoryId: "카테고리를 선택해 주세요." }
 function parseFieldErrors(message: string): FieldErrors {
     const result: FieldErrors = {};
-    for (const part of message.split(", ")) {
+    for (const part of message.split(" / ")) {
         const m = part.match(/^([\w.[\]]+): (.+)$/);
         if (!m) continue;
         const field = m[1].replace(/\[\d+\]$/, "");
         if (field === "imageUrls" || field === "thumbnailUrl") result.images = m[2];
-        else if (["categoryId", "name", "description", "itemCondition"].includes(field)) result[field as FieldKey] = m[2];
+        else if (["categoryId", "name", "description", "itemCondition", "maxPerMember"].includes(field)) result[field as FieldKey] = m[2];
     }
     return result;
 }
@@ -90,6 +94,7 @@ type ProductFormProps = {
     // 등록 화면: "단종 여부는 등록 후 수정에서 바꿀 수 있어요" 안내를 보여줌
     // (단종 처리·판매 재개는 수정 화면의 버튼으로 바로 처리하므로 이 양식에는 없음)
     showDiscontinuedHint?: boolean;
+    showMaxPerMember?: boolean;    // 1인당 최대 구매 수량 입력칸 (등록 화면)
     extraInfo?: ReactNode;         // 상품 상태 아래에 넣을 내용 (예: 판매 상태 버튼, 평점·리뷰 수)
     maxPhotos: number;
     photoLabel: string;
@@ -102,6 +107,7 @@ type ProductFormProps = {
 export default function ProductForm({
     initial = {},
     showDiscontinuedHint = false,
+    showMaxPerMember = false,
     extraInfo,
     maxPhotos,
     photoLabel,
@@ -135,7 +141,9 @@ export default function ProductForm({
     const [categoryId, setCategoryId] = useState(initial.categoryId ? String(initial.categoryId) : "");
     const [name, setName] = useState(initial.name ?? "");
     const [description, setDescription] = useState(initial.description ?? "");
-    const [itemCondition, setItemCondition] = useState<ItemCondition>(initial.itemCondition ?? "NEW");    const [photos, setPhotos] = useState<Photo[]>(() =>
+    const [itemCondition, setItemCondition] = useState<ItemCondition>(initial.itemCondition ?? "NEW");
+    const [maxPerMember, setMaxPerMember] = useState("");
+    const [photos, setPhotos] = useState<Photo[]>(() =>
         // "/uploads/..." 상대 주소는 화면에서 API_BASE_URL을 붙여야 보임
         (initial.imageUrls ?? []).map((url, i) => ({ url, preview: initial.imagePreviews?.[i] ?? resolveImageUrl(url) }))
     );
@@ -180,6 +188,11 @@ export default function ProductForm({
         if (!categoryId) errors.categoryId = "카테고리를 선택해 주세요.";
         if (!name.trim()) errors.name = "상품명을 입력해 주세요.";
         else if (name.trim().length > NAME_MAX) errors.name = `상품명은 ${NAME_MAX}자 이하로 입력해 주세요.`;
+        // 백엔드와 같은 문구 (@NotNull·@Min(1)) / 상한(한정 수량 ÷ 목표 인원)은 백엔드가 400 GROUP_BUY_006으로 확인
+        if (showMaxPerMember) {
+            if (!maxPerMember.trim()) errors.maxPerMember = "1인당 최대 구매 수량을 입력해 주세요.";
+            else if (!/^\d+$/.test(maxPerMember.trim()) || Number(maxPerMember) < 1) errors.maxPerMember = "1인당 최대 구매 수량은 1개 이상이어야 합니다.";
+        }
         return errors;
     };
 
@@ -212,6 +225,7 @@ export default function ProductForm({
                 description: description.trim(),
                 itemCondition,
                 imageUrls: current.filter((p) => p.url).map((p) => p.url as string),
+                maxPerMember: showMaxPerMember ? Number(maxPerMember) : undefined,
             });
         } catch (e) {
             if (
@@ -225,6 +239,10 @@ export default function ProductForm({
                 const parsed = parseFieldErrors(e.message);
                 setFieldErrors(parsed);
                 if (Object.keys(parsed).length === 0) setFormError(getErrorMessage(e));
+            } else if (e instanceof ApiError && e.code === ERROR_CODE.GROUP_BUY_INVALID_MAX_PER_MEMBER) {
+                // 400 GROUP_BUY_006: 1인당 최대 수량 칸 아래에 표시 (백엔드 message 끝의 "(최대 N개)"를 같이 보여줌)
+                const limit = e.message.match(/\(최대 \d+개\)/)?.[0];
+                setFieldErrors({ maxPerMember: getErrorMessage(e) + (limit ? ` ${limit}` : "") });
             } else if (e instanceof ApiError && e.code === ERROR_CODE.CATEGORY_NOT_FOUND) {
                 // 404 CATEGORY_001: 그새 삭제된 카테고리 → 목록을 다시 받고 선택을 비움
                 setFieldErrors({ categoryId: getErrorMessage(e, errorOverrides) });
@@ -338,6 +356,30 @@ export default function ProductForm({
                 {fieldError("itemCondition")}
             </div>
 
+            {showMaxPerMember && (
+                <div>
+                    <label htmlFor="pf-max-per-member" className="block text-sm font-bold mb-2">
+                        1인당 최대 구매 수량 <span className="text-primary">*</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                        <input
+                            id="pf-max-per-member"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            step={1}
+                            className={inputClass}
+                            value={maxPerMember}
+                            onChange={(e) => setMaxPerMember(e.target.value)}
+                            placeholder="예: 3"
+                        />
+                        <span className="text-sm text-ink shrink-0">개</span>
+                    </div>
+                    <p className="mt-1.5 text-xs text-muted">1개 이상, 한정 수량 ÷ 목표 인원(내림) 이하로 정해 주세요.</p>
+                    {fieldError("maxPerMember")}
+                </div>
+            )}
+
             {extraInfo}
 
             <div>
@@ -347,7 +389,11 @@ export default function ProductForm({
                 <div className="flex flex-wrap gap-2">
                     {photos.map((p, i) => (
                         <div key={p.preview} className="relative w-20 h-20">
-                            <img src={p.preview} alt="" className="w-full h-full object-cover rounded-lg border border-line" />
+                            <SafeImage
+                                src={p.preview}
+                                className="w-full h-full object-cover rounded-lg border border-line"
+                                fallback={<div className="w-full h-full rounded-lg border border-line bg-[#eef5fb] flex items-center justify-center text-[11px] text-muted">불러오기 실패</div>}
+                            />
                             {i === 0 && (
                                 <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-primary text-white text-[10px]">
                                     대표
