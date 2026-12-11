@@ -13,6 +13,7 @@ import OrderHistory from "./pages/OrderHistory";
 import Payment from "./pages/Payment";
 import PaymentSuccess from "./pages/PaymentSuccess";
 import PaymentFail from "./pages/PaymentFail";
+import GroupBuyDetail from "./pages/GroupBuyDetail";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SiteFooter from "./components/SiteFooter";
 import useIsMobile from "./hooks/useIsMobile";
@@ -28,6 +29,7 @@ function App() {
           <Route path="/" element={<Home />} />
           <Route path="/products" element={<ProductList />} />
           <Route path="/products/:productId" element={<ProductDetail />} />
+          <Route path="/group-buys/:groupBuyId" element={<GroupBuyDetail />} />
           <Route path="/mypage" element={<MyPage />} />
           <Route path="/review" element={<MyPage />} />
           <Route path="/admin/products" element={<ProductCreate />} />
