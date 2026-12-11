@@ -447,3 +447,10 @@
   background-color: #9DBEDC;
   cursor: not-allowed;
 }
+
+/* 인원 구간별 배송비 표: 절감 계산 아래, 선으로 구분 */
+.detail-calc-tier {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed #DCE6F0;
+}

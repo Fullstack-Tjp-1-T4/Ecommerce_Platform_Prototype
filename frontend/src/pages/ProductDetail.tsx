@@ -8,6 +8,7 @@ import { MobileHeader } from "../components/MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
 import ReviewList from "../components/ReviewList";
 import SafeImage from "../components/SafeImage";
+import ShippingTierTable from "../components/ShippingTierTable";
 import {
   conditionText,
   ddayText,
@@ -189,11 +190,12 @@ function ProductDetailView({ productId }: { productId: number }) {
       )}
       <p className="detail-calc-title">배송비 절감 계산</p>
       <div className="detail-calc-row">
-        <span>개별 구매 예상 배송비</span>
+        <span>개별 배송비</span>
         <span>₩{g.soloShippingFee.toLocaleString()}</span>
       </div>
       <div className="detail-calc-row">
-        <span>공동구매 실제 배송비</span>
+        {/* 마감 후 확정되면 확정 배송비, 모집 중이면 지금 참여할 때 내는 구간 배송비 */}
+        <span>{g.finalShippingFee != null ? "확정 배송비" : "공동구매 실제 배송비"}</span>
         <span>₩{g.perPersonShippingFee.toLocaleString()}</span>
       </div>
       <div className="detail-calc-row total">
@@ -201,6 +203,12 @@ function ProductDetailView({ productId }: { productId: number }) {
         <span>₩{g.savedShippingFee.toLocaleString()} ({Math.round(g.savingRate)}%)</span>
       </div>
       <p className="mt-1 text-xs text-[#6b6880]">{shippingCompareText(g)}</p>
+      {/* 인원 구간별 배송비 표 (구간 정보가 없는 응답이면 그리지 않음) */}
+      {g.shippingFeeTiers && g.shippingFeeTiers.length > 0 && (
+        <div className="detail-calc-tier">
+          <ShippingTierTable g={g} compact={isMobile} />
+        </div>
+      )}
     </div>
   );
 

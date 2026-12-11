@@ -139,6 +139,17 @@ export default function ProductEdit() {
                                 {statusError && <p className="mt-1.5 text-xs text-[#b42318]">{statusError}</p>}
                             </div>
 
+                            {/* 공동구매: 이 상품으로 새 회차 등록 (모집 중인 공동구매가 있으면 등록 화면에서 안내) */}
+                            <div>
+                                <p className="text-sm font-bold mb-2">공동구매</p>
+                                <Link
+                                    to={`/admin/group-buys?productId=${product.productId}`}
+                                    className="inline-flex items-center h-9 px-4 rounded-lg text-sm font-bold border border-primary text-primary bg-white"
+                                >
+                                    이 상품으로 공동구매 등록
+                                </Link>
+                            </div>
+
                             {/* 평점·리뷰 수는 수정할 수 없으므로 보여주기만 함 (요청에도 넣지 않음) */}
                             <div>
                                 <p className="text-sm font-bold mb-2">
