@@ -2,7 +2,7 @@
 # - develop에 backend/** 변경이 머지(push)되면 bootJar를 빌드하고, EC2의 self-hosted runner(team4-ec2)가 새 jar로 교체한다.
 # - 수동 실행: Actions → backend-deploy → Run workflow (Branch: develop). develop이 아닌 브랜치에서 실행하면 빌드만 하고 배포는 건너뛴다.
 # - 공개 저장소라서 pull_request·pull_request_target 트리거는 절대 넣지 않는다. (외부 PR 코드가 서버에서 돌면 안 됨)
-#   self-hosted runner(team4-ec2)를 쓰는 워크플로는 이 파일 하나뿐이어야 한다.
+#   self-hosted runner(team4-ec2)를 쓰는 워크플로는 backend-deploy·frontend-deploy 둘뿐이어야 한다.
 # - 테스트는 PR의 backend-ci(필수 검사)에서 이미 통과했으므로 여기서는 -x test로 건너뛴다.
 # - 서버 쪽: /opt/team4/deploy.sh 가 /opt/team4/incoming/app.jar 를 받아 app.jar.prev 백업 → 교체 → 재시작,
 #   90초 안에 /api/products 200이 안 나오면 app.jar.prev로 되돌리고 실패로 끝난다. (github-runner는 이 스크립트만 sudo 가능)
@@ -69,7 +69,8 @@ jobs:
     name: deploy
     needs: build
     if: github.ref == 'refs/heads/develop' && github.repository == 'Fullstack-Tjp-1-T4/Ecommerce_Platform_Prototype'
-    runs-on: [self-hosted, team4-ec2]
+    # 러너는 기본 라벨(self-hosted 등) 없이 team4-ec2 라벨 하나로 등록돼 있어서 이 라벨만 쓴다
+    runs-on: [team4-ec2]
     timeout-minutes: 10
     steps:
       # 저장소 코드는 체크아웃하지 않는다. 빌드된 jar만 받아서 서버 스크립트에 넘긴다.
