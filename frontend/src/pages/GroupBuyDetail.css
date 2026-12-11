@@ -447,3 +447,10 @@ a.gb-round:hover {
   color: #8a86a0;
   white-space: nowrap;
 }
+
+/* 배송비 카드 안 인원 구간별 배송비 표 */
+.gb-tier {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed #DCE6F0;
+}

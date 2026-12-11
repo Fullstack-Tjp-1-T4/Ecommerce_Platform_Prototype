@@ -6,9 +6,7 @@ import { createProduct, IMAGE_UPLOAD_FAILED_NOTICE, PRODUCT_CREATE_ERRORS } from
 // 상품 등록(201, data = productId) → 사진 업로드 → 등록된 상품 상세로 이동
 // 사진 업로드만 실패하면: 상품은 이미 등록됐으므로 그 상품의 수정 화면으로 보내고 안내를 띄움 (거기서 사진을 다시 올림)
 // 단종 여부는 등록 시 항상 false (등록 후 수정 API의 discontinued로 변경)
-// 1인당 최대 구매 수량 칸은 숨김: 상품 등록 API가 받지 않아 값을 보낼 곳이 없음 (리뷰 의견 반영)
-//   공동구매 등록 POST /api/admin/group-buys를 연결할 때 ProductForm에 showMaxPerMember를 켜고
-//   v.maxPerMember를 그 요청의 maxPerMember로 보냄 (넘으면 400 GROUP_BUY_006 → 칸 아래 표시, ProductForm에 이미 있음)
+// 가격·원산지·배송비·인원·1인당 최대 구매 수량 같은 공동구매 값은 공동구매 등록 화면(/admin/group-buys)에서 입력
 export default function ProductCreate() {
     const navigate = useNavigate();
     return (

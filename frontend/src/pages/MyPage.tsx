@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import "./Home.css";
 import "./Mypage.css";
 import { ChevronRight, X } from "lucide-react";
@@ -239,6 +239,10 @@ export default function MyPage() {
               <p className="m-profile-name">{profile.nickname}</p>
               <p className="m-profile-email">{profile.email}</p>
             </div>
+            {/* 로그인 화면(/login)으로 가는 버튼만 둠 (로그인 화면·API는 다른 팀원 담당) */}
+            <Link to="/login" className="m-profile-login">
+              로그인
+            </Link>
           </div>
 
           {noticeBox}
