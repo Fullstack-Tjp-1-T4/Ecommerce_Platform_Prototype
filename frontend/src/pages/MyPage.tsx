@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import "./Home.css";
 import "./Mypage.css";
 import { ChevronRight, X } from "lucide-react";
@@ -49,6 +50,20 @@ export default function MyPage() {
   // 리뷰를 작성 중인 주문 상품 id (null이면 마이페이지 화면)
   const [writingId, setWritingId] = useState<number | null>(null);
 
+  // 마이페이지에 있는 상태에서 다시 /mypage로 이동하면(모바일 하단 탭 "마이", PC 헤더 링크) 처음 화면으로 되돌림
+  //   같은 주소라 화면이 새로 만들어지지 않으므로, 이동할 때마다 바뀌는 location.key로 알아챔
+  //   참여 내역·리뷰 작성 여부(useMyOrders)는 그대로 둠
+  const location = useLocation();
+  const [visitKey, setVisitKey] = useState(location.key);
+  if (location.key !== visitKey) {
+    setVisitKey(location.key);
+    setMenu(menus[0]);
+    setTab("전체");
+    setNotice(null);
+    setShowMyReviews(false);
+    setWritingId(null);
+  }
+
   const { orders, markReviewed, unmarkReviewed, changeReview } = useMyOrders();
   const reviewedOrders = orders.filter((o) => o.reviewed);
   const writingOrder = orders.find((o) => o.id === writingId);
@@ -64,6 +79,30 @@ export default function MyPage() {
       });
     return () => controller.abort();
   }, []);
+
+  // 요약 카드(참여한 공동구매·구매 확정): 리뷰 목록을 닫고 참여 내역을 해당 탭으로 보여줌
+  const showParticipation = (t: (typeof tabs)[number]) => {
+    setShowMyReviews(false);
+    setTab(t);
+  };
+
+  // PC: 작성한 리뷰 목록이 열린 상태에서 리뷰 카드·요약 카드 밖의 빈 곳을 누르면 처음 마이페이지(참여 내역 · 전체)로 돌아감
+  //   리뷰를 수정하는 중이면(입력 중인 내용이 사라지지 않게) 닫지 않음
+  useEffect(() => {
+    if (!showMyReviews || isMobile) return;
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!target?.closest) return;
+      // 리뷰 카드·요약 카드·버튼·입력칸 위는 제외 (카드 사이·옆 빈 곳은 돌아감)
+      if (target.closest(".my-review-card, .stat-card, button, a, input, textarea, select, label")) return;
+      if (document.querySelector(".my-review-edit")) return;
+      // 처음 마이페이지 상태로: 참여 내역 · 전체 탭
+      setShowMyReviews(false);
+      setTab("전체");
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [showMyReviews, isMobile]);
 
   // ---------------- 요약 ----------------
   const totalSaving = orders.reduce((sum, o) => sum + o.saving, 0);
@@ -275,17 +314,28 @@ export default function MyPage() {
                 {savingBanner}
 
                 <div className="stat-row">
-                  <div className="stat-card">
-                    <p className="stat-label">참여한 공동구매</p>
-                    <p className="stat-value">{orders.length}건</p>
-                  </div>
-                  <div className="stat-card">
-                    <p className="stat-label">구매 확정</p>
-                    <p className="stat-value">{confirmedCount}건</p>
-                  </div>
+                  {/* 참여한 공동구매 → 참여 내역(전체) / 구매 확정 → 참여 내역(구매확정 탭) / 작성한 리뷰 → 리뷰 목록 */}
                   <button
                     type="button"
-                    className={`stat-card stat-card-btn ${showMyReviews ? "active" : ""}`}
+                    className={`stat-card stat-card-btn ${!showMyReviews && tab === "전체" ? "active" : ""}`}
+                    aria-pressed={!showMyReviews && tab === "전체"}
+                    onClick={() => showParticipation("전체")}
+                  >
+                    <span className="stat-label block">참여한 공동구매</span>
+                    <span className="stat-value block">{orders.length}건</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`stat-card stat-card-btn ${!showMyReviews && tab === "구매확정" ? "active" : ""}`}
+                    aria-pressed={!showMyReviews && tab === "구매확정"}
+                    onClick={() => showParticipation("구매확정")}
+                  >
+                    <span className="stat-label block">구매 확정</span>
+                    <span className="stat-value block">{confirmedCount}건</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`stat-card stat-card-btn review ${showMyReviews ? "active" : ""}`}
                     aria-pressed={showMyReviews}
                     onClick={() => setShowMyReviews((v) => !v)}
                   >

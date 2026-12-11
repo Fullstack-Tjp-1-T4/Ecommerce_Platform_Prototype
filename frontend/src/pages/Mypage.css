@@ -385,7 +385,7 @@
   text-align: center;
 }
 
-/* 작성한 리뷰 건수 → 내 리뷰 목록 */
+/* 요약 카드 버튼: 참여한 공동구매·구매 확정 → 참여 내역 탭, 작성한 리뷰 → 내 리뷰 목록 */
 .stat-card-btn {
   text-align: left;
   background: white;
@@ -395,6 +395,12 @@
 
 .stat-card-btn:hover,
 .stat-card-btn.active {
+  border-color: #1E4C9A;
+  background-color: #f3f8fd;
+}
+
+.stat-card-btn.review:hover,
+.stat-card-btn.review.active {
   border-color: #15803d;
   background-color: #f3fbf5;
 }

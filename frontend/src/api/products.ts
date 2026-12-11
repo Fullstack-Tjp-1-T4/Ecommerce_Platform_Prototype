@@ -42,6 +42,8 @@ export type GroupBuy = {
     endAt: string;                // 마감 일시
     achievementRate: number;      // 모집률 (%), 목표 초과 시 100을 넘을 수 있음 (예: 120) → 진행 바 너비는 100으로 제한
     remainingQuantity: number;    // 남은 수량
+    // 1인당 최대 구매 수량 (백엔드 subin 브랜치에서 추가 · 아직 develop에 없으면 응답에 없음 → undefined)
+    maxPerMember?: number;
     dDay: number;                 // 마감까지 남은 일수 (0 = 오늘 마감, 음수 = 지남)
     originCountry: string | null;       // 원산지 (예: "일본")
     // 배송 단계·배송 완료 시각: 상품 목록·상세 응답에는 없음 (공동구매 상세 GroupBuyDetail에 있음). 예시 데이터에서만 씀
@@ -70,6 +72,7 @@ export type GroupBuyDetail = {
     maxCount: number;              // 한정 수량
     currentCount: number;          // 팔린 수량
     remainingQuantity: number;     // 남은 수량
+    maxPerMember?: number;         // 1인당 최대 구매 수량 (응답에 없으면 undefined)
     startAt: string;               // 모집 시작 일시
     endAt: string;                 // 모집 종료 일시
     status: GroupBuyStatus;
@@ -108,6 +111,18 @@ export function groupBuyJoinState(
 }
 
 // 배송 뱃지 문구: 목표 달성(SUCCESS)한 공동구매만. "배송중" / "12.08 배송완료" / 없으면 null
+// "1인 최대 N개" 문구 (응답에 maxPerMember가 없으면 null → 화면에서 숨김)
+export function maxPerMemberText(g: { maxPerMember?: number | null }): string | null {
+    return g.maxPerMember != null && g.maxPerMember > 0 ? `1인 최대 ${g.maxPerMember}개` : null;
+}
+
+// 한 번에 고를 수 있는 최대 수량: 남은 수량과 1인 최대 수량 중 작은 값 (최소 1)
+// ※ 이미 결제한 수량은 화면에서 알 수 없음 → 넘으면 주문·결제 때 백엔드가 409 GROUP_BUY_007
+export function maxSelectableQuantity(g: { remainingQuantity: number; maxPerMember?: number | null }): number {
+    const limit = g.maxPerMember != null && g.maxPerMember > 0 ? Math.min(g.remainingQuantity, g.maxPerMember) : g.remainingQuantity;
+    return Math.max(limit, 1);
+}
+
 export function shippingBadgeText(g: Pick<GroupBuyDetail, "status" | "shippingStatus" | "deliveredAt">): string | null {
     if (g.status !== "SUCCESS") return null;
     const label = shippingLabel(g.shippingStatus);
@@ -506,17 +521,17 @@ const mockProducts: ProductSummary[] = [
     {
         productId: 1, name: "단종 굿즈 세트", categoryId: 1, categoryName: "캐릭터 굿즈", itemCondition: "NEW", discontinued: true,
         thumbnailUrl: null, avgRating: 4.7, reviewCount: 12, createdAt: "2026-12-01T10:00:00",
-        groupBuy: { groupBuyId: 1, status: "OPEN", itemPrice: 89000, perPersonShippingFee: 9500, soloShippingFee: 38000, savedShippingFee: 28500, savingRate: 75, participantCount: 18, targetCount: 30, endAt: "2026-12-13T23:59:59", achievementRate: 60, remainingQuantity: 12, dDay: 5, originCountry: "일본" },
+        groupBuy: { groupBuyId: 1, status: "OPEN", itemPrice: 89000, perPersonShippingFee: 9500, soloShippingFee: 38000, savedShippingFee: 28500, savingRate: 75, participantCount: 18, targetCount: 30, endAt: "2026-12-13T23:59:59", achievementRate: 60, remainingQuantity: 12, maxPerMember: 2, dDay: 5, originCountry: "일본" },
     },
     {
         productId: 2, name: "행사 한정 피규어", categoryId: 2, categoryName: "피규어", itemCondition: "NEW", discontinued: false,
         thumbnailUrl: null, avgRating: 4.3, reviewCount: 5, createdAt: "2026-12-02T10:00:00",
-        groupBuy: { groupBuyId: 2, status: "OPEN", itemPrice: 125000, perPersonShippingFee: 11000, soloShippingFee: 42000, savedShippingFee: 31000, savingRate: 74, participantCount: 9, targetCount: 30, endAt: "2026-12-20T23:59:59", achievementRate: 30, remainingQuantity: 21, dDay: 12, originCountry: "미국" },
+        groupBuy: { groupBuyId: 2, status: "OPEN", itemPrice: 125000, perPersonShippingFee: 11000, soloShippingFee: 42000, savedShippingFee: 31000, savingRate: 74, participantCount: 9, targetCount: 30, endAt: "2026-12-20T23:59:59", achievementRate: 30, remainingQuantity: 21, maxPerMember: 3, dDay: 12, originCountry: "미국" },
     },
     {
         productId: 3, name: "한정판 봉제 인형", categoryId: 3, categoryName: "봉제인형", itemCondition: "NEW", discontinued: false,
         thumbnailUrl: null, avgRating: 4.9, reviewCount: 20, createdAt: "2026-12-03T10:00:00",
-        groupBuy: { groupBuyId: 3, status: "SUCCESS", itemPrice: 45000, perPersonShippingFee: 6000, soloShippingFee: 25000, savedShippingFee: 19000, savingRate: 76, participantCount: 30, targetCount: 30, endAt: "2026-12-05T23:59:59", achievementRate: 100, remainingQuantity: 0, dDay: -3, originCountry: "일본", shippingStatus: "DELIVERED", deliveredAt: "2026-12-08T14:30:00" },
+        groupBuy: { groupBuyId: 3, status: "SUCCESS", itemPrice: 45000, perPersonShippingFee: 6000, soloShippingFee: 25000, savedShippingFee: 19000, savingRate: 76, participantCount: 30, targetCount: 30, endAt: "2026-12-05T23:59:59", achievementRate: 100, remainingQuantity: 0, maxPerMember: 1, dDay: -3, originCountry: "일본", shippingStatus: "DELIVERED", deliveredAt: "2026-12-08T14:30:00" },
     },
     {
         productId: 4, name: "중고 한정 피규어", categoryId: 2, categoryName: "피규어", itemCondition: "USED", discontinued: true,
@@ -632,6 +647,7 @@ async function mockFetchGroupBuyDetail(groupBuyId: number): Promise<GroupBuyDeta
         maxCount: g.participantCount + g.remainingQuantity,
         currentCount: g.participantCount,
         remainingQuantity: g.remainingQuantity,
+        maxPerMember: g.maxPerMember,
         startAt,
         endAt: g.endAt,
         status: g.status,

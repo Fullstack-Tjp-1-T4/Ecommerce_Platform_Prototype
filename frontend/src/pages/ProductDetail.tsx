@@ -180,6 +180,13 @@ function ProductDetailView({ productId }: { productId: number }) {
 
   const calc = g && (
     <div className="detail-calc">
+      {/* 1인당 최대 구매 수량: 맨 위에 따로 두고 점선 아래에 배송비 절감 계산 (응답에 maxPerMember가 없으면 숨김) */}
+      {g.maxPerMember != null && g.maxPerMember > 0 && (
+        <div className="detail-calc-row limit">
+          <span>1인 최대 구매 수량</span>
+          <span>{g.maxPerMember}개</span>
+        </div>
+      )}
       <p className="detail-calc-title">배송비 절감 계산</p>
       <div className="detail-calc-row">
         <span>개별 구매 예상 배송비</span>

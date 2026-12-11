@@ -11,6 +11,8 @@ import {
   fetchGroupBuyRounds,
   groupBuyDday,
   groupBuyJoinState,
+  maxPerMemberText,
+  maxSelectableQuantity,
   recruitText,
   shippingBadgeText,
   type GroupBuyDetail as GroupBuyDetailData,
@@ -152,7 +154,8 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
   const steps = roundSteps(g, joinState);
   const percent = Math.min(Math.max(Math.round(g.achievementRate), 0), 100);
   const dDay = groupBuyDday(g.endAt);
-  const maxQty = Math.max(g.remainingQuantity, 1);
+  const maxQty = maxSelectableQuantity(g);
+  const perMember = maxPerMemberText(g);
 
   // 회차 번호: 최신순 목록에서 totalElements - index (목록에 없으면 번호 없이 "공동구매")
   const roundList = rounds.status === "ok" ? rounds.data.content : [];
@@ -219,6 +222,7 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
             <div><dt>한정 수량</dt><dd>{g.maxCount}개</dd></div>
             <div><dt>판매 수량</dt><dd>{g.currentCount}개</dd></div>
             <div><dt>남은 수량</dt><dd>{g.remainingQuantity}개</dd></div>
+            {g.maxPerMember != null && <div><dt>1인 최대</dt><dd>{g.maxPerMember}개</dd></div>}
             <div className="strong"><dt>공동구매가</dt><dd>₩{g.itemPrice.toLocaleString()}</dd></div>
           </dl>
         </div>
@@ -270,7 +274,7 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
     </>
   );
 
-  // 하단: 모집 중이면 수량(1 ~ 남은 수량) + 주문하기, 아니면 꺼진 버튼
+  // 하단: 모집 중이면 수량(1 ~ 남은 수량·1인 최대 중 작은 값) + 주문하기, 아니면 꺼진 버튼
   const footer = (
     <>
       {canJoin && (
@@ -278,6 +282,7 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
           <button type="button" onClick={() => setQty((n) => Math.max(n - 1, 1))} disabled={qty <= 1} aria-label="수량 줄이기">−</button>
           <span>{qty}</span>
           <button type="button" onClick={() => setQty((n) => Math.min(n + 1, maxQty))} disabled={qty >= maxQty} aria-label="수량 늘리기">+</button>
+          {perMember && <span className="gb-qty-limit">{perMember}</span>}
         </div>
       )}
       <button
