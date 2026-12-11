@@ -119,7 +119,11 @@ public class GlobalExceptionHandler {
         return fail(MemberErrorCode.LOGIN_REQUIRED);
     }
 
-    /** 그 외 모든 예외 → 500 (원인 파악을 위해 error 로그를 남긴다) */
+    /**
+     * 그 외 모든 예외 → 500 (원인 파악을 위해 error 로그를 남긴다).
+     * DB 제약 위반 등 예외 메시지·스택 트레이스에 섞인 입력값(이메일·휴대폰 번호·중복 값 등)은
+     * logback 출력 단계(LogMasking, %maskedMsg·%maskedEx)에서 가려진다. Hibernate가 따로 남기는 SQL 오류 로그도 같다.
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleException(Exception e) {
         log.error("[UnhandledException] {}", e.getMessage(), e);

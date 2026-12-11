@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- 로그 설정: 콘솔 + 날짜별 파일(14일) + ERROR 전용 파일(30일). traceId로 요청 하나를 추적한다. -->
 <configuration>
-    <!-- 로그 메시지의 비밀번호·토큰 값을 **** 로 가린다 (MaskingMessageConverter) -->
+    <!-- 로그 메시지·스택 트레이스의 비밀번호·토큰·이메일·휴대폰 번호를 가린다 (LogMasking) -->
     <conversionRule conversionWord="maskedMsg" converterClass="com.shop.global.log.MaskingMessageConverter"/>
+    <conversionRule conversionWord="maskedEx" converterClass="com.shop.global.log.MaskingThrowableConverter"/>
 
     <property name="LOG_DIR" value="logs"/>
     <property name="LOG_PATTERN"
-              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-system}] [%thread] %logger{36} - %maskedMsg%n"/>
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-system}] [%thread] %logger{36} - %maskedMsg%n%maskedEx"/>
 
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>

@@ -21,6 +21,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -84,6 +86,18 @@ class DevUserInitializerTest {
         run("demoPass123");
 
         verify(memberRepository, times(2)).save(any());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("시작 로그의 이메일은 가린다 (u***@test.com)")
+    void startLogMasksEmail(CapturedOutput output) {
+        given(passwordEncoder.encode("demoPass123")).willReturn("ENCODED");
+
+        run("demoPass123");
+
+        assertThat(output.getOut()).contains("[DevUserInitializer] 시연용 회원을 만들었습니다: u***@test.com")
+                .doesNotContain("user1@test.com", "user2@test.com", "user3@test.com");
     }
 
     private void run(String password) {

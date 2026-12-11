@@ -2,6 +2,8 @@ package com.shop.domain.order.scheduler;
 
 import com.shop.domain.order.service.GroupBuyStatusService;
 import com.shop.domain.order.service.OrderService;
+import com.shop.domain.payment.exception.RefundFailedException;
+import com.shop.domain.payment.service.PaymentCleanupService;
 import com.shop.domain.payment.service.PaymentService;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -12,9 +14,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 공동구매 마감·자동 환불·자동 구매 확정 스케줄러 (설계서 9-3, 백엔드C).
+ * 공동구매 마감·자동 환불·자동 구매 확정·결제 정리 스케줄러 (설계서 9-3, 백엔드C).
  * 한 건씩 따로 트랜잭션으로 처리해서, 한 건이 실패해도 나머지는 계속 처리한다.
- * 실행 주기는 application.yml에 app.order.close-cron / app.order.auto-confirm-cron을 넣으면 바꿀 수 있다.
+ * 실행 주기는 application.yml에 app.order.close-cron / app.order.auto-confirm-cron / app.order.cleanup-cron을 넣으면 바꿀 수 있다.
  */
 @Slf4j
 @Component
@@ -25,11 +27,13 @@ public class OrderScheduler {
     private final GroupBuyStatusService groupBuyStatusService;
     private final PaymentService paymentService;
     private final OrderService orderService;
+    private final PaymentCleanupService paymentCleanupService;
     private final Clock clock;
 
     /**
      * 1분마다: 마감 시각이 지난 공동구매를 마감(목표 인원 이상 SUCCESS, 미달 FAILED)하고,
-     * FAILED 공동구매의 결제 완료 주문을 자동 환불한다. 환불이 실패한 상품은 10분 뒤 다시 시도한다.
+     * FAILED 공동구매의 결제 완료 주문을 자동 환불한다.
+     * 환불이 실패한 상품은 재시도 간격(기본 10분)이 지난 뒤 다시 시도하고, 최대 횟수(기본 5번)를 넘기면 대상에서 빠진다.
      */
     @Scheduled(cron = "${app.order.close-cron:0 * * * * *}")
     public void closeGroupBuysAndRefund() {
@@ -45,7 +49,9 @@ public class OrderScheduler {
             try {
                 paymentService.refundFailedGroupBuyItem(orderItemId, LocalDateTime.now(clock));
             } catch (RuntimeException e) {
-                log.warn("자동 환불 실패 (10분 뒤 다시 시도): orderItemId={}, reason={}", orderItemId, e.getMessage());
+                String code = e instanceof RefundFailedException refundFailed
+                        ? refundFailed.getTossCode() : e.getClass().getSimpleName();
+                log.warn("자동 환불 실패 (재시도 간격이 지난 뒤 다시 시도): orderItemId={}, code={}", orderItemId, code);
             }
         }
     }
@@ -66,6 +72,22 @@ public class OrderScheduler {
         }
         if (confirmed > 0) {
             log.info("자동 구매 확정 {}건", confirmed);
+        }
+    }
+
+    /**
+     * 10분마다: 오래된 결제 대기(PENDING) 주문과 보상 취소를 끝내지 못한 승인 실패 주문을 토스에 확인해 정리한다.
+     * (PaymentCleanupService 참고)
+     */
+    @Scheduled(cron = "${app.order.cleanup-cron:0 */10 * * * *}")
+    public void cleanUpPayments() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        for (Long orderId : paymentCleanupService.findCleanupTargetIds(now)) {
+            try {
+                paymentCleanupService.cleanUp(orderId, now);
+            } catch (RuntimeException e) {
+                log.error("결제 정리 중 예상하지 못한 오류 (다음 실행에서 다시 시도): orderId={}", orderId, e);
+            }
         }
     }
 }
