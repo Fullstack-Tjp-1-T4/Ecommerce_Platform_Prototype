@@ -47,6 +47,12 @@ public class PaymentService {
     /** 자동 환불이 실패하면 이 시간(분)이 지난 뒤 다음 스케줄러 실행에서 다시 시도한다. */
     private static final int REFUND_RETRY_INTERVAL_MINUTES = 10;
 
+    /** 보상 취소 전 토스 결제 조회가 실패해 취소하지 않음 (payment_log 결과 코드) */
+    static final String COMPENSATION_LOOKUP_FAILED = "COMPENSATION_LOOKUP_FAILED";
+
+    /** 결제 키가 이 주문의 토스 결제가 아니라 취소하지 않음 (payment_log 결과 코드) */
+    static final String COMPENSATION_SKIPPED = "COMPENSATION_SKIPPED";
+
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final PaymentRepository paymentRepository;
@@ -244,6 +250,7 @@ public class PaymentService {
      *    이후 같은 주문의 승인 요청은 PAYMENT_002로 막힌다.
      * ② 토스에서 승인됐을 수 있으면 토스 결제를 취소(보상)하고 결과를 로그로 남긴다.
      *    단, 그사이 다른 요청(새로고침 등)이 같은 paymentKey로 승인을 마쳐 결제가 저장됐다면 취소하지 않는다.
+     *    취소 전에 토스 조회로 그 결제가 이 주문의 것인지 확인한다. (compensate 참고)
      */
     private void handleConfirmFailure(ConfirmAttempt attempt) {
         log.warn("결제 승인 실패: orderNumber={}, code={}, message={}",
@@ -276,8 +283,29 @@ public class PaymentService {
         return attempt.tossMayHaveApproved && !approvedBySameKey;
     }
 
-    /** 토스에서는 승인됐을 수 있는데 우리 DB는 롤백된 경우: 토스 결제를 전액 취소해서 돈만 빠져나간 채로 남지 않게 한다. */
+    /**
+     * 토스에서는 승인됐을 수 있는데 우리 DB는 롤백된 경우: 토스 결제를 전액 취소해서 돈만 빠져나간 채로 남지 않게 한다.
+     * paymentKey는 클라이언트가 보낸 값이라, 취소 전에 토스에 조회해서 그 결제의 주문 번호(orderId)가
+     * 이 주문 번호와 같을 때만 취소한다. (다른 주문의 결제 키를 넣고 보내면 그 주문의 결제가 취소되는 것을 막는다)
+     * 조회가 실패하면 확인할 수 없으므로 취소하지 않고 ERROR 로그로 사람이 확인하게 한다.
+     */
     private CompensationResult compensate(ConfirmAttempt attempt) {
+        TossPaymentResponse found;
+        try {
+            found = tossPaymentsClient.getPayment(attempt.paymentKey);
+        } catch (TossPaymentsException e) {
+            log.error("[보상 취소 보류] 토스 결제 조회에 실패해 취소하지 않았습니다. 토스 개발자센터에서 결제를 직접 확인해야 합니다. "
+                    + "orderNumber={}, code={}", attempt.orderNumber, e.getCode());
+            return new CompensationResult(PaymentEvent.FAIL, COMPENSATION_LOOKUP_FAILED,
+                    "자동 취소 보류: 토스 결제 조회 실패 (토스에서 결제 상태 직접 확인 필요)");
+        }
+        String tossOrderId = found == null ? null : found.orderId();
+        if (!attempt.orderNumber.equals(tossOrderId)) {
+            log.error("[보상 취소 안 함] 요청한 결제 키가 이 주문의 토스 결제가 아닙니다. orderNumber={}, tossOrderId={}",
+                    attempt.orderNumber, tossOrderId);
+            return new CompensationResult(PaymentEvent.FAIL, COMPENSATION_SKIPPED,
+                    "자동 취소 안 함: 다른 주문의 결제 키 (토스에서 결제 상태 직접 확인 필요)");
+        }
         try {
             TossPaymentResponse canceled = tossPaymentsClient.cancel(attempt.paymentKey, "주문 처리 실패로 자동 취소",
                     null, "compensate-" + attempt.orderNumber);
