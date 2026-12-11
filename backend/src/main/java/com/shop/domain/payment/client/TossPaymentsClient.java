@@ -26,6 +26,9 @@ public class TossPaymentsClient {
 
     private static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
+    /** 조회한 결제가 없을 때 토스 에러 코드 (404) */
+    public static final String NOT_FOUND_PAYMENT = "NOT_FOUND_PAYMENT";
+
     static final String NETWORK_ERROR_MESSAGE = "결제 서비스와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.";
     static final String EMPTY_RESPONSE_MESSAGE = "결제 서비스 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.";
     static final String NOT_CONFIGURED_MESSAGE = "결제 서비스 설정 오류로 결제를 진행할 수 없습니다. 관리자에게 문의해 주세요.";
@@ -65,6 +68,18 @@ public class TossPaymentsClient {
     public TossPaymentResponse getPayment(String paymentKey) {
         return call("조회", paymentKey, () -> restClient.get()
                 .uri("/v1/payments/{paymentKey}", paymentKey)
+                .headers(this::authorize)
+                .retrieve()
+                .body(TossPaymentResponse.class));
+    }
+
+    /**
+     * orderId로 결제 조회 GET /v1/payments/orders/{orderId} (승인된 결제만 조회된다).
+     * 승인된 결제가 없으면 404 NOT_FOUND_PAYMENT. 토스 문서상 API 개별 연동 키(test_sk·live_sk)로만 부를 수 있다.
+     */
+    public TossPaymentResponse getPaymentByOrderId(String orderId) {
+        return call("주문 번호로 조회", null, () -> restClient.get()
+                .uri("/v1/payments/orders/{orderId}", orderId)
                 .headers(this::authorize)
                 .retrieve()
                 .body(TossPaymentResponse.class));

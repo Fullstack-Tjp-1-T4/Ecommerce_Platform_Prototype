@@ -50,10 +50,13 @@ public class PaymentService {
     static final String REFUND_UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
 
     /** 보상 취소 전 토스 결제 조회가 실패해 취소하지 않음 (payment_log 결과 코드) */
-    static final String COMPENSATION_LOOKUP_FAILED = "COMPENSATION_LOOKUP_FAILED";
+    public static final String COMPENSATION_LOOKUP_FAILED = "COMPENSATION_LOOKUP_FAILED";
 
     /** 결제 키가 이 주문의 토스 결제가 아니라 취소하지 않음 (payment_log 결과 코드) */
     static final String COMPENSATION_SKIPPED = "COMPENSATION_SKIPPED";
+
+    /** 보상 취소 요청이 실패함 (payment_log 결과 코드. 토스 에러 코드는 메시지에 남긴다) */
+    public static final String COMPENSATION_CANCEL_FAILED = "COMPENSATION_CANCEL_FAILED";
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
@@ -360,8 +363,8 @@ public class PaymentService {
         } catch (TossPaymentsException e) {
             log.error("[보상 취소 실패] 토스 개발자센터에서 결제를 직접 확인해야 합니다. orderNumber={}, code={}, message={}",
                     attempt.orderNumber, e.getCode(), e.getMessage());
-            return new CompensationResult(PaymentEvent.FAIL, e.getCode(),
-                    "자동 취소 실패 (토스에서 결제 상태 직접 확인 필요): " + e.getMessage());
+            return new CompensationResult(PaymentEvent.FAIL, COMPENSATION_CANCEL_FAILED,
+                    "자동 취소 실패 (code=" + e.getCode() + "): " + e.getMessage());
         }
     }
 

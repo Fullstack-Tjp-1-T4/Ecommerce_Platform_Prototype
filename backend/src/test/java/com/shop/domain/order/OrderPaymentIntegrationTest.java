@@ -48,6 +48,7 @@ import com.shop.domain.payment.entity.PaymentStatus;
 import com.shop.domain.payment.exception.RefundFailedException;
 import com.shop.domain.payment.repository.PaymentLogRepository;
 import com.shop.domain.payment.repository.PaymentRepository;
+import com.shop.domain.payment.service.PaymentCleanupService;
 import com.shop.domain.payment.service.PaymentService;
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
@@ -144,6 +145,9 @@ class OrderPaymentIntegrationTest {
 
     @Autowired
     PaymentService paymentService;
+
+    @Autowired
+    PaymentCleanupService paymentCleanupService;
 
     @Autowired
     GroupBuyStatusService groupBuyStatusService;
@@ -836,6 +840,170 @@ class OrderPaymentIntegrationTest {
         withdrawRequest(pending).andExpect(status().isOk());
     }
 
+    // ===== 결제 대기·보상 미완료 정리 =====
+
+    @Test
+    @DisplayName("결제 대기 30분 지난 주문: 토스에 결제 없음(404) → CANCELED, 29분은 대상 아님, 이후 승인 요청은 409 PAYMENT_002 (토스 미호출)")
+    void stalePendingOrderIsCanceled() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode stale = createOrder(buyer, List.of(item(groupBuy, 1)));
+        JsonNode fresh = createOrder(buyer, List.of(item(groupBuy, 1)));
+        LocalDateTime now = LocalDateTime.now(clock);
+        setCreatedAt(stale, now.minusMinutes(31));
+        setCreatedAt(fresh, now.minusMinutes(29));
+        willThrow(tossNotFound()).given(tossPaymentsClient).getPaymentByOrderId(orderNumber(stale));
+
+        assertThat(paymentCleanupService.findCleanupTargetIds(now)).containsExactly(orderId(stale));
+        assertThat(paymentCleanupService.cleanUp(orderId(stale), now)).isTrue();
+
+        assertThat(orderStatus(stale)).isEqualTo(OrderStatus.CANCELED);
+        assertThat(orderStatus(fresh)).isEqualTo(OrderStatus.PENDING);
+        assertThat(lastLog(stale)).extracting(PaymentLog::getEvent, PaymentLog::getResultCode)
+                .containsExactly(PaymentEvent.CANCEL, "PENDING_EXPIRED");
+        assertThat(paymentCleanupService.findCleanupTargetIds(now)).isEmpty();
+        verify(tossPaymentsClient, never()).cancel(anyString(), anyString(), any(), anyString());
+
+        // 결제창에서 늦게 돌아온 승인 요청: 토스 승인을 부르지 않으므로 돈이 나가지 않는다
+        confirmRequest(buyer, "pk-late", stale, stale.get("totalPrice").asInt())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PAYMENT_002"));
+        verify(tossPaymentsClient, never()).confirm(eq("pk-late"), anyString(), anyLong(), anyString());
+    }
+
+    @Test
+    @DisplayName("결제 대기 주문인데 토스에 승인된 결제(DONE)가 있으면(승인 직후 서버 중단 등) 토스 취소 후 FAILED")
+    void stalePendingWithApprovedTossPaymentIsCompensated() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode order = createOrder(buyer, List.of(item(groupBuy, 1)));
+        LocalDateTime now = LocalDateTime.now(clock);
+        setCreatedAt(order, now.minusMinutes(31));
+        given(tossPaymentsClient.getPaymentByOrderId(orderNumber(order)))
+                .willReturn(tossDone("pk-lost", orderNumber(order), order.get("totalPrice").asLong()));
+
+        assertThat(paymentCleanupService.cleanUp(orderId(order), now)).isTrue();
+
+        verify(tossPaymentsClient).cancel(eq("pk-lost"), anyString(), isNull(), eq("compensate-" + orderNumber(order)));
+        assertThat(orderStatus(order)).isEqualTo(OrderStatus.FAILED);
+        assertThat(lastLog(order)).extracting(PaymentLog::getEvent, PaymentLog::getResultCode)
+                .containsExactly(PaymentEvent.CANCEL, "CLEANUP_CANCELED");
+        assertThat(paymentCleanupService.findCleanupTargetIds(now)).isEmpty();
+        assertThat(reload(groupBuy).getCurrentCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("보상 취소 전 조회가 실패했던 FAILED 주문: 정리 때 orderId 조회로 DONE이면 취소하고 대상에서 빠진다")
+    void failedOrderWithLookupFailureIsCompensatedLater() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode order = createOrder(buyer, List.of(item(groupBuy, 1)));
+        willThrow(new TossPaymentsException(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE, true))
+                .given(tossPaymentsClient).confirm(anyString(), anyString(), anyLong(), anyString());
+        willThrow(new TossPaymentsException(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE, true))
+                .given(tossPaymentsClient).getPayment("pk-1");
+        confirmRequest(buyer, "pk-1", order, order.get("totalPrice").asInt()).andExpect(status().isBadGateway());
+        LocalDateTime now = LocalDateTime.now(clock);
+        assertThat(paymentCleanupService.findCleanupTargetIds(now)).containsExactly(orderId(order));
+
+        given(tossPaymentsClient.getPaymentByOrderId(orderNumber(order)))
+                .willReturn(tossDone("pk-1", orderNumber(order), order.get("totalPrice").asLong()));
+        assertThat(paymentCleanupService.cleanUp(orderId(order), now)).isTrue();
+
+        verify(tossPaymentsClient).cancel(eq("pk-1"), anyString(), isNull(), eq("compensate-" + orderNumber(order)));
+        assertThat(orderStatus(order)).isEqualTo(OrderStatus.FAILED);
+        assertThat(paymentCleanupService.findCleanupTargetIds(now)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("보상 취소가 실패했던 FAILED 주문: 토스에 승인된 결제가 없으면(404) 취소 없이 확인 완료(NOTHING_TO_CANCEL)")
+    void failedOrderWithCancelFailureAndNoTossPayment() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode order = createOrder(buyer, List.of(item(groupBuy, 1)));
+        willThrow(new TossPaymentsException(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE, true))
+                .given(tossPaymentsClient).confirm(anyString(), anyString(), anyLong(), anyString());
+        given(tossPaymentsClient.getPayment("pk-1"))
+                .willReturn(tossDone("pk-1", orderNumber(order), order.get("totalPrice").asLong()));
+        willThrow(new TossPaymentsException(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE, true))
+                .given(tossPaymentsClient).cancel(anyString(), anyString(), any(), anyString());
+        confirmRequest(buyer, "pk-1", order, order.get("totalPrice").asInt()).andExpect(status().isBadGateway());
+        assertThat(lastLog(order).getResultCode()).isEqualTo("COMPENSATION_CANCEL_FAILED");
+        LocalDateTime now = LocalDateTime.now(clock);
+
+        willThrow(tossNotFound()).given(tossPaymentsClient).getPaymentByOrderId(orderNumber(order));
+        assertThat(paymentCleanupService.cleanUp(orderId(order), now)).isTrue();
+
+        assertThat(lastLog(order)).extracting(PaymentLog::getEvent, PaymentLog::getResultCode)
+                .containsExactly(PaymentEvent.CANCEL, "NOTHING_TO_CANCEL");
+        assertThat(paymentCleanupService.findCleanupTargetIds(now)).isEmpty();
+        verify(tossPaymentsClient, times(1)).cancel(anyString(), anyString(), any(), anyString()); // 처음 보상 시도 1번뿐
+    }
+
+    @Test
+    @DisplayName("정리 대상 아님: 다른 주문의 결제 키라 보상을 건너뛴 FAILED 주문(COMPENSATION_SKIPPED), 결제 완료 주문")
+    void cleanupTargetsExcludeSkippedAndPaid() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode first = orderAndPay(buyer, List.of(item(groupBuy, 1)));
+        JsonNode second = createOrder(buyer, List.of(item(groupBuy, 1)));
+        willThrow(new TossPaymentsException(500, "HTTP_500", SERVER_ERROR_MESSAGE, true))
+                .given(tossPaymentsClient).confirm(anyString(), anyString(), anyLong(), anyString());
+        given(tossPaymentsClient.getPayment(paymentKey(first)))
+                .willReturn(tossDone(paymentKey(first), orderNumber(first), first.get("totalPrice").asLong()));
+        confirmRequest(buyer, paymentKey(first), second, second.get("totalPrice").asInt())
+                .andExpect(status().isBadGateway());
+        LocalDateTime now = LocalDateTime.now(clock);
+        setCreatedAt(first, now.minusHours(1));
+
+        assertThat(paymentCleanupService.findCleanupTargetIds(now)).isEmpty();
+        assertThat(paymentCleanupService.cleanUp(orderId(first), now)).isFalse();
+        assertThat(orderStatus(first)).isEqualTo(OrderStatus.PAID);
+    }
+
+    @Test
+    @DisplayName("토스에 DONE 결제가 있어도 그 결제의 주문 번호가 다르면 취소하지 않고 CLEANUP_FAILED")
+    void cleanupDoesNotCancelOtherOrdersPayment() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode order = createOrder(buyer, List.of(item(groupBuy, 1)));
+        LocalDateTime now = LocalDateTime.now(clock);
+        setCreatedAt(order, now.minusMinutes(31));
+        given(tossPaymentsClient.getPaymentByOrderId(orderNumber(order)))
+                .willReturn(tossDone("pk-other", "ORD-OTHER", 13_000L));
+
+        assertThat(paymentCleanupService.cleanUp(orderId(order), now)).isFalse();
+
+        verify(tossPaymentsClient, never()).cancel(anyString(), anyString(), any(), anyString());
+        assertThat(orderStatus(order)).isEqualTo(OrderStatus.PENDING);
+        assertThat(lastLog(order)).extracting(PaymentLog::getEvent, PaymentLog::getResultCode)
+                .containsExactly(PaymentEvent.FAIL, "CLEANUP_FAILED");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("정리가 5번 실패하면(토스 조회 실패) ERROR 로그를 남기고 대상에서 뺀다. 주문은 그대로")
+    void cleanupGivesUpAfterMaxAttempts(CapturedOutput output) throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode order = createOrder(buyer, List.of(item(groupBuy, 1)));
+        LocalDateTime now = LocalDateTime.now(clock);
+        setCreatedAt(order, now.minusMinutes(31));
+        willThrow(new TossPaymentsException(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE, true))
+                .given(tossPaymentsClient).getPaymentByOrderId(anyString());
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            assertThat(paymentCleanupService.findCleanupTargetIds(now)).containsExactly(orderId(order));
+            assertThat(paymentCleanupService.cleanUp(orderId(order), now)).isFalse();
+        }
+
+        assertThat(output).contains("[결제 정리 중단] 5번 실패해", orderNumber(order));
+        assertThat(paymentCleanupService.findCleanupTargetIds(now)).isEmpty();
+        assertThat(paymentCleanupService.cleanUp(orderId(order), now)).isFalse();
+        verify(tossPaymentsClient, times(5)).getPaymentByOrderId(orderNumber(order));
+        assertThat(orderStatus(order)).isEqualTo(OrderStatus.PENDING);
+    }
+
     @Test
     @DisplayName("남의 주문은 조회·취소·결제 불가 403 ORDER_004, 없는 주문 404 ORDER_001, 토큰 없으면 401")
     void accessControl() throws Exception {
@@ -1064,6 +1232,16 @@ class OrderPaymentIntegrationTest {
 
     private static Long orderId(JsonNode order) {
         return order.get("orderId").asLong();
+    }
+
+    /** 주문 생성 시각을 바꾼다 (created_at은 JPA Auditing이 시스템 시각으로 채워서 Clock으로 조절할 수 없다) */
+    private void setCreatedAt(JsonNode order, LocalDateTime createdAt) {
+        jdbcTemplate.update("update orders set created_at = ? where order_id = ?", createdAt, orderId(order));
+    }
+
+    /** 토스 orderId 조회에서 승인된 결제가 없을 때의 응답 (404 NOT_FOUND_PAYMENT) */
+    private static TossPaymentsException tossNotFound() {
+        return new TossPaymentsException(404, "NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다.", false);
     }
 
     private static String orderNumber(JsonNode order) {

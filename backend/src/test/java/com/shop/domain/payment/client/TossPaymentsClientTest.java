@@ -131,6 +131,28 @@ class TossPaymentsClientTest {
     }
 
     @Test
+    @DisplayName("orderId로 결제 조회: GET /v1/payments/orders/{orderId}. 승인된 결제가 없으면 404 NOT_FOUND_PAYMENT")
+    void getPaymentByOrderId() {
+        server.expect(requestTo(BASE_URL + "/v1/payments/orders/ORD1"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"paymentKey":"pk-1","orderId":"ORD1","status":"DONE","totalAmount":23000}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE_URL + "/v1/payments/orders/ORD2"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"code\":\"NOT_FOUND_PAYMENT\",\"message\":\"존재하지 않는 결제 정보 입니다.\"}"));
+
+        assertThat(client.getPaymentByOrderId("ORD1").paymentKey()).isEqualTo("pk-1");
+        assertThatThrownBy(() -> client.getPaymentByOrderId("ORD2"))
+                .isInstanceOfSatisfying(TossPaymentsException.class, e -> {
+                    assertThat(e.getHttpStatus()).isEqualTo(404);
+                    assertThat(e.getCode()).isEqualTo(TossPaymentsClient.NOT_FOUND_PAYMENT);
+                    assertThat(e.isUnknownResult()).isFalse();
+                });
+        server.verify();
+    }
+
+    @Test
     @DisplayName("로그용 원인 설명: 가장 안쪽 예외의 종류와 이유만 남기고, paymentKey는 가린다")
     void describeCauseMasksPaymentKey() {
         RuntimeException e = new RuntimeException("I/O error on POST request for \"" + BASE_URL
