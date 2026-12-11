@@ -83,9 +83,10 @@ public class GroupBuyStatusService {
     }
 
     private static void logClosed(GroupBuy groupBuy, String reason) {
-        log.info("공동구매 마감({}): groupBuyId={}, status={}, participantCount={}/{}, currentCount={}/{}", reason,
-                groupBuy.getId(), groupBuy.getStatus(), groupBuy.getParticipantCount(), groupBuy.getTargetCount(),
-                groupBuy.getCurrentCount(), groupBuy.getMaxCount());
+        log.info("공동구매 마감({}): groupBuyId={}, status={}, participantCount={}/{}, currentCount={}/{}, "
+                        + "finalShippingFee={}", reason, groupBuy.getId(), groupBuy.getStatus(),
+                groupBuy.getParticipantCount(), groupBuy.getTargetCount(), groupBuy.getCurrentCount(),
+                groupBuy.getMaxCount(), groupBuy.getFinalShippingFee());
     }
 
     /**

@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.member.entity.Member;
@@ -130,6 +131,7 @@ class GroupBuyErrorCodeIntegrationTest {
     @DisplayName("4. 마감된 공동구매를 장바구니에 담으면 400 GROUP_BUY_004")
     void notPurchasable() throws Exception {
         GroupBuy closed = groupBuyRepository.save(GroupBuy.create(product, "일본", 10000, 50000, 20000,
+                ShippingFeeTiers.flat(5000),
                 10, 30, 3, LocalDateTime.now(clock).minusDays(10), LocalDateTime.now(clock).minusDays(1)));
 
         mockMvc.perform(post("/api/cart-items")
@@ -154,6 +156,7 @@ class GroupBuyErrorCodeIntegrationTest {
     void purchasableOnlyDuringPeriod() throws Exception {
         LocalDateTime now = LocalDateTime.now(clock);
         GroupBuy groupBuy = groupBuyRepository.save(GroupBuy.create(product, "일본", 10000, 50000, 20000,
+                ShippingFeeTiers.flat(5000),
                 10, 30, 3, now.plusHours(1), now.plusHours(3)));
 
         addToCart(groupBuy)
@@ -184,6 +187,9 @@ class GroupBuyErrorCodeIntegrationTest {
         body.put("itemPrice", 45000);
         body.put("totalShippingFee", 285000);
         body.put("soloShippingFee", 38000);
+        body.put("shippingFeeTier1", 28500);
+        body.put("shippingFeeTier2", 28500);
+        body.put("shippingFeeTier3", 28500);
         body.put("targetCount", targetCount);
         body.put("maxCount", maxCount);
         body.put("maxPerMember", Math.max(1, GroupBuy.maxAllowedPerMember(maxCount, targetCount)));

@@ -25,6 +25,11 @@ public class PurchaseLimitService {
 
     private final OrderItemRepository orderItemRepository;
 
+    /** 이 회원이 이 공동구매에 결제한(취소·환불되지 않은) 수량이 있는지 = 이미 참여 중인지 (인원 구간 배송비 계산용) */
+    public boolean hasPaid(Long memberId, Long groupBuyId) {
+        return orderItemRepository.sumPaidQuantity(memberId, groupBuyId, null) > 0;
+    }
+
     /**
      * 이미 결제한 수량 + quantity가 1인당 최대 구매 수량을 넘으면 GROUP_BUY_007.
      *

@@ -60,7 +60,8 @@ public class CartService {
     public CartResponse getCart(Long memberId) {
         LocalDateTime now = LocalDateTime.now(clock);
         return CartResponse.from(cartItemRepository.findAllWithGroupBuyByMemberId(memberId).stream()
-                .map(cartItem -> CartItemResponse.of(cartItem, now))
+                .map(cartItem -> CartItemResponse.of(cartItem, now,
+                        purchaseLimitService.hasPaid(memberId, cartItem.getGroupBuy().getId())))
                 .toList());
     }
 

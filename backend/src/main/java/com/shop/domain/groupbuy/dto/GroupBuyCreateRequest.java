@@ -24,7 +24,7 @@ public record GroupBuyCreateRequest(
         @Positive(message = "상품 가격은 0보다 커야 합니다.")
         Integer itemPrice,
 
-        @Schema(example = "100000", description = "해외 배송비 총액(원)")
+        @Schema(example = "100000", description = "해외 배송비 총액(원, 안내용. 1인 배송비는 아래 구간별 배송비로 계산)")
         @NotNull(message = "배송비 총액을 입력해 주세요.")
         @PositiveOrZero(message = "배송비 총액은 0 이상이어야 합니다.")
         Integer totalShippingFee,
@@ -33,6 +33,21 @@ public record GroupBuyCreateRequest(
         @NotNull(message = "개별 배송비를 입력해 주세요.")
         @PositiveOrZero(message = "개별 배송비는 0 이상이어야 합니다.")
         Integer soloShippingFee,
+
+        @Schema(example = "12000", description = "참여 인원 10명 미만일 때 1인 배송비(원)")
+        @NotNull(message = "10명 미만 구간 배송비를 입력해 주세요.")
+        @PositiveOrZero(message = "구간 배송비는 0 이상이어야 합니다.")
+        Integer shippingFeeTier1,
+
+        @Schema(example = "9000", description = "참여 인원 10~19명일 때 1인 배송비(원, 10명 미만 구간 이하)")
+        @NotNull(message = "10~19명 구간 배송비를 입력해 주세요.")
+        @PositiveOrZero(message = "구간 배송비는 0 이상이어야 합니다.")
+        Integer shippingFeeTier2,
+
+        @Schema(example = "6000", description = "참여 인원 20명 이상일 때 1인 배송비(원, 10~19명 구간 이하)")
+        @NotNull(message = "20명 이상 구간 배송비를 입력해 주세요.")
+        @PositiveOrZero(message = "구간 배송비는 0 이상이어야 합니다.")
+        Integer shippingFeeTier3,
 
         @Schema(example = "10", description = "목표 인원")
         @NotNull(message = "목표 인원을 입력해 주세요.")

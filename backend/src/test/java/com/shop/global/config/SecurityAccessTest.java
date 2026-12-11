@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.member.entity.Member;
@@ -94,6 +95,7 @@ class SecurityAccessTest {
         Product product = productRepository.save(Product.create(category, "권한 상품", "설명", null, ItemCondition.NEW));
         LocalDateTime now = LocalDateTime.now(clock);
         GroupBuy groupBuy = groupBuyRepository.save(GroupBuy.create(product, "일본", 10_000, 9_000, 12_000,
+                ShippingFeeTiers.flat(4500),
                 2, 10, 5, now.minusDays(1), now.plusDays(1)));
         productId = product.getId();
         groupBuyId = groupBuy.getId();
