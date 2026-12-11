@@ -281,6 +281,49 @@ class OrderConcurrencyTest {
     }
 
     @Test
+    @DisplayName("S15-2. 기존 참여자 8명이 실제로 1구간(12,000원)으로 결제한 뒤 새 회원 3명이 동시에 결제하면, "
+            + "마감 확정 9,000원으로 11명 모두 3,000원씩 차액 환불 (기존 참여자 포함)")
+    void allParticipantsGetShippingRefund() throws Exception {
+        LocalDateTime now = LocalDateTime.now(clock);
+        GroupBuy groupBuy = groupBuyRepository.save(GroupBuy.create(product, "미국", ITEM_PRICE, TOTAL_SHIPPING_FEE,
+                12_000, new ShippingFeeTiers(12_000, 9_000, 6_000), 2, 100, 50, now.minusDays(1), now.plusDays(1)));
+        for (int i = 0; i < 8; i++) { // 1~8번째 참여자: 모두 10명 미만 구간
+            Member early = member("early" + i);
+            OrderCreateResponse order = createOrder(early, groupBuy, 1);
+            assertThat(order.totalPrice()).isEqualTo(ITEM_PRICE + 12_000);
+            assertThat(confirmTask(early, order).call()).isEqualTo("OK");
+        }
+        assertThat(reload(groupBuy).getParticipantCount()).isEqualTo(8);
+        List<Callable<Object>> tasks = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            Member member = member("late" + i);
+            OrderCreateResponse order = createOrder(member, groupBuy, 1); // 9번째 기준이라 12,000원
+            assertThat(order.totalPrice()).isEqualTo(ITEM_PRICE + 12_000);
+            tasks.add(confirmTask(member, order));
+        }
+
+        List<Object> outcomes = runAtOnce(tasks);
+
+        assertThat(outcomes).containsOnly("OK");
+        assertThat(reload(groupBuy).getParticipantCount()).isEqualTo(11);
+        assertThat(groupBuyStatusService.close(groupBuy.getId(), now.plusDays(2))).contains(GroupBuyStatus.SUCCESS);
+        assertThat(reload(groupBuy).getFinalShippingFee()).isEqualTo(9_000);
+
+        List<Long> targets = paymentService.findShippingRefundTargetIds();
+        assertThat(targets).hasSize(11);
+        for (Long itemId : targets) {
+            assertThat(paymentService.refundShippingDifference(itemId, now.plusDays(2))).isTrue();
+        }
+        assertThat(paymentService.findShippingRefundTargetIds()).isEmpty();
+        assertThat(orderItemRepository.findAll()).hasSize(11)
+                .allSatisfy(item -> assertThat(item.getShippingRefundAmount()).isEqualTo(3_000));
+        assertThat(paymentRepository.findAll()).hasSize(11)
+                .allSatisfy(payment -> assertThat(payment.getStatus()).isEqualTo(PaymentStatus.PARTIAL_CANCELED));
+        assertThat(countOrders(OrderStatus.PAID)).isEqualTo(11);
+        verify(tossPaymentsClient, times(11)).cancel(anyString(), anyString(), eq(3_000L), anyString());
+    }
+
+    @Test
     @DisplayName("회원 6명이 2개씩(12건) 동시에 결제하면 한정 수량 10개까지만 팔리고, 인원은 결제에 성공한 회원 수와 같다")
     void mixedMembersAndOrders() throws Exception {
         GroupBuy groupBuy = openGroupBuy(3, 10);
