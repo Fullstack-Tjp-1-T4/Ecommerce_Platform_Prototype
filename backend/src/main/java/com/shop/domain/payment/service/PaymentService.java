@@ -25,7 +25,9 @@ import com.shop.global.exception.CustomException;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -44,8 +46,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PaymentService {
 
-    /** 자동 환불이 실패하면 이 시간(분)이 지난 뒤 다음 스케줄러 실행에서 다시 시도한다. */
-    private static final int REFUND_RETRY_INTERVAL_MINUTES = 10;
+    /** 자동 환불 중 토스가 아닌 오류로 실패 (payment_log 결과 코드) */
+    static final String REFUND_UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
 
     /** 보상 취소 전 토스 결제 조회가 실패해 취소하지 않음 (payment_log 결과 코드) */
     static final String COMPENSATION_LOOKUP_FAILED = "COMPENSATION_LOOKUP_FAILED";
@@ -62,6 +64,7 @@ public class PaymentService {
     private final TossPaymentsClient tossPaymentsClient;
     private final PaymentLogService paymentLogService;
     private final TransactionRunner transactionRunner;
+    private final RefundRetryProperties refundRetryProperties;
     private final Clock clock;
 
     /**
@@ -176,26 +179,44 @@ public class PaymentService {
         paymentLogService.recordInNewTransaction(e.getOrderId(), PaymentEvent.FAIL, e.getTossCode(), e.getDetail());
     }
 
-    /** 자동 환불 대상 주문 상품 ID (실패한 공동구매에 들어 있는 결제 완료 주문 상품) */
+    /**
+     * 자동 환불 대상 주문 상품 ID (실패한 공동구매에 들어 있는 결제 완료 주문 상품).
+     * 자동 환불이 최대 횟수(app.order.refund.max-attempts)만큼 실패한 상품은 사람이 처리하도록 뺀다.
+     */
     @Transactional(readOnly = true)
     public List<Long> findRefundTargetIds() {
-        return orderItemRepository.findRefundTargetIds();
+        List<Long> targets = orderItemRepository.findRefundTargetIds();
+        if (targets.isEmpty()) {
+            return targets;
+        }
+        Set<Long> givenUp = new HashSet<>(paymentLogRepository.findOrderItemIdsWithEventCountAtLeast(
+                PaymentEvent.FAIL, refundRetryProperties.maxAttempts()));
+        return targets.stream().filter(id -> !givenUp.contains(id)).toList();
     }
 
     /**
      * 실패(FAILED)한 공동구매의 주문 상품 1줄 자동 환불 (스케줄러가 상품마다 따로 부른다).
      * 장바구니 주문이면 그 줄만 부분 환불하고, 남은 상품이 없으면 주문은 CANCELED가 된다.
      * 판매 수량·참여 인원은 마감 당시 기록으로 남겨 두고 되돌리지 않는다.
-     * 환불이 실패하면 FAIL 로그를 남기고, 10분 뒤 스케줄러가 다시 시도한다.
+     * <p>
+     * 환불이 실패하면(토스 오류든 그 밖의 오류든) 그 주문 상품 ID로 FAIL 로그를 남기고 예외를 다시 던진다.
+     * 다음 시도는 그 상품의 마지막 실패에서 app.order.refund.retry-interval(기본 10분)이 지난 뒤이고,
+     * max-attempts(기본 5번)만큼 실패하면 ERROR 로그를 남기고 더는 시도하지 않는다. (같은 주문의 다른 상품은 따로 센다)
      *
-     * @return 이번에 환불했으면 true (이미 처리됐거나 재시도 대기 중이면 false)
+     * @return 이번에 환불했으면 true (이미 처리됐거나 재시도 대기 중·횟수 초과면 false)
      */
     public boolean refundFailedGroupBuyItem(Long orderItemId, LocalDateTime now) {
         try {
             return Boolean.TRUE.equals(
                     transactionRunner.inTransaction(() -> refundFailedGroupBuyItemInTransaction(orderItemId, now)));
         } catch (RefundFailedException e) {
-            recordRefundFailure(e);
+            recordAutoRefundFailure(orderItemId, e.getTossCode(), e.getDetail());
+            throw e;
+        } catch (RuntimeException e) {
+            // 내부 오류 내용(SQL 등)은 payment_log에 넣지 않고, 원인은 서버 로그로 남긴다
+            log.warn("자동 환불 중 예상하지 못한 오류: orderItemId={}", orderItemId, e);
+            recordAutoRefundFailure(orderItemId, REFUND_UNEXPECTED_ERROR,
+                    "자동 환불 중 예상하지 못한 오류 (" + e.getClass().getSimpleName() + ")");
             throw e;
         }
     }
@@ -216,9 +237,13 @@ public class PaymentService {
         if (item == null || !item.isActive() || item.getGroupBuy().getStatus() != GroupBuyStatus.FAILED) {
             return false;
         }
-        if (paymentLogRepository.existsByOrderIdAndEventAndCreatedAtAfter(orderId, PaymentEvent.FAIL,
-                now.minusMinutes(REFUND_RETRY_INTERVAL_MINUTES))) {
-            return false;
+        if (paymentLogRepository.existsByOrderItemIdAndEventAndCreatedAtAfter(orderItemId, PaymentEvent.FAIL,
+                now.minus(refundRetryProperties.retryInterval()))) {
+            return false; // 재시도 대기 중
+        }
+        if (paymentLogRepository.countByOrderItemIdAndEvent(orderItemId, PaymentEvent.FAIL)
+                >= refundRetryProperties.maxAttempts()) {
+            return false; // 최대 횟수를 넘겨 사람이 처리할 상품
         }
 
         int amount = item.getAmount();
@@ -226,6 +251,28 @@ public class PaymentService {
         refund(order, amount, "공동구매 목표 인원 미달로 자동 환불", "refund-item-" + orderItemId, now);
         log.info("자동 환불 완료: orderNumber={}, orderItemId={}, amount={}", order.getOrderNumber(), orderItemId, amount);
         return true;
+    }
+
+    /**
+     * 자동 환불 실패 기록 (환불 트랜잭션이 롤백된 뒤 새 트랜잭션). 주문 상품 ID를 함께 남긴다.
+     * 이번 실패로 최대 횟수에 이르면 ERROR 로그를 남긴다. (error.log 파일에도 남아 사람이 확인한다)
+     */
+    private void recordAutoRefundFailure(Long orderItemId, String resultCode, String message) {
+        transactionRunner.inNewTransactionSafely("자동 환불 실패 기록 orderItemId=" + orderItemId, () -> {
+            Long orderId = orderItemRepository.findOrderIdById(orderItemId).orElse(null);
+            if (orderId == null) {
+                return null;
+            }
+            paymentLogRepository.save(PaymentLog.ofItem(orderRepository.getReferenceById(orderId), orderItemId,
+                    PaymentEvent.FAIL, resultCode, message));
+            long failures = paymentLogRepository.countByOrderItemIdAndEvent(orderItemId, PaymentEvent.FAIL);
+            int maxAttempts = refundRetryProperties.maxAttempts();
+            if (failures >= maxAttempts) {
+                log.error("[자동 환불 중단] {}번 실패해 더는 자동으로 시도하지 않습니다. 토스에서 결제를 확인하고 직접 환불해야 합니다. "
+                        + "orderId={}, orderItemId={}, lastCode={}", failures, orderId, orderItemId, resultCode);
+            }
+            return null;
+        });
     }
 
     /** 이미 처리된 주문. 같은 paymentKey로 다시 요청한 것이면 저장된 결과를 그대로 돌려준다. */

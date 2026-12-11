@@ -62,9 +62,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -684,6 +687,87 @@ class OrderPaymentIntegrationTest {
         assertThat(paymentService.refundFailedGroupBuyItem(orderItemId, now.plusMinutes(5))).isFalse();
         assertThat(paymentService.refundFailedGroupBuyItem(orderItemId, now.plusMinutes(11))).isTrue();
         assertThat(orderStatus(order)).isEqualTo(OrderStatus.CANCELED);
+    }
+
+    @Test
+    @DisplayName("자동 환불 재시도 대기는 주문 상품 단위: 장바구니 주문에서 한 상품 환불이 실패해도 다른 실패 공동구매 상품은 바로 환불한다")
+    void refundRetryWaitIsPerOrderItem() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy failedA = openGroupBuy(3, 10);
+        GroupBuy failedB = openGroupBuy(3, 10);
+        JsonNode order = orderAndPay(buyer, List.of(item(failedA, 1), item(failedB, 1)));
+        groupBuyStatusService.close(failedA.getId(), afterEnd(failedA));
+        groupBuyStatusService.close(failedB.getId(), afterEnd(failedB));
+        List<Long> targets = paymentService.findRefundTargetIds();
+        assertThat(targets).hasSize(2);
+        Long itemA = targets.get(0);
+        Long itemB = targets.get(1);
+        willThrow(new TossPaymentsException(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE, true))
+                .given(tossPaymentsClient).cancel(anyString(), anyString(), any(), eq("refund-item-" + itemA));
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        assertThatThrownBy(() -> paymentService.refundFailedGroupBuyItem(itemA, now))
+                .isInstanceOf(RefundFailedException.class);
+        assertThat(paymentService.refundFailedGroupBuyItem(itemB, now)).isTrue(); // A의 실패와 상관없이 바로
+
+        assertThat(orderStatus(order)).isEqualTo(OrderStatus.PAID);
+        assertThat(paymentStatus(order)).isEqualTo(PaymentStatus.PARTIAL_CANCELED);
+        PaymentLog failLog = paymentLogRepository.findByOrderIdOrderByIdAsc(orderId(order)).stream()
+                .filter(log -> log.getEvent() == PaymentEvent.FAIL).findFirst().orElseThrow();
+        assertThat(failLog.getOrderItemId()).isEqualTo(itemA);
+        assertThat(failLog.getResultCode()).isEqualTo("NETWORK_ERROR");
+    }
+
+    @Test
+    @DisplayName("토스가 아닌 오류로 자동 환불이 실패해도 FAIL 로그(UNEXPECTED_ERROR, 주문 상품 ID)를 남기고 재시도 간격을 지킨다")
+    void unexpectedRefundErrorIsRecorded() throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode order = orderAndPay(buyer, List.of(item(groupBuy, 1)));
+        groupBuyStatusService.close(groupBuy.getId(), afterEnd(groupBuy));
+        Long orderItemId = paymentService.findRefundTargetIds().get(0);
+        // 결제 정보가 사라진 상황 → refund()에서 IllegalStateException (토스 오류가 아님)
+        jdbcTemplate.update("delete from payment where order_id = ?", orderId(order));
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        assertThatThrownBy(() -> paymentService.refundFailedGroupBuyItem(orderItemId, now))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(lastLog(order)).satisfies(log -> {
+            assertThat(log.getEvent()).isEqualTo(PaymentEvent.FAIL);
+            assertThat(log.getResultCode()).isEqualTo("UNEXPECTED_ERROR");
+            assertThat(log.getOrderItemId()).isEqualTo(orderItemId);
+            assertThat(log.getMessage()).isEqualTo("자동 환불 중 예상하지 못한 오류 (IllegalStateException)");
+        });
+        assertThat(paymentService.refundFailedGroupBuyItem(orderItemId, now.plusMinutes(5))).isFalse(); // 매분 재시도 안 함
+        verify(tossPaymentsClient, never()).cancel(anyString(), anyString(), any(), anyString());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("자동 환불이 5번 실패하면 ERROR 로그를 남기고 자동 환불 대상에서 뺀다 (더는 토스를 부르지 않음)")
+    void refundGivesUpAfterMaxAttempts(CapturedOutput output) throws Exception {
+        Buyer buyer = buyer("buyer1");
+        GroupBuy groupBuy = openGroupBuy(3, 10);
+        JsonNode order = orderAndPay(buyer, List.of(item(groupBuy, 1)));
+        groupBuyStatusService.close(groupBuy.getId(), afterEnd(groupBuy));
+        Long orderItemId = paymentService.findRefundTargetIds().get(0);
+        willThrow(new TossPaymentsException(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE, true))
+                .given(tossPaymentsClient).cancel(anyString(), anyString(), any(), anyString());
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        for (int attempt = 0; attempt < 5; attempt++) {
+            LocalDateTime at = now.plusMinutes(11L * attempt);
+            assertThat(paymentService.findRefundTargetIds()).containsExactly(orderItemId);
+            assertThatThrownBy(() -> paymentService.refundFailedGroupBuyItem(orderItemId, at))
+                    .isInstanceOf(RefundFailedException.class);
+        }
+
+        assertThat(output).contains("[자동 환불 중단] 5번 실패해", "orderItemId=" + orderItemId);
+        assertThat(paymentService.findRefundTargetIds()).isEmpty();
+        assertThat(paymentService.refundFailedGroupBuyItem(orderItemId, now.plusMinutes(60))).isFalse();
+        verify(tossPaymentsClient, times(5)).cancel(anyString(), anyString(), any(), anyString());
+        assertThat(orderStatus(order)).isEqualTo(OrderStatus.PAID); // 사람이 처리할 때까지 그대로
     }
 
     @Test

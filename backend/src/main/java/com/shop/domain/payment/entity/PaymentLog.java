@@ -10,6 +10,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -28,7 +29,8 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
  */
 @Getter
 @Entity
-@Table(name = "payment_log")
+@Table(name = "payment_log",
+        indexes = @Index(name = "idx_payment_log_order_item_event", columnList = "order_item_id, event"))
 @EntityListeners(AuditingEntityListener.class)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PaymentLog {
@@ -57,19 +59,33 @@ public class PaymentLog {
     @Column(length = MESSAGE_MAX_LENGTH)
     private String message;
 
+    /**
+     * 주문 상품 1줄에 대한 기록일 때 그 주문 상품 ID (공동구매 실패 자동 환불). 주문 전체 기록이면 null.
+     * 자동 환불 재시도 간격·횟수를 주문 상품 단위로 세는 데 쓴다. 쌓기만 하는 로그라 FK는 걸지 않는다.
+     */
+    @Column(name = "order_item_id")
+    private Long orderItemId;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    private PaymentLog(Order order, PaymentEvent event, String resultCode, String message) {
+    private PaymentLog(Order order, Long orderItemId, PaymentEvent event, String resultCode, String message) {
         this.order = order;
+        this.orderItemId = orderItemId;
         this.event = event;
         this.resultCode = cut(resultCode, RESULT_CODE_MAX_LENGTH);
         this.message = cut(message, MESSAGE_MAX_LENGTH);
     }
 
     public static PaymentLog of(Order order, PaymentEvent event, String resultCode, String message) {
-        return new PaymentLog(order, event, resultCode, message);
+        return new PaymentLog(order, null, event, resultCode, message);
+    }
+
+    /** 주문 상품 1줄에 대한 기록 (공동구매 실패 자동 환불) */
+    public static PaymentLog ofItem(Order order, Long orderItemId, PaymentEvent event, String resultCode,
+                                    String message) {
+        return new PaymentLog(order, orderItemId, event, resultCode, message);
     }
 
     private static String cut(String value, int maxLength) {
