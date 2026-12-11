@@ -41,6 +41,7 @@ public class GroupBuyService {
      * 공동구매 등록 (관리자).
      * 같은 상품에 status=OPEN인 공동구매가 있으면 GROUP_BUY_005 (마감 시각이 지났어도 스케줄러가 아직 닫지 않았으면 막는다).
      * SUCCESS·FAILED로 끝난 뒤에는 다시 열 수 있다. 동시 등록은 상품 행 잠금으로 한 번에 하나씩 확인한다.
+     * 1인당 최대 구매 수량이 floor(한정 수량 / 목표 인원)을 넘으면 GROUP_BUY_006 (매진이면 항상 목표 달성이 되도록)
      */
     @Transactional
     public Long createGroupBuy(GroupBuyCreateRequest request) {
@@ -49,13 +50,18 @@ public class GroupBuyService {
         if (request.maxCount() < request.targetCount()) {
             throw new CustomException(GroupBuyErrorCode.INVALID_MAX_COUNT);
         }
+        int maxAllowed = GroupBuy.maxAllowedPerMember(request.maxCount(), request.targetCount());
+        if (request.maxPerMember() < 1 || request.maxPerMember() > maxAllowed) {
+            throw new CustomException(GroupBuyErrorCode.INVALID_MAX_PER_MEMBER,
+                    GroupBuyErrorCode.INVALID_MAX_PER_MEMBER.getMessage() + " (최대 " + maxAllowed + "개)");
+        }
         if (groupBuyRepository.existsByProductIdAndStatus(product.getId(), GroupBuyStatus.OPEN)) {
             throw new CustomException(GroupBuyErrorCode.ALREADY_OPEN);
         }
 
         GroupBuy groupBuy = GroupBuy.create(product, request.originCountry(), request.itemPrice(),
                 request.totalShippingFee(), request.soloShippingFee(), request.targetCount(),
-                request.maxCount(), request.startAt(), request.endAt());
+                request.maxCount(), request.maxPerMember(), request.startAt(), request.endAt());
         return groupBuyRepository.save(groupBuy).getId();
     }
 

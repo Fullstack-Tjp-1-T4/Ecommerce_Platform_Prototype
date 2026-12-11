@@ -44,6 +44,11 @@ public record GroupBuyCreateRequest(
         @Positive(message = "한정 수량은 0보다 커야 합니다.")
         Integer maxCount,
 
+        @Schema(example = "3", description = "1인당 최대 구매 수량 (1 이상, 한정 수량 ÷ 목표 인원(내림) 이하)")
+        @NotNull(message = "1인당 최대 구매 수량을 입력해 주세요.")
+        @Min(value = 1, message = "1인당 최대 구매 수량은 1개 이상이어야 합니다.")
+        Integer maxPerMember,
+
         @Schema(example = "2026-12-10T00:00:00")
         @NotNull(message = "시작 일시를 입력해 주세요.")
         LocalDateTime startAt,

@@ -61,6 +61,7 @@ public class OrderService {
     private final MemberService memberService;
     private final GroupBuyService groupBuyService;
     private final GroupBuyParticipationService participationService;
+    private final PurchaseLimitService purchaseLimitService;
     private final PaymentService paymentService;
     private final PaymentLogService paymentLogService;
     private final TransactionRunner transactionRunner;
@@ -68,7 +69,8 @@ public class OrderService {
 
     /**
      * 주문 생성 (설계서 9-3 흐름 ①~②). 결제 대기(PENDING) 주문을 만든다.
-     * 공동구매마다 모집 중·기간 안·남은 수량을 확인하고, 금액은 서버가 계산한다.
+     * 공동구매마다 모집 중·기간 안·남은 수량·1인당 최대 구매 수량(이미 결제한 수량 포함, GROUP_BUY_007)을 확인하고,
+     * 금액은 서버가 계산한다. 결제 대기 주문의 수량은 세지 않는다. (최종 판단은 결제 승인 때)
      * 수량은 여기서 차감하지 않고 결제 승인 때 조건부 UPDATE로 차감한다.
      */
     @Transactional
@@ -87,6 +89,7 @@ public class OrderService {
             if (itemRequest.quantity() > groupBuy.getRemainingQuantity()) {
                 throw new CustomException(OrderErrorCode.QUANTITY_EXCEEDED);
             }
+            purchaseLimitService.validate(memberId, groupBuy, itemRequest.quantity(), null);
             order.addItem(groupBuy, itemRequest.quantity());
         }
         orderRepository.save(order);

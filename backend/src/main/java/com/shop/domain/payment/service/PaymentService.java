@@ -9,6 +9,7 @@ import com.shop.domain.order.exception.OrderErrorCode;
 import com.shop.domain.order.repository.OrderItemRepository;
 import com.shop.domain.order.repository.OrderRepository;
 import com.shop.domain.order.service.GroupBuyParticipationService;
+import com.shop.domain.order.service.GroupBuyStatusService;
 import com.shop.domain.payment.client.TossPaymentResponse;
 import com.shop.domain.payment.client.TossPaymentsClient;
 import com.shop.domain.payment.client.TossPaymentsException;
@@ -64,6 +65,7 @@ public class PaymentService {
     private final PaymentLogRepository paymentLogRepository;
     private final CartItemRepository cartItemRepository;
     private final GroupBuyParticipationService participationService;
+    private final GroupBuyStatusService groupBuyStatusService;
     private final TossPaymentsClient tossPaymentsClient;
     private final PaymentLogService paymentLogService;
     private final TransactionRunner transactionRunner;
@@ -73,9 +75,10 @@ public class PaymentService {
     /**
      * 결제 승인 (POST /api/payments/confirm, 설계서 9-3 흐름 ④~⑤). 한 트랜잭션으로 처리한다.
      * 주문 잠금 → 금액 비교 → 판매 수량·참여 인원 증가 → 토스 승인 → 결제 저장·PAID → 장바구니 비움
+     * → 다 팔린 공동구매 바로 마감(C29, 결과는 마감 시각 마감과 같은 규칙)
      * <ul>
      *   <li>금액이 다르면 토스를 부르지 않고 PAYMENT_001</li>
-     *   <li>수량 부족·마감이면 토스를 부르지 않고 ORDER_002 / GROUP_BUY_004</li>
+     *   <li>수량 부족·마감(매진 마감 포함)이면 토스를 부르지 않고 ORDER_002 / GROUP_BUY_004</li>
      *   <li>토스 승인이 거절되면 PAYMENT_003</li>
      *   <li>실패하면 전체 롤백 후 주문 FAILED + payment_log FAIL.
      *       토스에서 승인됐을 수 있으면(응답 없음·승인 후 오류) 토스 취소 API로 보상한다.</li>
@@ -148,6 +151,7 @@ public class PaymentService {
                 toss.method(), toLocalDateTime(toss.approvedAt(), now)));
         order.markPaid();
         clearCart(memberId, order);
+        groupBuyStatusService.closeSoldOut(order); // 이 결제로 한정 수량이 다 팔렸으면 바로 마감 (C29)
         paymentLogService.record(order, PaymentEvent.APPROVE, toss.status(),
                 "결제 승인 " + order.getTotalPrice() + "원 (" + toss.method() + ")");
         log.info("결제 승인 완료: orderNumber={}, amount={}", order.getOrderNumber(), order.getTotalPrice());

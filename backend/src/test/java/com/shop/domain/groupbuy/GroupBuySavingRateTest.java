@@ -39,6 +39,6 @@ class GroupBuySavingRateTest {
     private GroupBuy groupBuy(int totalShippingFee, int soloShippingFee, int targetCount) {
         LocalDateTime now = LocalDateTime.of(2026, 12, 9, 0, 0);
         return GroupBuy.create(null, "일본", 45000, totalShippingFee, soloShippingFee, targetCount,
-                targetCount * 2, now, now.plusDays(7));
+                targetCount * 2, GroupBuy.maxAllowedPerMember(targetCount * 2, targetCount), now, now.plusDays(7));
     }
 }

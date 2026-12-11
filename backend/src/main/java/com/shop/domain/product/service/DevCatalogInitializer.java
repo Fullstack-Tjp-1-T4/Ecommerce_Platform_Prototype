@@ -164,13 +164,17 @@ public class DevCatalogInitializer {
         productImageService.uploadImages(product.getId(), files);
     }
 
-    /** 공동구매를 만들고 참여 인원·판매 수량을 시연 값으로 넣는다 (주문 없이 JDBC로 직접) */
+    /**
+     * 공동구매를 만들고 참여 인원·판매 수량을 시연 값으로 넣는다 (주문 없이 JDBC로 직접).
+     * 1인당 최대 구매 수량은 등록 규칙의 상한 floor(한정 수량 / 목표 인원)을 쓴다.
+     */
     private GroupBuy groupBuy(Product product, String country, int itemPrice, int totalShippingFee,
                               int soloShippingFee, int targetCount, int maxCount,
                               int participantCount, int currentCount,
                               LocalDateTime startAt, LocalDateTime endAt) {
         GroupBuy groupBuy = groupBuyRepository.saveAndFlush(GroupBuy.create(product, country, itemPrice,
-                totalShippingFee, soloShippingFee, targetCount, maxCount, startAt, endAt));
+                totalShippingFee, soloShippingFee, targetCount, maxCount,
+                GroupBuy.maxAllowedPerMember(maxCount, targetCount), startAt, endAt));
         jdbcTemplate.update("update group_buy set participant_count = ?, current_count = ? where group_buy_id = ?",
                 participantCount, currentCount, groupBuy.getId());
         entityManager.refresh(groupBuy);

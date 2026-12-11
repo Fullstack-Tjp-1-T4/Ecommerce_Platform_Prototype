@@ -123,7 +123,7 @@ class GroupBuyDuplicateIntegrationTest {
     @DisplayName("2. 마감 시각이 지났어도 스케줄러가 아직 닫지 않아 status가 OPEN이면 409")
     void expiredButStillOpen() throws Exception {
         LocalDateTime now = LocalDateTime.now(clock);
-        groupBuyRepository.save(GroupBuy.create(product, "일본", 54000, 150000, 28000, 15, 40,
+        groupBuyRepository.save(GroupBuy.create(product, "일본", 54000, 150000, 28000, 15, 40, 2,
                 now.minusDays(10), now.minusHours(1)));
 
         createGroupBuy(product)
@@ -159,7 +159,7 @@ class GroupBuyDuplicateIntegrationTest {
         int threads = 5;
         LocalDateTime now = LocalDateTime.now(clock);
         GroupBuyCreateRequest request = new GroupBuyCreateRequest(product.getId(), "일본", 54000, 150000, 28000,
-                15, 40, now, now.plusDays(7));
+                15, 40, 2, now, now.plusDays(7));
         ExecutorService executor = Executors.newFixedThreadPool(threads);
         CountDownLatch ready = new CountDownLatch(threads);
         CountDownLatch start = new CountDownLatch(1);
@@ -221,6 +221,7 @@ class GroupBuyDuplicateIntegrationTest {
         body.put("soloShippingFee", 28000);
         body.put("targetCount", 15);
         body.put("maxCount", 40);
+        body.put("maxPerMember", 2);
         body.put("startAt", now.withNano(0).toString());
         body.put("endAt", now.plusDays(7).withNano(0).toString());
         return mockMvc.perform(post("/api/admin/group-buys")

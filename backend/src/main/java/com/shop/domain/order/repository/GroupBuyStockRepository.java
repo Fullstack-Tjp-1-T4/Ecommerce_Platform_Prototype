@@ -51,11 +51,14 @@ public interface GroupBuyStockRepository extends Repository<GroupBuy, Long> {
             + " where g.id = :groupBuyId and g.participantCount > 0")
     int decreaseParticipantCount(@Param("groupBuyId") Long groupBuyId);
 
-    /** 마감 시각이 지났는데 아직 모집 중(OPEN)인 공동구매 ID (스케줄러) */
+    /**
+     * 마감할 공동구매 ID (스케줄러): 모집 중(OPEN)인데 마감 시각이 지났거나 한정 수량이 다 팔린 것.
+     * 매진은 결제 승인 때 바로 마감하므로, 여기서는 그 전에 다 팔린 데이터 등을 놓치지 않으려는 보조 조건이다. (C29)
+     */
     @Query("select g.id from GroupBuy g"
             + " where g.status = com.shop.domain.groupbuy.entity.GroupBuyStatus.OPEN"
-            + " and g.endAt <= :now order by g.id")
-    List<Long> findExpiredOpenIds(@Param("now") LocalDateTime now);
+            + " and (g.endAt <= :now or g.currentCount >= g.maxCount) order by g.id")
+    List<Long> findClosableOpenIds(@Param("now") LocalDateTime now);
 
     /** 행을 잠그고 조회 (마감 처리·배송 단계 변경) */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

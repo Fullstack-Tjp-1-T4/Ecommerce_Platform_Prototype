@@ -80,13 +80,24 @@ public class GroupBuy {
     @Column(name = "current_count", nullable = false)
     private int currentCount;
 
+    /**
+     * 1인당 최대 구매 수량: 회원 1명이 이 공동구매에서 결제할 수 있는 최대 수량 (관리자가 등록할 때 정함).
+     * 1 이상, floor(한정 수량 / 목표 인원) 이하라서 한정 수량이 다 팔리면 참여 인원은 항상 목표 인원 이상이 된다.
+     * (사재기 방지. 회원이 이미 산 수량은 PurchaseLimitService가 센다)
+     */
+    @Column(name = "max_per_member", nullable = false)
+    private int maxPerMember;
+
     @Column(name = "start_at", nullable = false)
     private LocalDateTime startAt;
 
     @Column(name = "end_at", nullable = false)
     private LocalDateTime endAt;
 
-    /** 모집 상태. 마감 시각(end_at)이 지나면 백엔드C 스케줄러가 close()로 SUCCESS/FAILED로 바꾼다. */
+    /**
+     * 모집 상태. 마감 시각(end_at)이 지나거나 한정 수량이 다 팔리면(C29) close()로 SUCCESS/FAILED로 바꾼다.
+     * 일찍 마감돼도 end_at(예정 마감 시각)은 그대로 두므로, 마감 여부는 이 값으로 판단한다.
+     */
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 10)
@@ -109,7 +120,7 @@ public class GroupBuy {
     private LocalDateTime createdAt;
 
     private GroupBuy(Product product, String originCountry, int itemPrice, int totalShippingFee,
-                     int soloShippingFee, int targetCount, int maxCount,
+                     int soloShippingFee, int targetCount, int maxCount, int maxPerMember,
                      LocalDateTime startAt, LocalDateTime endAt) {
         this.product = product;
         this.originCountry = originCountry;
@@ -120,18 +131,31 @@ public class GroupBuy {
         this.participantCount = 0;
         this.maxCount = maxCount;
         this.currentCount = 0;
+        this.maxPerMember = maxPerMember;
         this.startAt = startAt;
         this.endAt = endAt;
         this.status = GroupBuyStatus.OPEN;
         this.shippingStatus = ShippingStatus.NONE;
     }
 
-    /** 공동구매 등록 (모집 중 상태, 참여 인원·판매 수량 0으로 시작) */
+    /**
+     * 공동구매 등록 (모집 중 상태, 참여 인원·판매 수량 0으로 시작).
+     * 1인당 최대 구매 수량의 범위(1 ~ maxAllowedPerMember)는 GroupBuyService가 등록 전에 확인한다.
+     */
     public static GroupBuy create(Product product, String originCountry, int itemPrice, int totalShippingFee,
-                                  int soloShippingFee, int targetCount, int maxCount,
+                                  int soloShippingFee, int targetCount, int maxCount, int maxPerMember,
                                   LocalDateTime startAt, LocalDateTime endAt) {
         return new GroupBuy(product, originCountry, itemPrice, totalShippingFee, soloShippingFee,
-                targetCount, maxCount, startAt, endAt);
+                targetCount, maxCount, maxPerMember, startAt, endAt);
+    }
+
+    /**
+     * 1인당 최대 구매 수량의 상한 = floor(한정 수량 / 목표 인원).
+     * 1인당 L개까지만 살 수 있으면, 한정 수량 M이 다 팔렸을 때 참여 인원 P는 P x L ≥ M 이므로
+     * P ≥ M / L ≥ M / floor(M / T) ≥ T (목표 인원). 즉 매진이면 항상 목표 달성이다.
+     */
+    public static int maxAllowedPerMember(int maxCount, int targetCount) {
+        return targetCount <= 0 ? 0 : maxCount / targetCount;
     }
 
     /** 1인당 배송비 = 배송비 총액 / 목표 인원 (원 단위 올림, 컬럼 없이 계산) */
@@ -170,9 +194,21 @@ public class GroupBuy {
         return status == GroupBuyStatus.OPEN && !now.isBefore(startAt) && now.isBefore(endAt);
     }
 
+    /** 한정 수량이 다 팔렸는지 (판매 수량 ≥ 한정 수량) */
+    public boolean isSoldOut() {
+        return currentCount >= maxCount;
+    }
+
+    /** 지금 마감할 수 있는지: 모집 중이고, 마감 시각이 지났거나 한정 수량이 다 팔림 (C29) */
+    public boolean isClosable(LocalDateTime now) {
+        return status == GroupBuyStatus.OPEN && (!now.isBefore(endAt) || isSoldOut());
+    }
+
     /**
-     * 마감 처리 (백엔드C 스케줄러가 마감 시각이 지난 뒤 호출).
+     * 마감 처리. 마감 결과는 여기서만 정한다 (마감 시각 마감·매진 마감 모두 같은 규칙).
      * 참여 인원이 목표 인원 이상이면 SUCCESS, 미달이면 FAILED. (실패한 공동구매의 환불은 스케줄러가 이어서 한다)
+     * 한정 수량이 다 팔렸는데 인원이 미달인 경우도 FAILED다. 1인당 최대 구매 수량(max_per_member)이 있어 새 공동구매에서는
+     * 생기지 않지만, 제한이 생기기 전 데이터처럼 1인당 수량을 넘게 팔린 경우를 위해 남겨 둔다.
      */
     public void close() {
         if (status != GroupBuyStatus.OPEN) {
