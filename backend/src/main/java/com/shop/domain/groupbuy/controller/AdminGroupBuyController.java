@@ -32,7 +32,8 @@ public class AdminGroupBuyController {
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "등록 성공"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
-                    description = "COMMON_001 입력값 오류 / GROUP_BUY_002 기간 오류 / GROUP_BUY_003 목표 인원 > 한정 수량",
+                    description = "COMMON_001 입력값 오류 / GROUP_BUY_002 기간 오류 / GROUP_BUY_003 목표 인원 > 한정 수량 / "
+                            + "GROUP_BUY_006 1인당 최대 구매 수량이 floor(한정 수량 / 목표 인원) 초과",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
                     description = "AUTH_004 관리자만 가능",

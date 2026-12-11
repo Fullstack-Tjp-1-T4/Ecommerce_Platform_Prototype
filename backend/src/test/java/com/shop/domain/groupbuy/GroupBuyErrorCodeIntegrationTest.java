@@ -130,7 +130,7 @@ class GroupBuyErrorCodeIntegrationTest {
     @DisplayName("4. 마감된 공동구매를 장바구니에 담으면 400 GROUP_BUY_004")
     void notPurchasable() throws Exception {
         GroupBuy closed = groupBuyRepository.save(GroupBuy.create(product, "일본", 10000, 50000, 20000,
-                10, 30, LocalDateTime.now(clock).minusDays(10), LocalDateTime.now(clock).minusDays(1)));
+                10, 30, 3, LocalDateTime.now(clock).minusDays(10), LocalDateTime.now(clock).minusDays(1)));
 
         mockMvc.perform(post("/api/cart-items")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)
@@ -154,7 +154,7 @@ class GroupBuyErrorCodeIntegrationTest {
     void purchasableOnlyDuringPeriod() throws Exception {
         LocalDateTime now = LocalDateTime.now(clock);
         GroupBuy groupBuy = groupBuyRepository.save(GroupBuy.create(product, "일본", 10000, 50000, 20000,
-                10, 30, now.plusHours(1), now.plusHours(3)));
+                10, 30, 3, now.plusHours(1), now.plusHours(3)));
 
         addToCart(groupBuy)
                 .andExpect(status().isBadRequest())
@@ -186,6 +186,7 @@ class GroupBuyErrorCodeIntegrationTest {
         body.put("soloShippingFee", 38000);
         body.put("targetCount", targetCount);
         body.put("maxCount", maxCount);
+        body.put("maxPerMember", Math.max(1, GroupBuy.maxAllowedPerMember(maxCount, targetCount)));
         body.put("startAt", startAt.withNano(0).toString());
         body.put("endAt", endAt.withNano(0).toString());
         return mockMvc.perform(post("/api/admin/group-buys")

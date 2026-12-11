@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.shop.domain.cart.repository.CartItemRepository;
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
+import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.member.entity.Member;
@@ -206,6 +207,28 @@ class DevCatalogInitializerTest {
         seed();
         assertThat(count("product_image")).isEqualTo(33);
         assertThat(countStoredFiles()).isEqualTo(filesBefore);
+    }
+
+    @Test
+    @DisplayName("7. 1인당 최대 구매 수량: 모든 공동구매가 1 ≤ max_per_member ≤ floor(한정 수량 / 목표 인원), "
+            + "시연 판매 수량·장바구니 수량도 그 제한 안")
+    void maxPerMemberFollowsRule() {
+        saveUser1();
+        seed();
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "select target_count, max_count, max_per_member, participant_count, current_count from group_buy");
+        assertThat(rows).hasSize(10).allSatisfy(row -> {
+            int target = ((Number) row.get("target_count")).intValue();
+            int max = ((Number) row.get("max_count")).intValue();
+            int perMember = ((Number) row.get("max_per_member")).intValue();
+            int participants = ((Number) row.get("participant_count")).intValue();
+            int sold = ((Number) row.get("current_count")).intValue();
+            assertThat(perMember).isBetween(1, max / target).isEqualTo(GroupBuy.maxAllowedPerMember(max, target));
+            assertThat((long) participants * perMember).as("참여 인원 x 1인 최대 ≥ 판매 수량").isGreaterThanOrEqualTo(sold);
+        });
+        assertThat(jdbcTemplate.queryForObject("select count(*) from cart_item c join group_buy g"
+                + " on c.group_buy_id = g.group_buy_id where c.quantity > g.max_per_member", Long.class)).isZero();
     }
 
     private void seed() {

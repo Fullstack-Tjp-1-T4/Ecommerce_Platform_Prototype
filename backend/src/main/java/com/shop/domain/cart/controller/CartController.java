@@ -41,6 +41,9 @@ public class CartController {
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
                     description = "GROUP_BUY_001 공동구매 없음",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+                    description = "GROUP_BUY_007 1인당 최대 구매 수량 초과 (이미 결제한 수량 + 장바구니 수량, 수량 변경도 같음)",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class)))
     })
     @PostMapping

@@ -25,6 +25,8 @@ public record ProductGroupBuySummary(
         int participantCount,
         int achievementRate,
         int remainingQuantity,
+        @Schema(description = "1인당 최대 구매 수량", example = "3")
+        int maxPerMember,
         LocalDateTime endAt,
         long dDay
 ) {
@@ -43,6 +45,7 @@ public record ProductGroupBuySummary(
                 groupBuy.getParticipantCount(),
                 groupBuy.getAchievementRate(),
                 groupBuy.getRemainingQuantity(),
+                groupBuy.getMaxPerMember(),
                 groupBuy.getEndAt(),
                 ChronoUnit.DAYS.between(today, groupBuy.getEndAt().toLocalDate())
         );

@@ -3,6 +3,7 @@ package com.shop.domain.cart.dto;
 import com.shop.domain.cart.entity.CartItem;
 import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 
 /**
@@ -21,6 +22,8 @@ public record CartItemResponse(
         int perPersonShippingFee,
         int totalPrice,
         int remainingQuantity,
+        @Schema(description = "1인당 최대 구매 수량 (수량 선택 상한으로 사용)", example = "3")
+        int maxPerMember,
         GroupBuyStatus status,
         LocalDateTime endAt,
         boolean purchasable
@@ -40,6 +43,7 @@ public record CartItemResponse(
                 groupBuy.getPerPersonShippingFee(),
                 itemTotal + groupBuy.getPerPersonShippingFee(),
                 groupBuy.getRemainingQuantity(),
+                groupBuy.getMaxPerMember(),
                 groupBuy.getStatus(),
                 groupBuy.getEndAt(),
                 groupBuy.isPurchasable(now)

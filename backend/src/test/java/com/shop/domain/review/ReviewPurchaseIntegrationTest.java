@@ -112,7 +112,7 @@ class ReviewPurchaseIntegrationTest {
         otherProduct = productRepository.save(Product.create(category, "자쿠", "설명", null, ItemCondition.NEW));
         LocalDateTime now = LocalDateTime.now(clock);
         groupBuy = groupBuyRepository.save(GroupBuy.create(product, "일본", 45000, 285000, 38000,
-                2, 30, now.minusDays(10), now.plusDays(10)));
+                2, 30, 15, now.minusDays(10), now.plusDays(10)));
     }
 
     @AfterEach

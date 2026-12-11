@@ -104,25 +104,33 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
             return null;
         }
         if (status == GroupBuyStatus.OPEN) {
-            return groupBuy.status.eq(GroupBuyStatus.OPEN).and(groupBuy.endAt.after(now));
+            return isOpenBefore(now);
         }
         return groupBuy.status.eq(status);
     }
 
-    /** 마감 임박순 묶음: 0 = 마감 전, 1 = 마감 시각이 지남, 2 = 공동구매 없음 (작은 묶음이 앞) */
+    /**
+     * 마감 임박순 묶음: 0 = 모집 중(OPEN이고 마감 전), 1 = 끝남(마감 시각 지남 또는 매진 등으로 마감됨), 2 = 공동구매 없음.
+     * 매진으로 일찍 마감되면(C29) end_at은 미래로 남으므로 상태도 함께 본다.
+     */
     private NumberExpression<Integer> deadlineGroup(LocalDateTime now) {
         return new CaseBuilder()
                 .when(groupBuy.id.isNull()).then(2)
-                .when(groupBuy.endAt.after(now)).then(0)
+                .when(isOpenBefore(now)).then(0)
                 .otherwise(1);
     }
 
-    /** 남은 수량순 묶음: 0 = 진행 중(마감 전이고 남은 수량 > 0), 1 = 끝남(마감 지남 또는 품절), 2 = 공동구매 없음 */
+    /** 남은 수량순 묶음: 0 = 진행 중(모집 중·마감 전이고 남은 수량 > 0), 1 = 끝남(마감·품절), 2 = 공동구매 없음 */
     private NumberExpression<Integer> remainingGroup(LocalDateTime now) {
         return new CaseBuilder()
                 .when(groupBuy.id.isNull()).then(2)
-                .when(groupBuy.endAt.after(now).and(remainingQuantity().gt(0))).then(0)
+                .when(isOpenBefore(now).and(remainingQuantity().gt(0))).then(0)
                 .otherwise(1);
+    }
+
+    /** 모집 중: 상태가 OPEN이고 마감 시각 전 */
+    private BooleanExpression isOpenBefore(LocalDateTime now) {
+        return groupBuy.status.eq(GroupBuyStatus.OPEN).and(groupBuy.endAt.after(now));
     }
 
     /** 남은 수량 = 한정 수량 - 판매 수량 */

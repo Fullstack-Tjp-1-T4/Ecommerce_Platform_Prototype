@@ -21,6 +21,20 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
     boolean existsOtherParticipation(@Param("memberId") Long memberId, @Param("groupBuyId") Long groupBuyId,
                                      @Param("excludeOrderId") Long excludeOrderId);
 
+    /**
+     * 회원이 이 공동구매에서 이미 결제한 수량 (1인당 구매 수량 제한용, PurchaseLimitService).
+     * 결제 완료·구매 확정 주문의 취소·환불되지 않은 상품만 센다. 결제 대기(PENDING) 주문은 세지 않는다.
+     * excludeOrderId가 null이 아니면 그 주문은 뺀다. (결제 승인 중인 주문 자신)
+     */
+    @Query("select coalesce(sum(i.quantity), 0) from OrderItem i"
+            + " where i.groupBuy.id = :groupBuyId and i.order.member.id = :memberId"
+            + " and (:excludeOrderId is null or i.order.id <> :excludeOrderId)"
+            + " and i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"
+            + " and i.order.status in (com.shop.domain.order.entity.OrderStatus.PAID,"
+            + " com.shop.domain.order.entity.OrderStatus.CONFIRMED)")
+    long sumPaidQuantity(@Param("memberId") Long memberId, @Param("groupBuyId") Long groupBuyId,
+                         @Param("excludeOrderId") Long excludeOrderId);
+
     /** 자동 환불 대상: 실패(FAILED)한 공동구매에 들어 있는 결제 완료 주문의 취소되지 않은 상품 (스케줄러) */
     @Query("select i.id from OrderItem i"
             + " where i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"

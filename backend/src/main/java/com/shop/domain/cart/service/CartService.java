@@ -12,6 +12,7 @@ import com.shop.domain.groupbuy.exception.GroupBuyErrorCode;
 import com.shop.domain.groupbuy.service.GroupBuyService;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.service.MemberService;
+import com.shop.domain.order.service.PurchaseLimitService;
 import com.shop.global.exception.CustomException;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -29,9 +30,13 @@ public class CartService {
     private final CartItemRepository cartItemRepository;
     private final MemberService memberService;
     private final GroupBuyService groupBuyService;
+    private final PurchaseLimitService purchaseLimitService;
     private final Clock clock;
 
-    /** 장바구니 담기. 이미 담긴 공동구매면 수량을 더한다. 반환값은 cartItemId */
+    /**
+     * 장바구니 담기. 이미 담긴 공동구매면 수량을 더한다. 반환값은 cartItemId
+     * 담긴 수량은 남은 수량(CART_003)과 1인당 최대 구매 수량(이미 결제한 수량 포함, GROUP_BUY_007)을 넘을 수 없다.
+     */
     @Transactional
     public Long addCartItem(Long memberId, CartItemAddRequest request) {
         Member member = memberService.findMember(memberId);
@@ -42,7 +47,7 @@ public class CartService {
 
         Optional<CartItem> existing = cartItemRepository.findByMemberIdAndGroupBuyId(memberId, groupBuy.getId());
         int newQuantity = existing.map(CartItem::getQuantity).orElse(0) + request.quantity();
-        validateQuantity(groupBuy, newQuantity);
+        validateQuantity(memberId, groupBuy, newQuantity);
 
         if (existing.isPresent()) {
             existing.get().addQuantity(request.quantity());
@@ -59,11 +64,11 @@ public class CartService {
                 .toList());
     }
 
-    /** 수량 변경 (본인 항목만) */
+    /** 수량 변경 (본인 항목만). 담기와 같은 수량 검사 */
     @Transactional
     public void updateCartItem(Long memberId, Long cartItemId, CartItemUpdateRequest request) {
         CartItem cartItem = findOwnedCartItem(memberId, cartItemId);
-        validateQuantity(cartItem.getGroupBuy(), request.quantity());
+        validateQuantity(memberId, cartItem.getGroupBuy(), request.quantity());
         cartItem.changeQuantity(request.quantity());
     }
 
@@ -82,10 +87,11 @@ public class CartService {
         return cartItem;
     }
 
-    /** 담는 수량은 공동구매의 남은 수량을 넘을 수 없다. */
-    private void validateQuantity(GroupBuy groupBuy, int quantity) {
+    /** 담는 수량은 공동구매의 남은 수량(CART_003)과, 이미 결제한 수량을 더해 1인당 최대 구매 수량(GROUP_BUY_007)을 넘을 수 없다. */
+    private void validateQuantity(Long memberId, GroupBuy groupBuy, int quantity) {
         if (quantity > groupBuy.getRemainingQuantity()) {
             throw new CustomException(CartErrorCode.QUANTITY_EXCEEDED);
         }
+        purchaseLimitService.validate(memberId, groupBuy, quantity, null);
     }
 }

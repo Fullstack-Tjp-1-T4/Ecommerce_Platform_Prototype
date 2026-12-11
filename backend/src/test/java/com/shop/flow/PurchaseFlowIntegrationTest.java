@@ -137,7 +137,7 @@ class PurchaseFlowIntegrationTest {
         MvcResult created = perform(post("/api/admin/group-buys"), adminToken, Map.of(
                 "productId", product.getId(), "originCountry", "일본", "itemPrice", ITEM_PRICE,
                 "totalShippingFee", TOTAL_SHIPPING_FEE, "soloShippingFee", 15_000,
-                "targetCount", TARGET_COUNT, "maxCount", 10,
+                "targetCount", TARGET_COUNT, "maxCount", 10, "maxPerMember", 5,
                 "startAt", now.minusHours(1).toString(), "endAt", endAt.toString()))
                 .andExpect(status().isCreated())
                 .andReturn();
