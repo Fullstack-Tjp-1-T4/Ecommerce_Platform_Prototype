@@ -4,6 +4,8 @@
 # - 공개 저장소라서 pull_request·pull_request_target 트리거는 절대 넣지 않는다. (외부 PR 코드가 서버에서 돌면 안 됨)
 #   self-hosted runner(team4-ec2)를 쓰는 워크플로는 backend-deploy와 이 파일 둘뿐이어야 한다.
 # - VITE_API_BASE_URL은 비워서 빌드한다 → 같은 도메인의 /api, /uploads 를 호출 (Caddy가 백엔드 :8080으로 넘김)
+# - VITE_TOSS_CLIENT_KEY는 저장소 Variables(Settings → Secrets and variables → Actions → Variables)의 VITE_TOSS_CLIENT_KEY를 쓴다.
+#   토스 클라이언트 키(test_ck_…)는 브라우저에 그대로 노출되는 공개 값이라 Secret이 아닌 Variable로 둔다. 비어 있으면 결제 화면은 임시 결제창으로 뜬다.
 # - 서버 쪽: /opt/team4/deploy-frontend.sh 가 /opt/team4/incoming-frontend/dist.tar.gz 를 받아 frontend.prev 백업 → 교체,
 #   https로 홈·/products·JS 파일이 200이 아니면 frontend.prev로 되돌리고 실패로 끝난다. (github-runner는 이 스크립트만 sudo 가능)
 name: frontend-deploy
@@ -45,9 +47,10 @@ jobs:
       - name: 패키지 설치 (package-lock.json 그대로)
         run: npm ci
 
-      - name: 빌드 (같은 도메인 API)
+      - name: 빌드 (같은 도메인 API, 토스 클라이언트 키)
         env:
           VITE_API_BASE_URL: ''
+          VITE_TOSS_CLIENT_KEY: ${{ vars.VITE_TOSS_CLIENT_KEY }}
         run: npm run build
 
       - name: dist 묶기 (tar.gz 하나)
@@ -71,7 +74,8 @@ jobs:
     name: deploy
     needs: build
     if: github.ref == 'refs/heads/develop' && github.repository == 'Fullstack-Tjp-1-T4/Ecommerce_Platform_Prototype'
-    runs-on: [self-hosted, team4-ec2]
+    # 러너는 기본 라벨(self-hosted 등) 없이 team4-ec2 라벨 하나로 등록돼 있어서 이 라벨만 쓴다
+    runs-on: [team4-ec2]
     timeout-minutes: 10
     steps:
       # 저장소 코드는 체크아웃하지 않는다. 빌드된 dist만 받아서 서버 스크립트에 넘긴다.

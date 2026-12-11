@@ -3,6 +3,7 @@ package com.shop.domain.member.service;
 import com.shop.domain.member.dto.MemberPatterns;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.repository.MemberRepository;
+import com.shop.global.log.LogMasking;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -57,10 +58,10 @@ public class DevUserInitializer implements ApplicationRunner {
             return;
         }
         if (memberRepository.existsByNickname(nickname)) {
-            log.warn("[DevUserInitializer] 닉네임 {}이(가) 이미 있어 {}을(를) 만들지 않습니다.", nickname, email);
+            log.warn("[DevUserInitializer] 닉네임 {}이(가) 이미 있어 {}을(를) 만들지 않습니다.", nickname, LogMasking.email(email));
             return;
         }
         memberRepository.save(Member.createUser(email, encodedPassword, "테스트회원", nickname, null));
-        log.info("[DevUserInitializer] 시연용 회원을 만들었습니다: {}", email);
+        log.info("[DevUserInitializer] 시연용 회원을 만들었습니다: {}", LogMasking.email(email));
     }
 }

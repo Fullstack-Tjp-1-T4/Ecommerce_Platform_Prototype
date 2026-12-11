@@ -24,6 +24,11 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select o from Order o where o.orderNumber = :orderNumber")
     Optional<Order> findByOrderNumberForUpdate(@Param("orderNumber") String orderNumber);
 
+    /** 기준 시각 이전에 만들어져 아직 결제 대기(PENDING)인 주문 ID (정리 스케줄러) */
+    @Query("select o.id from Order o where o.status = com.shop.domain.order.entity.OrderStatus.PENDING"
+            + " and o.createdAt <= :createdBefore order by o.id")
+    List<Long> findPendingIdsCreatedBefore(@Param("createdBefore") LocalDateTime createdBefore);
+
     /** 내 주문 목록 (정렬은 Pageable로) */
     Page<Order> findByMemberId(Long memberId, Pageable pageable);
 

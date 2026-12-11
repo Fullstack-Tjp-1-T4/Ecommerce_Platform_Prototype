@@ -12,6 +12,7 @@ import com.shop.domain.groupbuy.entity.GroupBuyStatus;
 import com.shop.domain.order.service.GroupBuyStatusService;
 import com.shop.domain.order.service.OrderService;
 import com.shop.domain.payment.exception.RefundFailedException;
+import com.shop.domain.payment.service.PaymentCleanupService;
 import com.shop.domain.payment.service.PaymentService;
 import java.time.Clock;
 import java.time.Instant;
@@ -47,12 +48,15 @@ class OrderSchedulerTest {
     @Mock
     OrderService orderService;
 
+    @Mock
+    PaymentCleanupService paymentCleanupService;
+
     OrderScheduler scheduler;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
-        scheduler = new OrderScheduler(groupBuyStatusService, paymentService, orderService, clock);
+        scheduler = new OrderScheduler(groupBuyStatusService, paymentService, orderService, paymentCleanupService, clock);
     }
 
     @Test
@@ -128,16 +132,35 @@ class OrderSchedulerTest {
     }
 
     @Test
+    @DisplayName("결제 정리: 한 주문 정리가 예외로 실패해도 다음 주문을 정리한다")
+    void cleanupContinuesAfterFailure() {
+        given(paymentCleanupService.findCleanupTargetIds(NOW)).willReturn(List.of(1L, 2L, 3L));
+        given(paymentCleanupService.cleanUp(1L, NOW)).willReturn(true);
+        willThrow(new IllegalStateException("DB 잠금 대기 시간 초과")).given(paymentCleanupService).cleanUp(2L, NOW);
+        given(paymentCleanupService.cleanUp(3L, NOW)).willReturn(false);
+
+        assertThatCode(() -> scheduler.cleanUpPayments()).doesNotThrowAnyException();
+
+        InOrder order = inOrder(paymentCleanupService);
+        order.verify(paymentCleanupService).cleanUp(1L, NOW);
+        order.verify(paymentCleanupService).cleanUp(2L, NOW);
+        order.verify(paymentCleanupService).cleanUp(3L, NOW);
+    }
+
+    @Test
     @DisplayName("대상이 없으면 처리 메서드를 부르지 않는다")
     void nothingToDo() {
         given(groupBuyStatusService.findExpiredOpenIds(NOW)).willReturn(List.of());
         given(paymentService.findRefundTargetIds()).willReturn(List.of());
         given(orderService.findAutoConfirmTargetIds(NOW)).willReturn(List.of());
+        given(paymentCleanupService.findCleanupTargetIds(NOW)).willReturn(List.of());
 
         scheduler.closeGroupBuysAndRefund();
         scheduler.autoConfirmPurchases();
+        scheduler.cleanUpPayments();
 
         verify(paymentService, never()).refundFailedGroupBuyItem(any(), any());
         verify(orderService, never()).autoConfirm(any(), any());
+        verify(paymentCleanupService, never()).cleanUp(any(), any());
     }
 }
