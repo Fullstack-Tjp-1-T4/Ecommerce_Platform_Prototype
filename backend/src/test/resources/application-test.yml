@@ -25,3 +25,6 @@ app:
     # 테스트에서는 .env의 실제 토큰을 쓰지 않는다 (외부 API는 MockRestServiceServer로만 확인)
     discogs:
       token: ""
+  external-auto-import:
+    # 테스트에서는 자동 가져오기를 끈다 (자동 가져오기 테스트만 필요한 곳에서 켠다)
+    enabled: false

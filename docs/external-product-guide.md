@@ -12,6 +12,7 @@
 | `GET /api/admin/external-products?keyword=&page=&format=` | 검색 목록. `page`는 0부터(최대 199), `format`은 `Vinyl`(기본)·`CD`·`Cassette`. 가격 없음 |
 | `GET /api/admin/external-products/{externalId}` | 단건 상세. 참고 가격(USD)·매물 수·무게·연도·레이블·Discogs 웹 주소 포함. 10분 캐시 |
 | `POST /api/admin/external-products/{externalId}/import` | 가져오기. 요청 `{categoryId(필수), itemCondition(기본 NEW), description(선택)}` → 201 `{productId, name, originCountry, externalSource, externalId}` |
+| `GET /api/admin/external-products/auto-imports?page=&size=` | 스케줄러가 자동으로 가져온 상품 목록(최근 것부터). `{productId, name, thumbnailUrl, externalSource, externalId, externalUrl, originCountry, importedAt}`. 외부 API 호출 없음 (6장) |
 
 - 목록·상세에 `imported`(이미 가져왔는지)와 `productId`가 붙는다.
 - 가져오기 흐름: 미리보기 → 가져오기(이미지 없이 상품 생성) → `POST /api/admin/products/{productId}/images`로 직접 찍은 사진 업로드 → 공동구매 등록(`originCountry`는 가져오기 응답 값 사용)
@@ -80,3 +81,50 @@
 > This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.
 
 - Discogs 로고·이름을 우리 서비스가 제휴·보증받은 것처럼 쓰지 않는다.
+
+## 6. 자동 가져오기 스케줄러 (2026-12-13 `feat/external-auto-import`)
+
+서버가 주기적으로 Discogs에서 상품을 골라 **우리 상품으로 저장**하고, 직접 그린 커버 이미지를 썸네일로 붙인다. **공동구매는 열지 않는다.** 공동구매 자동 오픈은 백엔드B 담당이다.
+
+- 켜기: 서버 `.env`에 `EXTERNAL_AUTO_IMPORT_ENABLED=true`를 넣고 재시작한다. 기본은 false이고 테스트도 false다.
+- 주기: 서버 시작 5분 뒤 1번, 그 뒤로는 앞 실행이 끝나고 6시간마다 1번.
+- 한 번 실행
+  1. 새로 저장할 수를 정한다: min(5, 40 − 자동 가져온 상품 수). 0이면 외부 API를 부르지 않는다.
+  2. "음반" 카테고리가 없으면 만든다.
+  3. 키워드(`EXTERNAL_AUTO_IMPORT_KEYWORDS`, 기본 `limited edition,japan press,anniversary edition,colored vinyl`) × 형식(Vinyl→CD→Cassette) × 페이지(0~4)를 돌려 가며 검색한다.
+  4. 이미 가져온 상품은 뺀다.
+  5. 상품마다 `ExternalProductImportService` 가져오기, `ProductImageService` 커버 업로드, 자동 표시 저장을 **한 트랜잭션**으로 한다. 상품 하나가 실패하면 그 상품만 되돌리고(저장한 커버 파일도 지움) 다음 상품으로 넘어간다.
+- Discogs 호출 제한
+  - 한 번 실행에 최대 15회(검색과 상세 모두 셈)까지만 부른다. 관리자 미리보기와 토큰 한도(분당 60회)를 같이 쓰기 때문이다.
+  - 429(`EXTERNAL_002`)나 토큰 오류(`EXTERNAL_004`)가 오면 그 실행은 바로 멈춘다.
+- 중복 방지
+  - 같은 서버에서 실행이 겹치면 두 번째 실행은 바로 돌아온다.
+  - 재시작해서 다시 돌아도 `uk_product_external` 유니크 제약과 `imported` 표시 때문에 같은 외부 상품이 두 번 저장되지 않는다.
+- 로그 `[외부 자동 가져오기] 끝`: 필요 수, 저장 수, 검색 횟수(항목 수), 외부 호출 수, 건너뛴 이유별 개수(`ALREADY_IMPORTED`, `DUPLICATE_IN_RUN`, 에러 코드), 중단 이유(`CALL_LIMIT`·`RATE_LIMITED`·`NOT_CONFIGURED`)
+- 커버 이미지: 600×600 PNG를 Java2D로 그린다(`CoverImageRenderer`). Discogs 이미지는 쓰지 않는다(2장).
+  - 배경색은 형식별로 다르다.
+  - 가운데에 "아티스트 - 앨범"을 넣는다. 최대 5줄이고, 넘치면 "…"로 줄인다.
+  - 아래쪽에 "형식 · 연도"를 넣는다.
+  - 서버 기본 폰트(SansSerif)로 그린다. 그 폰트가 못 그리는 글자(한글 폰트가 없는 서버의 한글 등)는 빼고, 남는 글자가 없으면 "Untitled"로 쓴다.
+
+**자동 가져온 상품 구분·조회 (공동구매 자동 오픈을 붙일 때)**
+
+- 표 `external_auto_import(external_auto_import_id, product_id UNIQUE, external_source, external_id, origin_country NULL, created_at)`. product 테이블은 바꾸지 않았다.
+  - `product.external_source`가 있고 이 표에도 있으면 자동 가져온 상품이다.
+  - `product.external_source`만 있으면 관리자가 직접 가져온 상품이다.
+- 코드
+  - `ExternalAutoImportRepository.findAllProductIds()`: 오래된 것부터, `List<Long>`
+  - `existsByProductId(productId)`
+  - `ExternalAutoImportService.getAutoImportedProducts(pageable)`
+- API: `GET /api/admin/external-products/auto-imports`
+- SQL 예: 공동구매가 아직 없는 자동 상품
+
+  ```sql
+  select a.product_id from external_auto_import a
+  where not exists (select 1 from group_buy g where g.product_id = a.product_id)
+  order by a.external_auto_import_id;
+  ```
+
+- 가격은 Discogs 가격(Restricted Data)을 쓰지 말고 원화로 정한다. 원산지는 가져올 때 저장한 한글 국가 `origin_country`(목록 API의 `originCountry`)를 쓴다. Discogs를 다시 부를 필요가 없다. null이면(국가 없음) "기타" 등으로 정한다.
+
+**남은 약관 과제**: 4장 2번(고객에게 보여 주는 Discogs 데이터는 6시간 안에 갱신)은 아직 구현하지 않았다. 자동 가져온 상품을 고객 화면에 열기 전에 갱신 방법을 정해야 한다.

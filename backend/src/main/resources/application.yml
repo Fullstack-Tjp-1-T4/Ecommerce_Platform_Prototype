@@ -88,6 +88,20 @@ app:
     discogs:
       # Discogs 개인 토큰 (Discogs 설정 → Developers). 비어 있어도 서버는 뜨고, 외부 상품 조회만 EXTERNAL_004로 실패한다
       token: ${DISCOGS_TOKEN:}
+  external-auto-import:
+    # 외부 상품 자동 가져오기 (ExternalAutoImportScheduler, 상품·커버 이미지 저장까지). 기본 꺼짐, 운영 서버 .env에서만 true로 켠다
+    enabled: ${EXTERNAL_AUTO_IMPORT_ENABLED:false}
+    # 서버 시작 5분 뒤 1번, 그 뒤 6시간마다 (ISO-8601 기간)
+    initial-delay: PT5M
+    interval: PT6H
+    # 검색 키워드(쉼표 구분)와 돌려 가며 쓸 형식
+    keywords: ${EXTERNAL_AUTO_IMPORT_KEYWORDS:limited edition,japan press,anniversary edition,colored vinyl}
+    formats: Vinyl,CD,Cassette
+    # 한 번에 새로 저장하는 최대 수, 자동 가져온 상품 전체 상한, 한 번 실행의 외부 호출 한도(분당 60회를 관리자 미리보기와 나눠 씀)
+    max-per-run: 5
+    max-total-products: 40
+    max-calls-per-run: 15
+    category-name: 음반
   file:
     # 업로드 파일 저장 폴더 (서버 실행 폴더 기준, 기본 ./uploads → backend/uploads, .gitignore에 있음).
     # 저장한 파일은 GET /uploads/** 로 열린다 (FileStorageConfig). 배포 때 S3로 바꾸면 이 값은 안 쓴다 (C21)
