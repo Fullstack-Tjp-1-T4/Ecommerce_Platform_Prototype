@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 
 /**
  * 장바구니 한 줄. itemTotalPrice = 가격 × 수량, totalPrice = itemTotalPrice + 1인당 배송비
+ * 1인당 배송비는 지금 주문하면 내는 인원 구간 배송비(예상값)다. 실제 금액은 주문 생성 응답의 totalPrice가 기준이다.
  * TODO: 수량이 여러 개일 때 1인당 배송비를 한 번만 낼지는 주문(백엔드C)과 맞춰 확정할 것. 지금은 한 번만 더한다.
  */
 public record CartItemResponse(
@@ -28,8 +29,12 @@ public record CartItemResponse(
         LocalDateTime endAt,
         boolean purchasable
 ) {
-    public static CartItemResponse of(CartItem cartItem, LocalDateTime now) {
+    /**
+     * @param alreadyParticipating 이 회원이 이 공동구매에 이미 결제한 주문이 있는지 (있으면 인원이 늘지 않아 지금 구간 배송비)
+     */
+    public static CartItemResponse of(CartItem cartItem, LocalDateTime now, boolean alreadyParticipating) {
         GroupBuy groupBuy = cartItem.getGroupBuy();
+        int shippingFee = groupBuy.joinShippingFee(alreadyParticipating);
         int itemTotal = groupBuy.getItemPrice() * cartItem.getQuantity();
         return new CartItemResponse(
                 cartItem.getId(),
@@ -40,8 +45,8 @@ public record CartItemResponse(
                 groupBuy.getItemPrice(),
                 cartItem.getQuantity(),
                 itemTotal,
-                groupBuy.getPerPersonShippingFee(),
-                itemTotal + groupBuy.getPerPersonShippingFee(),
+                shippingFee,
+                itemTotal + shippingFee,
                 groupBuy.getRemainingQuantity(),
                 groupBuy.getMaxPerMember(),
                 groupBuy.getStatus(),

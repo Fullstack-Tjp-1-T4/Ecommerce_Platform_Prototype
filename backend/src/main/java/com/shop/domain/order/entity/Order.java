@@ -98,10 +98,15 @@ public class Order extends BaseTimeEntity {
         return new Order(member, orderNumber, receiverName, receiverPhone, address);
     }
 
-    /** 공동구매 한 줄 추가. 주문 당시 단가·1인당 배송비를 복사해 두고 총액에 더한다. */
+    /** 공동구매 한 줄 추가 (1인 배송비는 지금 새로 참여하면 내는 구간 배송비, 마감된 공동구매면 확정 배송비) */
     public void addItem(GroupBuy groupBuy, int quantity) {
+        addItem(groupBuy, quantity, groupBuy.getPerPersonShippingFee());
+    }
+
+    /** 공동구매 한 줄 추가. 주문 당시 단가와 정해진 1인 배송비를 복사해 두고 총액에 더한다. */
+    public void addItem(GroupBuy groupBuy, int quantity, int shippingFee) {
         requireStatus(OrderStatus.PENDING);
-        OrderItem item = OrderItem.create(this, groupBuy, quantity);
+        OrderItem item = OrderItem.create(this, groupBuy, quantity, shippingFee);
         orderItems.add(item);
         this.totalPrice = Math.addExact(totalPrice, item.getAmount());
     }
@@ -135,14 +140,24 @@ public class Order extends BaseTimeEntity {
                 .toList();
     }
 
-    /** 취소·환불되지 않은 금액 합계 (= 지금 환불할 수 있는 남은 결제 금액) */
+    /** 취소·환불되지 않은 금액 합계 (= 지금 환불할 수 있는 남은 결제 금액. 배송비 차액 환불분은 뺀다) */
     public int getActiveAmount() {
-        return getActiveItems().stream().mapToInt(OrderItem::getAmount).sum();
+        return getActiveItems().stream().mapToInt(OrderItem::getRefundableAmount).sum();
     }
 
-    /** 취소·환불된 금액 합계 */
+    /** 취소·환불된 금액 합계 (취소된 상품의 결제 금액 + 남은 상품의 배송비 차액 환불) */
     public int getRefundedAmount() {
-        return orderItems.stream().filter(item -> !item.isActive()).mapToInt(OrderItem::getAmount).sum();
+        return orderItems.stream()
+                .mapToInt(item -> item.isActive() ? item.getShippingRefundAmount() : item.getAmount())
+                .sum();
+    }
+
+    /** 결제한 주문 상품의 배송비 차액 환불 기록 (토스 부분 취소 전에 부르고, 실패하면 함께 롤백) */
+    public void refundItemShipping(OrderItem item, int amount) {
+        if (!orderItems.contains(item) || !item.isActive()) {
+            throw new IllegalStateException("배송비 차액을 환불할 수 없는 주문 상품입니다: " + item.getId());
+        }
+        item.refundShipping(amount);
     }
 
     /** 결제 승인 완료 */

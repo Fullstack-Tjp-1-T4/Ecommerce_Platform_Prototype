@@ -34,6 +34,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -134,11 +135,15 @@ class PurchaseFlowIntegrationTest {
 
         LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
         LocalDateTime endAt = now.plusDays(1);
-        MvcResult created = perform(post("/api/admin/group-buys"), adminToken, Map.of(
+        int perPersonShippingFee = TOTAL_SHIPPING_FEE / TARGET_COUNT; // 세 구간 같은 배송비
+        Map<String, Object> groupBuyBody = new HashMap<>(Map.of(
                 "productId", product.getId(), "originCountry", "일본", "itemPrice", ITEM_PRICE,
                 "totalShippingFee", TOTAL_SHIPPING_FEE, "soloShippingFee", 15_000,
                 "targetCount", TARGET_COUNT, "maxCount", 10, "maxPerMember", 5,
-                "startAt", now.minusHours(1).toString(), "endAt", endAt.toString()))
+                "startAt", now.minusHours(1).toString(), "endAt", endAt.toString()));
+        groupBuyBody.putAll(Map.of("shippingFeeTier1", perPersonShippingFee, "shippingFeeTier2", perPersonShippingFee,
+                "shippingFeeTier3", perPersonShippingFee));
+        MvcResult created = perform(post("/api/admin/group-buys"), adminToken, groupBuyBody)
                 .andExpect(status().isCreated())
                 .andReturn();
         long groupBuyId = data(created).asLong();

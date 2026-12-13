@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.member.entity.Member;
@@ -112,6 +113,7 @@ class ReviewPurchaseIntegrationTest {
         otherProduct = productRepository.save(Product.create(category, "자쿠", "설명", null, ItemCondition.NEW));
         LocalDateTime now = LocalDateTime.now(clock);
         groupBuy = groupBuyRepository.save(GroupBuy.create(product, "일본", 45000, 285000, 38000,
+                ShippingFeeTiers.flat(142500),
                 2, 30, 15, now.minusDays(10), now.plusDays(10)));
     }
 
