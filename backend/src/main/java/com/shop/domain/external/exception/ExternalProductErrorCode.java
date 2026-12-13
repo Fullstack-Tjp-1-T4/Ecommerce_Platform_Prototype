@@ -17,7 +17,8 @@ public enum ExternalProductErrorCode implements ErrorCode {
     UPSTREAM_ERROR(HttpStatus.BAD_GATEWAY, "EXTERNAL_003",
             "외부 상품 서비스와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요."),
     NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "EXTERNAL_004",
-            "외부 상품 서비스 설정 오류로 조회할 수 없습니다. 관리자에게 문의해 주세요.");
+            "외부 상품 서비스 설정 오류로 조회할 수 없습니다. 관리자에게 문의해 주세요."),
+    ALREADY_IMPORTED(HttpStatus.CONFLICT, "EXTERNAL_005", "이미 가져온 외부 상품입니다.");
 
     private final HttpStatus status;
     private final String code;

@@ -42,6 +42,15 @@ public record ExternalProductDetail(
         List<String> labels,
         @Schema(description = "외부 사이트 상품 페이지. 출처 표시 \"Data provided by Discogs.\"의 링크(nofollow 없이)로 쓰고, 저장 대상",
                 example = "https://www.discogs.com/release/104277-Cage-Radiohead")
-        String sourceUrl
+        String sourceUrl,
+        @Schema(description = "이미 우리 상품으로 가져왔는지", example = "false")
+        boolean imported,
+        @Schema(description = "가져온 상품의 productId (가져오지 않았으면 null)", example = "12", nullable = true)
+        Long productId
 ) {
+    public ExternalProductDetail withImport(Long importedProductId) {
+        return new ExternalProductDetail(source, externalId, name, imageUrl, imageUrls, country, originCountry, format,
+                referencePriceUsd, numForSale, estimatedWeightGrams, releaseYear, labels, sourceUrl,
+                importedProductId != null, importedProductId);
+    }
 }

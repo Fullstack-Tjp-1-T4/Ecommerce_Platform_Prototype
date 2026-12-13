@@ -1,9 +1,9 @@
 # 외부 상품 API(Discogs) 연동 가이드
 
-> 작성: 임지연(백엔드A) · 기준: 2026-12-11 `feat/external-products`
+> 작성: 임지연(백엔드A) · 기준: 2026-12-11 `feat/external-products`, 2026-12-13 가져오기 추가 `feat/external-product-import`
 > 대상: 외부 상품 **저장 기능**을 만들 백엔드B(박수빈), 화면에 출처를 표시할 프론트 담당
 
-지금 있는 것은 **관리자 미리보기(조회 전용)** 뿐이다. DB 저장은 아직 없고, 저장 방식은 이 문서의 규칙을 지켜서 정한다.
+관리자 **미리보기(조회)** 와 **가져오기(우리 상품으로 등록)** 가 있다. 저장은 2장 규칙(CC0 필드와 출처만)을 따른다.
 
 ## 1. 지금 있는 API (ADMIN 전용)
 
@@ -11,12 +11,19 @@
 |---|---|
 | `GET /api/admin/external-products?keyword=&page=&format=` | 검색 목록. `page`는 0부터(최대 199), `format`은 `Vinyl`(기본)·`CD`·`Cassette`. 가격 없음 |
 | `GET /api/admin/external-products/{externalId}` | 단건 상세. 참고 가격(USD)·매물 수·무게·연도·레이블·Discogs 웹 주소 포함. 10분 캐시 |
+| `POST /api/admin/external-products/{externalId}/import` | 가져오기. 요청 `{categoryId(필수), itemCondition(기본 NEW), description(선택)}` → 201 `{productId, name, originCountry, externalSource, externalId}` |
+
+- 목록·상세에 `imported`(이미 가져왔는지)와 `productId`가 붙는다.
+- 가져오기 흐름: 미리보기 → 가져오기(이미지 없이 상품 생성) → `POST /api/admin/products/{productId}/images`로 직접 찍은 사진 업로드 → 공동구매 등록(`originCountry`는 가져오기 응답 값 사용)
+- 가져오기는 서버가 외부 상세를 다시 읽어 저장한다(10분 캐시). 이름 등 요청 값은 받지 않는다.
+- 같은 외부 상품을 또 가져오면 409 `EXTERNAL_005`, 응답 `data.productId`에 기존 상품 ID.
+- 상품 상세(`GET /api/products/{productId}`)에 `externalSource`·`externalUrl`이 있다. 값이 있으면 화면에 5장의 출처 표시를 넣는다. 직접 등록한 상품은 null.
 
 - 실물만: `formats[].name`이 전부 Vinyl·CD·Cassette인 것만 돌려준다. `File`(디지털)이 하나라도 있거나 DVD·Box Set 등이 섞이면 뺀다.
 - 이미지가 비었거나 Discogs 자리표시 이미지(`spacer.gif`)면 뺀다. (목록의 `excludedCount`, 서버 로그에 이유별 개수)
 - 상품명은 "아티스트 - 앨범". Discogs의 동명이인 꼬리표 "(2)"는 아티스트 부분에서만 뗀다.
 - `originCountry`: 자주 나오는 국가는 한글(US→미국, Japan→일본, UK→영국, Germany→독일, France→프랑스, Europe→유럽 등), 매핑에 없으면 원문. 원문은 `country`에 그대로 있다.
-- 에러: `EXTERNAL_001`(404 없음·미리보기 대상 아님), `EXTERNAL_002`(429 요청 한도), `EXTERNAL_003`(502 통신 실패·타임아웃), `EXTERNAL_004`(503 토큰 없음·잘못된 토큰·지원하지 않는 소스)
+- 에러: `EXTERNAL_001`(404 없음·미리보기 대상 아님), `EXTERNAL_002`(429 요청 한도), `EXTERNAL_003`(502 통신 실패·타임아웃), `EXTERNAL_004`(503 토큰 없음·잘못된 토큰·지원하지 않는 소스), `EXTERNAL_005`(409 이미 가져온 외부 상품)
 - 설정: `backend/.env`의 `DISCOGS_TOKEN`, `EXTERNAL_PRODUCT_SOURCE`(기본 `discogs`). 토큰이 없으면 이 API만 503이고 서버는 정상으로 뜬다.
 - 코드: `com.shop.domain.external` (`ExternalProductClient` 인터페이스 ← `DiscogsProductClient`. 다른 소스는 같은 인터페이스로 추가)
 
@@ -28,18 +35,18 @@
 - 상품 이미지는 관리자가 직접 촬영·업로드한다. (Discogs 이미지 URL을 `thumbnailUrl`에 넣거나 내려받아 저장하지 않는다)
 - 판매가는 관리자가 공동구매를 열 때 원화로 직접 입력한다. (USD 참고가를 환산해 자동으로 넣지 않는다)
 
-## 3. Product/GroupBuy 매핑안
+## 3. Product/GroupBuy 매핑 (가져오기 구현 기준)
 
 | 외부 응답 | 우리 필드 | 비고 |
 |---|---|---|
 | `name` | Product.name | "아티스트 - 앨범" (CC0) |
 | `imageUrl`, `imageUrls` | **저장하지 않음, 관리자가 직접 업로드** | Restricted Data. Product.thumbnailUrl·imageUrls는 업로드한 사진으로 채운다 |
-| `format`, `labels`, `releaseYear` | Product.description에 넣거나 새 컬럼 | 예: "Vinyl, LP / Fondle 'Em Records / 1997" (CC0) |
+| `format`, `labels`, `releaseYear` | Product.description (관리자가 설명을 비우면 자동 작성) | "형식 / 레이블 / 연도", 예: "Vinyl, LP / Fondle 'Em Records / 1997" (CC0) |
 | (없음) | Product.categoryId, itemCondition | 관리자가 고름 (음반 카테고리, NEW) |
 | `originCountry` | GroupBuy.originCountry | 한글, 컬럼 길이 50 안 (국가는 CC0) |
 | `referencePriceUsd`, `numForSale` | **저장하지 않음** | Restricted Data(마켓 데이터). 관리자가 itemPrice를 원화로 입력할 때 참고만 |
 | `estimatedWeightGrams` | 저장하지 않음 | totalShippingFee 정할 때 참고 |
-| `source`, `externalId`, `sourceUrl` | 새 컬럼 (예: product.external_source / external_id / external_url) | 같은 외부 상품 중복 등록 방지, 출처 링크 |
+| `source`, `externalId`, `sourceUrl` | product.external_source(20) / external_id(50) / external_url(500), 모두 NULL 허용 | 유니크 `uk_product_external(external_source, external_id)`. 직접 등록 상품은 모두 NULL이라 영향 없음 |
 | (없음) | targetCount, maxCount, maxPerMember, 기간, 배송비 | 관리자 입력 |
 
 ## 4. Discogs API 이용 약관 요약 (우리가 지킬 것)

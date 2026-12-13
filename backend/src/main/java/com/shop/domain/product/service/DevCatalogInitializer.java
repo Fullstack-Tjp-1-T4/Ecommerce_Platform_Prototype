@@ -88,6 +88,8 @@ public class DevCatalogInitializer {
         Category fashion = categoryRepository.save(Category.create("패션"));
         Category beauty = categoryRepository.save(Category.create("뷰티"));
         Category living = categoryRepository.save(Category.create("리빙·가전"));
+        // 외부 상품(Discogs) 가져오기 시연용 빈 카테고리. 운영에서는 관리자 API(POST /api/admin/categories)로 만든다
+        categoryRepository.save(Category.create("음반"));
 
         // 모집 중: 모집률 30%, D-10
         GroupBuy figureOpen = groupBuy(product(figure, "애니 캐릭터 한정 피규어", "figure", ItemCondition.NEW, false),
@@ -132,7 +134,7 @@ public class DevCatalogInitializer {
         product(living, "스테인리스 텀블러", "tumbler", ItemCondition.NEW, false);
 
         seedCart(figureOpen, coffeeOpen);
-        log.info("[DevCatalogInitializer] 시연용 카테고리 4개, 상품 11개(이미지 {}장씩), 공동구매 10건을 만들었습니다.",
+        log.info("[DevCatalogInitializer] 시연용 카테고리 5개(음반 포함), 상품 11개(이미지 {}장씩), 공동구매 10건을 만들었습니다.",
                 IMAGES_PER_PRODUCT);
     }
 

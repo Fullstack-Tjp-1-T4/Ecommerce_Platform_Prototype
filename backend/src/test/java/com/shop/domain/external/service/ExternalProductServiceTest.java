@@ -93,7 +93,8 @@ class ExternalProductServiceTest {
 
     private ExternalProductService service(String source) {
         return new ExternalProductService(List.of(fake),
-                new ExternalProductProperties(source, Duration.ofMinutes(10), 500), clock);
+                new ExternalProductProperties(source, Duration.ofMinutes(10), 500),
+                org.mockito.Mockito.mock(com.shop.domain.external.repository.ExternalProductLinkRepository.class), clock);
     }
 
     private static void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable call,
@@ -127,7 +128,7 @@ class ExternalProductServiceTest {
                 throw new CustomException(ExternalProductErrorCode.UPSTREAM_ERROR);
             }
             return new ExternalProductDetail("discogs", externalId, "A - B", "img", List.of("img"), "US", "미국",
-                    "Vinyl", null, null, null, null, List.of(), null);
+                    "Vinyl", null, null, null, null, List.of(), null, false, null);
         }
     }
 
