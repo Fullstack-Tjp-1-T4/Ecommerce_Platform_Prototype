@@ -195,6 +195,34 @@ class DiscogsProductClientTest {
     }
 
     @Test
+    @DisplayName("갱신용 상세: 실제 404만 ExternalProductGoneException, 이미지 없음·디지털은 거르지 않고 돌려준다. 미리보기 상세의 거르기는 Gone이 아니다")
+    void detailForRefresh() {
+        DiscogsProductClient client = client(TOKEN, 60);
+        String noImageDigital = """
+                {"id":5,"title":"Album","country":"UK","year":2001,
+                 "artists":[{"name":"Artist (2)","join":""}],
+                 "formats":[{"name":"File","descriptions":["MP3"]}],
+                 "images":[],"labels":[{"name":"L"}],"uri":"https://www.discogs.com/release/5"}
+                """;
+        server.expect(requestTo(BASE_URL + "/releases/5")).andRespond(json(noImageDigital));
+        server.expect(requestTo(BASE_URL + "/releases/5")).andRespond(json(noImageDigital));
+        server.expect(requestTo(BASE_URL + "/releases/9")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        ExternalProductDetail detail = client.getDetailForRefresh("5");
+        assertThat(detail.name()).isEqualTo("Artist - Album");
+        assertThat(detail.imageUrl()).isNull();
+        assertThat(detail.imageUrls()).isEmpty();
+        assertThatThrownBy(() -> client.getDetail("5"))
+                .isInstanceOf(CustomException.class)
+                .isNotInstanceOf(com.shop.domain.external.exception.ExternalProductGoneException.class);
+        assertThatThrownBy(() -> client.getDetailForRefresh("9"))
+                .isInstanceOf(com.shop.domain.external.exception.ExternalProductGoneException.class)
+                .satisfies(e -> assertThat(((CustomException) e).getErrorCode())
+                        .isEqualTo(ExternalProductErrorCode.NOT_FOUND));
+        server.verify();
+    }
+
+    @Test
     @DisplayName("Discogs 429 → EXTERNAL_002, 404 → EXTERNAL_001, 401 → EXTERNAL_004, 5xx → EXTERNAL_003")
     void errorStatuses() {
         DiscogsProductClient client = client(TOKEN, 60);

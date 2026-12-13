@@ -28,4 +28,13 @@ public interface ExternalProductClient {
 
     /** 단건 상세 (참고 가격 포함). 없거나 미리보기 대상이 아니면 EXTERNAL_001 */
     ExternalProductDetail getDetail(String externalId);
+
+    /**
+     * 갱신용 단건 상세. 미리보기 조건(실물 형식·이미지)으로 거르지 않는다 (가져온 뒤 이미지가 빠져도 이름 등은 갱신).
+     * 외부 API가 실제로 404를 주면 {@link com.shop.domain.external.exception.ExternalProductGoneException}.
+     * 기본 구현은 getDetail과 같다 (구분이 필요 없는 소스).
+     */
+    default ExternalProductDetail getDetailForRefresh(String externalId) {
+        return getDetail(externalId);
+    }
 }

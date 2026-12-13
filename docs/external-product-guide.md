@@ -13,6 +13,7 @@
 | `GET /api/admin/external-products/{externalId}` | 단건 상세. 참고 가격(USD)·매물 수·무게·연도·레이블·Discogs 웹 주소 포함. 10분 캐시 |
 | `POST /api/admin/external-products/{externalId}/import` | 가져오기. 요청 `{categoryId(필수), itemCondition(기본 NEW), description(선택)}` → 201 `{productId, name, originCountry, externalSource, externalId}` |
 | `GET /api/admin/external-products/auto-imports?page=&size=` | 스케줄러가 자동으로 가져온 상품 목록(최근 것부터). `{productId, name, thumbnailUrl, externalSource, externalId, externalUrl, originCountry, importedAt}`. 외부 API 호출 없음 (6장) |
+| `GET /api/admin/external-products/gone?page=&size=` | 외부에서 없어져(실제 404 2번 연속) 판매 중단한 상품 목록. `{productId, name, externalSource, externalId, discontinued, goneAt, openGroupBuyCount}`. 외부 API 호출 없음 (7장) |
 
 - 목록·상세에 `imported`(이미 가져왔는지)와 `productId`가 붙는다.
 - 가져오기 흐름: 미리보기 → 가져오기(이미지 없이 상품 생성) → `POST /api/admin/products/{productId}/images`로 직접 찍은 사진 업로드 → 공동구매 등록(`originCountry`는 가져오기 응답 값 사용)
@@ -127,4 +128,37 @@
 
 - 가격은 Discogs 가격(Restricted Data)을 쓰지 말고 원화로 정한다. 원산지는 가져올 때 저장한 한글 국가 `origin_country`(목록 API의 `originCountry`)를 쓴다. Discogs를 다시 부를 필요가 없다. null이면(국가 없음) "기타" 등으로 정한다.
 
-**남은 약관 과제**: 4장 2번(고객에게 보여 주는 Discogs 데이터는 6시간 안에 갱신)은 아직 구현하지 않았다. 자동 가져온 상품을 고객 화면에 열기 전에 갱신 방법을 정해야 한다.
+**약관 6시간 갱신**: 7장 갱신 스케줄러(`EXTERNAL_PRODUCT_REFRESH_ENABLED`)를 먼저 켠 뒤에 자동 가져오기를 켠다.
+
+## 7. 6시간 갱신 스케줄러 (2026-12-13 `feat/external-product-refresh`)
+
+4장 2번 약관(고객에게 보여 주는 Discogs 데이터는 6시간 안에 갱신)을 지키는 스케줄러다. 자동·수동으로 가져온 외부 상품을 모두 다시 읽는다.
+
+- **켜기**
+  - 서버 `.env`에 `EXTERNAL_PRODUCT_REFRESH_ENABLED=true`를 넣고 재시작한다. 기본값은 false다.
+  - 자동 가져오기와는 따로 켠다. 수동으로 가져온 상품도 갱신해야 하므로, 외부 상품이 하나라도 있으면 켜 둔다.
+- **주기와 대상**
+  - 서버 시작 10분 뒤 1번, 그 뒤로는 1시간마다 돈다.
+  - 마지막 갱신이 5시간을 넘은 ACTIVE 상품을, 한 번도 안 읽은 것부터 오래된 순으로 최대 10개 고른다. 외부 호출은 한 번 실행에 최대 10회다.
+  - 1시간에 10개씩이므로 6시간에 60개까지 감당한다. 6시간을 넘긴 상품이 있으면 경고 로그를 남긴다. 늘어나면 `max-products-per-run`이나 `interval`을 조정한다.
+- **갱신 상태 표** `external_product_sync`
+  - 컬럼: `product_id` UNIQUE, `external_source`, `external_id`, `synced_name`, `synced_description` TEXT, `status`(ACTIVE/GONE), `last_checked_at`, `last_changed_at`, `not_found_count`, `fail_count`, `gone_at`, `created_at`
+  - product 테이블은 바꾸지 않는다.
+  - 가져올 때(수동·자동) 한 줄을 만든다. 이 기능 전에 가져온 상품은 실행할 때마다 줄을 채운다(backfill). 이렇게 채운 상품은 가장 먼저 갱신된다.
+- **바뀐 경우에만 반영**
+  - 외부 상세를 다시 읽는다. 이때 캐시는 쓰지 않고, 미리보기 조건(형식·이미지)으로 거르지도 않는다.
+  - 이름과 자동 설명("형식 / 레이블 / 연도")을 새로 만들어 기존 값과 비교한다.
+  - 바뀐 값만 백엔드B의 `ProductService.updateProduct`로 바꾼다. 수빈님 코드는 바꾸지 않았다.
+  - 관리자가 고친 이름, 직접 쓴 설명은 덮어쓰지 않는다. 판단 기준은 `synced_*`와 같은지다.
+  - 외부 값이 비어 있으면 지우지 않는다.
+  - 이름이 바뀌어도 자동 커버 이미지는 그대로 두고 로그만 남긴다.
+  - 자동 가져온 상품은 `external_auto_import.origin_country`도 갱신한다.
+- **외부에서 없어진 상품**
+  - 실제 HTTP 404가 2번 연속이면 GONE으로 바꾸고 `updateProduct`로 `discontinued=true`를 넣는다.
+  - 미리보기 조건에 안 맞게 된 것(이미지 없음 등)은 없어진 것으로 보지 않는다.
+  - 404 다음에 성공하면 연속 횟수를 0으로 되돌린다.
+  - GONE 상품은 더 이상 갱신하지 않는다.
+  - **공동구매는 건드리지 않는다.** OPEN 공동구매가 있으면 실행마다 경고 로그를 남기고 `GET /api/admin/external-products/gone`의 `openGroupBuyCount`에 보인다. 처리 방법은 백엔드B가 정한다.
+- **오류 처리**
+  - 429나 토큰 오류면 그 실행은 멈춘다.
+  - 5xx·타임아웃이면 그 상품만 건너뛴다. `fail_count`를 1 올리고 갱신 시각은 그대로 둬서 다음 실행에 다시 시도한다.
