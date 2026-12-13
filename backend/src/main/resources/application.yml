@@ -102,6 +102,19 @@ app:
     max-total-products: 40
     max-calls-per-run: 15
     category-name: 음반
+  external-product-refresh:
+    # 외부 상품 6시간 갱신 (Discogs 약관). 기본 꺼짐, 자동 가져오기와 따로 운영 서버 .env에서 true로 켠다
+    enabled: ${EXTERNAL_PRODUCT_REFRESH_ENABLED:false}
+    # 서버 시작 10분 뒤 1번, 그 뒤 1시간마다. 마지막 갱신이 5시간 넘은 상품부터 한 번에 10개(외부 호출 10회)까지
+    initial-delay: PT10M
+    interval: PT1H
+    max-products-per-run: 10
+    max-calls-per-run: 10
+    refresh-after: PT5H
+    # 6시간 넘게 갱신 안 된 상품이 있으면 경고 로그
+    stale-warning-after: PT6H
+    # 실제 HTTP 404가 2번 연속이면 판매 중단 (공동구매는 건드리지 않음)
+    gone-after-not-found: 2
   file:
     # 업로드 파일 저장 폴더 (서버 실행 폴더 기준, 기본 ./uploads → backend/uploads, .gitignore에 있음).
     # 저장한 파일은 GET /uploads/** 로 열린다 (FileStorageConfig). 배포 때 S3로 바꾸면 이 값은 안 쓴다 (C21)

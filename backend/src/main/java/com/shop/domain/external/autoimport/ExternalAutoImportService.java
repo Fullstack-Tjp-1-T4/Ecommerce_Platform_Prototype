@@ -234,7 +234,7 @@ public class ExternalAutoImportService {
     }
 
     /** 한글 원산지 (공백이면 null, 50자 넘으면 자름 = group_buy.origin_country 길이) */
-    static String originCountry(String value) {
+    public static String originCountry(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }

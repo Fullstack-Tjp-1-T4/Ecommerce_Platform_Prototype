@@ -75,6 +75,13 @@ public class ExternalProductService {
         return detail.withImport(linkRepository.findProductId(detail.source(), detail.externalId()).orElse(null));
     }
 
+    /**
+     * 갱신용 상세 (캐시 안 씀, 미리보기 조건으로 거르지 않음). 실제로 없어졌으면 ExternalProductGoneException(EXTERNAL_001)
+     */
+    public ExternalProductDetail getDetailForRefresh(String externalId) {
+        return client().getDetailForRefresh(externalId == null ? null : externalId.trim());
+    }
+
     /** 외부 API 상세 (캐시 사용, 가져오기 여부는 붙이지 않음). 자동 등록이 트랜잭션 밖에서 미리 읽어 둘 때도 쓴다 */
     public ExternalProductDetail getCachedDetail(String externalId) {
         ExternalProductClient current = client();

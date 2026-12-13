@@ -21,4 +21,6 @@ public interface ExternalAutoImportRepository extends JpaRepository<ExternalAuto
     List<Long> findAllProductIds();
 
     boolean existsByProductId(Long productId);
+
+    java.util.Optional<ExternalAutoImport> findByProductId(Long productId);
 }

@@ -15,6 +15,7 @@ import com.shop.domain.external.dto.ExternalProductDetail;
 import com.shop.domain.external.dto.ExternalProductSearchResult;
 import com.shop.domain.external.dto.ExternalProductSummary;
 import com.shop.domain.external.exception.ExternalProductErrorCode;
+import com.shop.domain.external.exception.ExternalProductGoneException;
 import com.shop.global.exception.CommonErrorCode;
 import com.shop.global.exception.CustomException;
 import java.util.ArrayList;
@@ -119,23 +120,39 @@ public class DiscogsProductClient implements ExternalProductClient {
 
     @Override
     public ExternalProductDetail getDetail(String externalId) {
-        if (externalId == null || !NUMERIC_ID.matcher(externalId).matches()) {
-            throw new CustomException(CommonErrorCode.INVALID_INPUT, "externalId: Discogs 상품 ID는 숫자여야 합니다.");
-        }
-        Release release = call("상세", () -> restClient.get()
-                .uri("/releases/{id}", externalId)
-                .headers(this::authorize)
-                .retrieve()
-                .body(Release.class));
-
+        Release release = fetchRelease(externalId);
         String image = primaryImage(release.images());
         Exclusion reason = exclusionOf(namesOf(release.formats()), image);
         if (reason != null) {
             log.info("[외부 상품] discogs 상세 제외: externalId={}, 이유={}", externalId, reason);
             throw new CustomException(ExternalProductErrorCode.NOT_FOUND);
         }
+        return toDetail(release, image);
+    }
+
+    /** 갱신용: 형식·이미지로 거르지 않는다. 실제 HTTP 404면 ExternalProductGoneException */
+    @Override
+    public ExternalProductDetail getDetailForRefresh(String externalId) {
+        Release release = fetchRelease(externalId);
+        return toDetail(release, primaryImage(release.images()));
+    }
+
+    private Release fetchRelease(String externalId) {
+        if (externalId == null || !NUMERIC_ID.matcher(externalId).matches()) {
+            throw new CustomException(CommonErrorCode.INVALID_INPUT, "externalId: Discogs 상품 ID는 숫자여야 합니다.");
+        }
+        return call("상세", () -> restClient.get()
+                .uri("/releases/{id}", externalId)
+                .headers(this::authorize)
+                .retrieve()
+                .body(Release.class));
+    }
+
+    private ExternalProductDetail toDetail(Release release, String image) {
         List<String> imageUrls = new ArrayList<>();
-        imageUrls.add(image);
+        if (image != null) {
+            imageUrls.add(image);
+        }
         if (release.images() != null) {
             release.images().stream().map(Image::uri)
                     .filter(uri -> isUsableImage(uri) && !uri.equals(image))
@@ -306,7 +323,7 @@ public class DiscogsProductClient implements ExternalProductClient {
             return new CustomException(ExternalProductErrorCode.TOO_MANY_REQUESTS);
         }
         if (code == 404) {
-            return new CustomException(ExternalProductErrorCode.NOT_FOUND);
+            return new ExternalProductGoneException(); // EXTERNAL_001, 실제로 없어진 상품
         }
         if (code == 401 || code == 403) {
             log.error("[외부 상품] Discogs 인증 실패 (HTTP {}). DISCOGS_TOKEN 값을 확인하세요.", code);

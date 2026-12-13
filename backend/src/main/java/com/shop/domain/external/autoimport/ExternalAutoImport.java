@@ -51,6 +51,11 @@ public class ExternalAutoImport {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    /** 갱신 때 외부 국가가 바뀌면 */
+    public void changeOriginCountry(String originCountry) {
+        this.originCountry = originCountry;
+    }
+
     public static ExternalAutoImport create(Long productId, String externalSource, String externalId,
                                             String originCountry) {
         ExternalAutoImport row = new ExternalAutoImport();
