@@ -27,7 +27,8 @@ class ExternalProductImportServiceTest {
     private final ExternalProductLinkRepository linkRepository = mock(ExternalProductLinkRepository.class);
     private final ProductService productService = mock(ProductService.class);
     private final ExternalProductImportService service = new ExternalProductImportService(
-            externalProductService, linkRepository, productService, mock(CategoryService.class));
+            externalProductService, linkRepository, productService, mock(CategoryService.class),
+            mock(com.shop.domain.external.refresh.ExternalProductSyncRepository.class), java.time.Clock.systemUTC());
 
     @Test
     @DisplayName("동시에 같은 상품을 가져와 유니크 제약에 걸리면, 먼저 저장된 productId로 409 EXTERNAL_005")

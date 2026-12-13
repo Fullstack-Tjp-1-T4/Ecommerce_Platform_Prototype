@@ -28,3 +28,6 @@ app:
   external-auto-import:
     # 테스트에서는 자동 가져오기를 끈다 (자동 가져오기 테스트만 필요한 곳에서 켠다)
     enabled: false
+  external-product-refresh:
+    # 테스트에서는 갱신을 끈다 (갱신 테스트만 필요한 곳에서 켠다)
+    enabled: false

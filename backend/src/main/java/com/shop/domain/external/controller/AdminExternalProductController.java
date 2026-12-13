@@ -2,6 +2,8 @@ package com.shop.domain.external.controller;
 
 import com.shop.domain.external.autoimport.AutoImportedProductResponse;
 import com.shop.domain.external.autoimport.ExternalAutoImportService;
+import com.shop.domain.external.refresh.ExternalProductRefreshService;
+import com.shop.domain.external.refresh.GoneExternalProductResponse;
 import com.shop.domain.external.dto.ExternalProductDetail;
 import com.shop.domain.external.dto.ExternalProductImportRequest;
 import com.shop.domain.external.dto.ExternalProductImportResponse;
@@ -43,6 +45,7 @@ public class AdminExternalProductController {
     private final ExternalProductService externalProductService;
     private final ExternalProductImportService externalProductImportService;
     private final ExternalAutoImportService externalAutoImportService;
+    private final ExternalProductRefreshService externalProductRefreshService;
 
     @Operation(summary = "외부 상품 검색 (미리보기)",
             description = "실물 음반(Vinyl·CD·Cassette)만 돌려줍니다. 디지털(File)이 포함됐거나 이미지가 없는 항목은 빠지므로 "
@@ -168,5 +171,24 @@ public class AdminExternalProductController {
         PageRequest pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100),
                 Sort.by(Sort.Direction.DESC, "id"));
         return ApiResponse.success(externalAutoImportService.getAutoImportedProducts(pageable));
+    }
+
+    @Operation(summary = "외부에서 없어져 판매 중단한 상품 목록",
+            description = "갱신 스케줄러(EXTERNAL_PRODUCT_REFRESH_ENABLED=true)가 외부 API에서 실제 404를 2번 연속 받아 "
+                    + "판매 중단(discontinued=true)한 상품을 최근 것부터 돌려줍니다.<br>"
+                    + "공동구매는 자동으로 바꾸지 않습니다. openGroupBuyCount가 0보다 크면 관리자가 처리해야 합니다.<br>"
+                    + "외부 API는 부르지 않습니다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+                    description = "AUTH_004 관리자만 가능",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
+    @GetMapping("/gone")
+    public ApiResponse<PageResponse<GoneExternalProductResponse>> getGoneProducts(
+            @Parameter(description = "페이지 (0부터)", example = "0") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "페이지 크기 (1~100)", example = "20") @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success(externalProductRefreshService.getGoneProducts(
+                PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100))));
     }
 }
