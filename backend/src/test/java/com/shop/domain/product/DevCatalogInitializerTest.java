@@ -102,7 +102,10 @@ class DevCatalogInitializerTest {
         assertThat(count("product_image")).isEqualTo(33);
         assertThat(jdbcTemplate.queryForList("select thumbnail_url from product", String.class))
                 .hasSize(11)
-                .allSatisfy(url -> assertThat(url).matches("/uploads/products/\\d+/[0-9a-f-]{36}\\.png"));
+                .allSatisfy(url -> assertThat(url).matches("/uploads/products/\\d+/[0-9a-f-]{36}\\.(jpg|png)"));
+        // 썸네일(첫 장): 사진(jpg) 7개, 코드 생성 png 4개 (figure, game, shoes, sunscreen)
+        assertThat(jdbcTemplate.queryForList("select thumbnail_url from product", String.class))
+                .filteredOn(url -> url.endsWith(".png")).hasSize(4);
     }
 
     @Test
@@ -173,7 +176,7 @@ class DevCatalogInitializerTest {
     }
 
     @Test
-    @DisplayName("6. 예시 이미지: 상품 11개 모두 3장(순서 1~3), 썸네일은 첫 장, 파일 저장·GET 200 image/png, 다시 실행해도 파일 그대로")
+    @DisplayName("6. 예시 이미지: 상품 11개 모두 3장(순서 1~3), 썸네일은 첫 장, 파일 저장·GET 200(jpg는 image/jpeg, png는 image/png), 다시 실행해도 파일 그대로")
     void sampleImages() throws Exception {
         seed();
 
@@ -192,10 +195,15 @@ class DevCatalogInitializerTest {
 
         List<String> urls = rows.stream().map(r -> (String) r.get("image_url")).toList();
         assertThat(urls).doesNotHaveDuplicates().allSatisfy(url -> assertThat(storedFile(url)).isRegularFile());
-        mockMvc.perform(get(urls.get(0)))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Content-Type", "image/png"))
-                .andExpect(content().bytes(Files.readAllBytes(storedFile(urls.get(0)))));
+        // 사진(jpg) 17장 + 코드 생성 이미지(png) 16장 (자리 목록은 SampleImageResourceTest.PNG_SLOTS)
+        assertThat(urls).filteredOn(url -> url.endsWith(".jpg")).hasSize(17);
+        assertThat(urls).filteredOn(url -> url.endsWith(".png")).hasSize(16);
+        for (String url : urls) {
+            mockMvc.perform(get(url))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Content-Type", url.endsWith(".jpg") ? "image/jpeg" : "image/png"))
+                    .andExpect(content().bytes(Files.readAllBytes(storedFile(url))));
+        }
 
         // 상품 상세 API의 갤러리(images)에도 3장
         Object productId = rows.get(0).get("product_id");
