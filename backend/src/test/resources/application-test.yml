@@ -21,3 +21,7 @@ app:
     # 테스트에서는 관리자 자동 생성을 끈다 (AdminInitializer는 @Profile("!test"))
     email:
     password:
+  external-product:
+    # 테스트에서는 .env의 실제 토큰을 쓰지 않는다 (외부 API는 MockRestServiceServer로만 확인)
+    discogs:
+      token: ""

@@ -82,6 +82,12 @@ app:
   toss:
     # 토스페이먼츠 시크릿 키 (테스트 키만 사용). 비어 있어도 서버는 뜨지만 결제 승인·환불 요청은 실패한다.
     secret-key: ${TOSS_SECRET_KEY:}
+  external-product:
+    # 외부 상품 API 소스 (discogs, 나중에 ebay 등). ExternalProductClient.source()와 비교한다
+    source: ${EXTERNAL_PRODUCT_SOURCE:discogs}
+    discogs:
+      # Discogs 개인 토큰 (Discogs 설정 → Developers). 비어 있어도 서버는 뜨고, 외부 상품 조회만 EXTERNAL_004로 실패한다
+      token: ${DISCOGS_TOKEN:}
   file:
     # 업로드 파일 저장 폴더 (서버 실행 폴더 기준, 기본 ./uploads → backend/uploads, .gitignore에 있음).
     # 저장한 파일은 GET /uploads/** 로 열린다 (FileStorageConfig). 배포 때 S3로 바꾸면 이 값은 안 쓴다 (C21)
