@@ -27,7 +27,7 @@ export type MyOrder = {
   reviewed: boolean;
   // 409 REVIEW_002(이미 작성함)로 작성 완료가 된 주문은 내용을 모르므로 없음
   myReview?: MyOrderReview;
-  shippingSolo: number;   // 개별 구매 예상 배송비
+  shippingSolo: number;   // 개별 배송비
   shippingGroup: number;  // 공동구매 실제 배송비
   image: string;
 };

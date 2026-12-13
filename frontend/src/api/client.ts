@@ -31,12 +31,14 @@ export const ERROR_CODE = {
     CATEGORY_NOT_FOUND: "CATEGORY_001",
     GROUP_BUY_001: "GROUP_BUY_001",
     GROUP_BUY_NOT_FOUND: "GROUP_BUY_001",          // 404 공동구매 없음
-    GROUP_BUY_002: "GROUP_BUY_002",
+    GROUP_BUY_002: "GROUP_BUY_002",                 // 400 기간 오류 (종료가 시작보다 뒤이고 지금보다 뒤여야 함)
     GROUP_BUY_TARGET_OVER_LIMIT: "GROUP_BUY_003",  // 목표 인원 > 한정 수량
     GROUP_BUY_NOT_JOINABLE: "GROUP_BUY_004",       // 400 참여할 수 없는 공동구매 (모집 중 아님·기간 밖·마감)
     GROUP_BUY_ALREADY_OPEN: "GROUP_BUY_005",       // 409 이미 모집 중인 공동구매가 있음
     GROUP_BUY_INVALID_MAX_PER_MEMBER: "GROUP_BUY_006", // 400 1인당 최대 수량이 1 미만이거나 한정 수량 ÷ 목표 인원(내림)보다 큼
     GROUP_BUY_PER_MEMBER_LIMIT_EXCEEDED: "GROUP_BUY_007", // 409 1인당 구매 가능 수량 초과 (이미 결제한 수량 포함)
+    GROUP_BUY_INVALID_SHIPPING_FEE_TIERS: "GROUP_BUY_008", // 400 구간 배송비 순서 오류 (10명 미만 ≥ 10~19명 ≥ 20명 이상)
+    SHIPPING_FEE_CHANGED: "ORDER_009",            // 409 결제 승인 때 인원 구간 배송비가 주문 때보다 올라감
     REVIEW_DUPLICATED: "REVIEW_002",               // 409 같은 주문 상품으로 이미 리뷰를 씀
     REVIEW_NOT_ALLOWED: "REVIEW_003",              // 400 구매 확정한 본인 주문 상품이 아님
     INVALID_INPUT: "COMMON_001",                   // 400 입력값 오류 (message에 이유가 옴)
@@ -59,10 +61,13 @@ export const ERROR_CODE = {
 const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.CATEGORY_NOT_FOUND]: "카테고리가 없는 상품입니다.",
     [ERROR_CODE.GROUP_BUY_NOT_FOUND]: "공동구매를 찾을 수 없어요.",
+    [ERROR_CODE.GROUP_BUY_002]: "모집 기간을 다시 확인해 주세요. 종료 일시는 시작 일시와 지금보다 뒤여야 해요.",
     [ERROR_CODE.GROUP_BUY_TARGET_OVER_LIMIT]:"목표 인원이 한정 수량보다 많아요.",
     [ERROR_CODE.GROUP_BUY_NOT_JOINABLE]: "지금은 참여할 수 없는 공동구매예요. 모집이 끝났거나 아직 시작 전이에요.",
     [ERROR_CODE.GROUP_BUY_ALREADY_OPEN]: "이 상품은 이미 모집 중인 공동구매가 있어요.",
     [ERROR_CODE.GROUP_BUY_INVALID_MAX_PER_MEMBER]: "1인당 최대 수량은 1개 이상, 한정 수량 ÷ 목표 인원(내림) 이하로 정해 주세요.",
+    [ERROR_CODE.GROUP_BUY_INVALID_SHIPPING_FEE_TIERS]: "구간 배송비는 인원이 많은 구간일수록 같거나 낮게 정해 주세요. (10명 미만 ≥ 10~19명 ≥ 20명 이상)",
+    [ERROR_CODE.SHIPPING_FEE_CHANGED]: "참여 인원이 바뀌어 배송비가 달라졌어요. 주문을 다시 해 주세요.",
     [ERROR_CODE.GROUP_BUY_PER_MEMBER_LIMIT_EXCEEDED]: "1인당 구매할 수 있는 수량을 넘었어요. 이미 결제한 수량을 포함해 수량을 줄여 주세요.",
     [ERROR_CODE.REVIEW_DUPLICATED]: "이미 리뷰를 작성한 주문 상품이에요.",
     [ERROR_CODE.REVIEW_NOT_ALLOWED]: "구매 확정한 본인 주문 상품만 리뷰를 쓸 수 있어요. (취소됐거나 아직 구매 확정 전인 주문은 쓸 수 없어요)",
