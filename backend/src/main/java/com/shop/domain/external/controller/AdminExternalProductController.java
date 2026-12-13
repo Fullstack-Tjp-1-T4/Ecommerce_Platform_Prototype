@@ -1,5 +1,7 @@
 package com.shop.domain.external.controller;
 
+import com.shop.domain.external.autoimport.AutoImportedProductResponse;
+import com.shop.domain.external.autoimport.ExternalAutoImportService;
 import com.shop.domain.external.dto.ExternalProductDetail;
 import com.shop.domain.external.dto.ExternalProductImportRequest;
 import com.shop.domain.external.dto.ExternalProductImportResponse;
@@ -7,6 +9,7 @@ import com.shop.domain.external.dto.ExternalProductSearchResult;
 import com.shop.domain.external.service.ExternalProductImportService;
 import com.shop.domain.external.service.ExternalProductService;
 import com.shop.global.response.ApiResponse;
+import com.shop.global.response.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -15,6 +18,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,6 +42,7 @@ public class AdminExternalProductController {
 
     private final ExternalProductService externalProductService;
     private final ExternalProductImportService externalProductImportService;
+    private final ExternalAutoImportService externalAutoImportService;
 
     @Operation(summary = "외부 상품 검색 (미리보기)",
             description = "실물 음반(Vinyl·CD·Cassette)만 돌려줍니다. 디지털(File)이 포함됐거나 이미지가 없는 항목은 빠지므로 "
@@ -143,5 +149,24 @@ public class AdminExternalProductController {
             @Valid @RequestBody ExternalProductImportRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(externalProductImportService.importProduct(externalId, request)));
+    }
+
+    @Operation(summary = "자동 가져온 상품 목록",
+            description = "스케줄러(EXTERNAL_AUTO_IMPORT_ENABLED=true)가 자동으로 가져온 상품을 최근 것부터 돌려줍니다. "
+                    + "공동구매는 자동으로 열리지 않으므로, 공동구매 등록 대상을 고를 때 씁니다.<br>"
+                    + "thumbnailUrl은 서버가 직접 그린 커버 이미지입니다 (Discogs 이미지 아님). 외부 API는 부르지 않습니다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+                    description = "AUTH_004 관리자만 가능",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
+    @GetMapping("/auto-imports")
+    public ApiResponse<PageResponse<AutoImportedProductResponse>> getAutoImportedProducts(
+            @Parameter(description = "페이지 (0부터)", example = "0") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "페이지 크기 (1~100)", example = "20") @RequestParam(defaultValue = "20") int size) {
+        PageRequest pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100),
+                Sort.by(Sort.Direction.DESC, "id"));
+        return ApiResponse.success(externalAutoImportService.getAutoImportedProducts(pageable));
     }
 }

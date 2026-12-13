@@ -75,8 +75,8 @@ public class ExternalProductService {
         return detail.withImport(linkRepository.findProductId(detail.source(), detail.externalId()).orElse(null));
     }
 
-    /** 외부 API 상세 (캐시 사용, 가져오기 여부는 붙이지 않음) */
-    ExternalProductDetail getCachedDetail(String externalId) {
+    /** 외부 API 상세 (캐시 사용, 가져오기 여부는 붙이지 않음). 자동 등록이 트랜잭션 밖에서 미리 읽어 둘 때도 쓴다 */
+    public ExternalProductDetail getCachedDetail(String externalId) {
         ExternalProductClient current = client();
         String key = current.source() + ":" + (externalId == null ? "" : externalId.trim());
         Instant now = clock.instant();
