@@ -104,7 +104,7 @@ public class DiscogsProductClient implements ExternalProductClient {
                 excluded.merge(reason, 1, Integer::sum);
                 continue;
             }
-            content.add(new ExternalProductSummary(String.valueOf(item.id()), cleanSearchTitle(item.title()),
+            content.add(ExternalProductSummary.of(String.valueOf(item.id()), cleanSearchTitle(item.title()),
                     item.coverImage(), item.country(), OriginCountries.toKorean(item.country()),
                     searchFormatText(item)));
         }
@@ -149,7 +149,7 @@ public class DiscogsProductClient implements ExternalProductClient {
                 release.country(), OriginCountries.toKorean(release.country()), formatText(release.formats()),
                 release.lowestPrice(), release.numForSale(), release.estimatedWeight(),
                 release.year() == null || release.year() <= 0 ? null : release.year(),
-                labels, release.uri());
+                labels, release.uri(), false, null);
     }
 
     // ---------------- 거르기 ----------------

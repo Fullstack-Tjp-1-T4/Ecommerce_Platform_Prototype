@@ -81,6 +81,20 @@ public class ProductService {
         return productRepository.save(product).getId();
     }
 
+    /**
+     * 외부 상품에서 가져와 등록 (관리자, ExternalProductImportService가 호출). 반환값은 productId.
+     * request.thumbnailUrl은 쓰지 않는다(외부 이미지는 저장하지 않음). 없는 카테고리면 CATEGORY_001.
+     * 같은 (externalSource, externalId)가 이미 있으면 유니크 제약 위반(DataIntegrityViolationException)이 난다.
+     */
+    @Transactional
+    public Long createExternalProduct(ProductCreateRequest request, String externalSource, String externalId,
+                                      String externalUrl) {
+        Category category = categoryService.findCategory(request.categoryId());
+        Product product = Product.createExternal(category, request.name(), request.description(),
+                request.itemCondition(), externalSource, externalId, externalUrl);
+        return productRepository.saveAndFlush(product).getId();
+    }
+
     /** 상품 수정 (관리자). 보낸 값만 바꾸고 수정된 상세를 돌려준다. 없으면 PRODUCT_001, 없는 카테고리면 CATEGORY_001 */
     @Transactional
     public ProductDetailResponse updateProduct(Long productId, ProductUpdateRequest request) {
