@@ -1,0 +1,234 @@
+/* ===== 주문 및 결제 페이지 ===== */
+
+/* 모든 규칙을 .checkout-screen 안으로 한정해서 다른 페이지와 섞이지 않게 함 */
+.checkout-screen {
+  --navy: #1146a6;
+  --card-border: #1e5bc6;
+  --input-bg: #e3f0fc;
+  --bg: #f7fafb;
+  --text: #111;
+  min-height: 100vh;
+  background: var(--bg);
+  font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  color: var(--text);
+}
+
+.checkout-screen * {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.checkout-screen .checkout-page {
+  display: flex;
+  align-items: stretch;
+  gap: 57px;
+  width: 1350px;
+  max-width: calc(100% - 48px);
+  margin: 0 auto;
+  padding: 66px 0 80px;
+}
+
+/* 공통 입력칸 (진한 파란 테두리 + 연한 파란 배경) */
+.checkout-screen .field-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 3px solid var(--navy);
+  border-radius: 10px;
+  background: var(--input-bg);
+  font-size: 18px;
+  font-family: inherit;
+  color: var(--text);
+  outline: none;
+  transition: box-shadow 0.2s;
+}
+
+.checkout-screen .field-input:focus {
+  box-shadow: 0 0 0 3px rgba(17, 70, 166, 0.2);
+}
+
+/* ===== 왼쪽: 결제 정보 입력 ===== */
+.checkout-screen .checkout-form {
+  flex: 0 1 926px;
+  min-width: 0;
+  min-height: 764px;
+  padding: 30px 14px 40px 30px;
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  background: #fff;
+}
+
+.checkout-screen .checkout-title {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-bottom: 12px;
+}
+
+.checkout-screen .field {
+  display: block;
+  margin-top: 4px;
+}
+
+.checkout-screen .field-label {
+  display: block;
+  padding-left: 9px;
+  font-size: 22px;
+  line-height: 1.2;
+  margin-bottom: 2px;
+}
+
+.checkout-screen .name-input {
+  width: 252px;
+}
+
+.checkout-screen .email-field {
+  margin-top: 30px;
+}
+
+.checkout-screen .email-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.checkout-screen .email-row .field-input:first-child {
+  flex: 460;
+}
+
+.checkout-screen .email-row .field-input:last-child {
+  flex: 381;
+}
+
+.checkout-screen .email-at {
+  font-size: 18px;
+  color: #555;
+}
+
+/* ===== 오른쪽 ===== */
+.checkout-screen .checkout-side {
+  flex: 0 0 366px;
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+
+.checkout-screen .side-card {
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  background: #fff;
+}
+
+/* 주문 요약 */
+.checkout-screen .summary-card {
+  min-height: 460px;
+  padding: 22px 24px 50px;
+}
+
+.checkout-screen .summary-title {
+  font-size: 22px;
+  font-weight: 700;
+  padding-left: 10px;
+  margin-bottom: 12px;
+}
+
+.checkout-screen .summary-box {
+  min-height: 250px;
+  padding: 56px 20px 40px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+}
+
+.checkout-screen .summary-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 22px;
+  line-height: 1.6;
+}
+
+.checkout-screen .summary-row.items-row {
+  margin-bottom: 38px;
+}
+
+.checkout-screen .checkout-error {
+  color: #e53935;
+  font-size: 15px;
+  margin-top: 12px;
+}
+
+.checkout-screen .next-btn {
+  width: 100%;
+  height: 62px;
+  margin-top: 32px;
+  border: 1px solid #1565c0;
+  border-radius: 8px;
+  background: #90caf9;
+  color: #111;
+  font-size: 22px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.checkout-screen .next-btn:hover {
+  background: #6fb8f5;
+}
+
+/* 결제 수단 */
+.checkout-screen .payment-card {
+  flex: 1;
+  min-height: 287px;
+  padding: 12px 24px 40px;
+}
+
+.checkout-screen .payment-title {
+  font-size: 34px;
+  font-weight: 700;
+  margin-bottom: 20px;
+}
+
+.checkout-screen .payment-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.checkout-screen .payment-btn {
+  width: 252px;
+  height: 62px;
+  border: 3px solid var(--navy);
+  border-radius: 10px;
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 22px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.checkout-screen .payment-btn:hover {
+  background: #cfe4fa;
+}
+
+.checkout-screen .payment-btn.selected {
+  background: var(--navy);
+  color: #fff;
+}
+
+/* 화면이 좁을 때: 오른쪽 영역을 아래로 */
+@media (max-width: 1100px) {
+  .checkout-screen .checkout-page {
+    flex-direction: column;
+    gap: 24px;
+  }
+  .checkout-screen .checkout-form,
+  .checkout-screen .checkout-side {
+    flex: none;
+    width: 100%;
+  }
+  .checkout-screen .checkout-form {
+    min-height: 0;
+  }
+}
