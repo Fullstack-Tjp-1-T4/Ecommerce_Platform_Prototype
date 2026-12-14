@@ -38,7 +38,9 @@ export default function Login() {
   return (
     <div className="login-page">
       <main className="login-wrap">
-        <h1 className="logo">로고</h1>
+        <h1 className="logo">
+          <Link to="/">로고</Link>
+        </h1>
 
         <form className="login-box" onSubmit={handleSubmit} noValidate>
           <div className="fields">
