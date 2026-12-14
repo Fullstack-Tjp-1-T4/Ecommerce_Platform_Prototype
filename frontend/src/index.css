@@ -232,3 +232,132 @@
   padding: 2px 8px;
   font-size: 11px;
 }
+
+/* ===================== 모바일 필터 패널 (MobileFilterDrawer) ===================== */
+/* 아래에서 올라오는 패널(바텀 시트) + 뒤를 어둡게. 닫혀 있을 때도 그려 두고 transform으로 숨김 (열고 닫을 때 움직임) */
+.m-filter {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.m-filter.open {
+  pointer-events: auto;
+}
+
+.m-filter-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.45);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.m-filter.open .m-filter-backdrop {
+  opacity: 1;
+}
+
+.m-filter-drawer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 80vh;
+  background-color: white;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -8px 24px rgba(15, 35, 75, 0.18);
+  transform: translateY(100%);
+  transition: transform 0.25s ease;
+}
+
+.m-filter.open .m-filter-drawer {
+  transform: translateY(0);
+}
+
+/* 위쪽 손잡이 모양 */
+.m-filter-handle {
+  flex-shrink: 0;
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 0;
+  border-radius: 999px;
+  background-color: #d5dde8;
+}
+
+.m-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  height: 48px;
+  padding: 0 12px 0 20px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.m-filter-title {
+  font-size: 16px;
+  font-weight: bold;
+  color: var(--color-ink);
+}
+
+.m-filter-close {
+  display: flex;
+  padding: 6px;
+  color: var(--color-ink);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.m-filter-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+/* 패널 안에서는 그룹을 위아래로 쌓고, 제목·칩을 모두 왼쪽 세로줄에 맞춤 */
+.m-filter-body .filter-panel-groups {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 18px;
+}
+
+.m-filter-body .filter-panel-title {
+  margin-bottom: 8px;
+}
+
+.m-filter-body .filter-panel-options {
+  justify-content: flex-start;
+}
+
+.m-filter-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-line);
+}
+
+.m-filter-actions .filter-reset {
+  flex: 1;
+  height: 44px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+}
+
+.m-filter-actions .filter-apply {
+  flex: 2;
+  height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-filter-backdrop,
+  .m-filter-drawer {
+    transition: none;
+  }
+}

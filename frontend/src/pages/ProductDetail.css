@@ -151,6 +151,20 @@
   color: #15803d;
 }
 
+/* 1인 최대 구매 수량: 박스 맨 위, 점선 아래로 "배송비 절감 계산" 제목과 구분 */
+.detail-calc-row.limit {
+  margin-bottom: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed #DCE6F0;
+  font-size: 13px;
+  color: #1f1b2e;
+}
+
+.detail-calc-row.limit span:last-child {
+  font-weight: bold;
+  color: #1E4C9A;
+}
+
 .detail-actions {
   display: flex;
   gap: 8px;
@@ -432,4 +446,11 @@
 .detail-join:disabled {
   background-color: #9DBEDC;
   cursor: not-allowed;
+}
+
+/* 인원 구간별 배송비 표: 절감 계산 아래, 선으로 구분 */
+.detail-calc-tier {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed #DCE6F0;
 }

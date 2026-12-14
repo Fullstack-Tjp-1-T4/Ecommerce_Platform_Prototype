@@ -1,5 +1,5 @@
 import { Image as ImageIcon } from "lucide-react";
-import { resolveImageUrl } from "../api/client";
+import SafeImage from "./SafeImage";
 
 type ImageProps = {
     image?: string;      // 사진 경로 (비워두면 빈 자리 표시). "/uploads/..."는 API_BASE_URL을 붙여 보여줌, http·blob 주소는 그대로
@@ -64,17 +64,21 @@ export default function Image({
 
     return (
         <>
-            {image ? (
-                <img src={resolveImageUrl(image)} alt={name || "상품 사진"} className={imgClass} />
-            ) : (
-                <div
-                    className={`${imgClass} bg-sky-light flex items-center justify-center text-sky-deep`}
-                    role="img"
-                    aria-label="이미지 준비 중"
-                >
-                    <ImageIcon size={36} strokeWidth={1.5} />
-                </div>
-            )}
+            {/* 사진이 없거나 불러오지 못하면 빈 이미지 자리 */}
+            <SafeImage
+                src={image}
+                alt={name || "상품 사진"}
+                className={imgClass}
+                fallback={
+                    <div
+                        className={`${imgClass} bg-sky-light flex items-center justify-center text-sky-deep`}
+                        role="img"
+                        aria-label="이미지 준비 중"
+                    >
+                        <ImageIcon size={36} strokeWidth={1.5} />
+                    </div>
+                }
+            />
             <div className="flex flex-row flex-wrap gap-1.5 mt-3">
                 {category && <p className="category-badge">{category}</p>}
                 {status && <p className="newproduct">{status}</p>}

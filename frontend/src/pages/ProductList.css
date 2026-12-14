@@ -293,3 +293,61 @@
   width: 100%;
   margin-top: 0;
 }
+
+/* 모바일: 상태 칩(가로 스크롤) + 오른쪽 [필터] 버튼 */
+.m-list-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.m-list-filter-row .m-chips {
+  flex: 1;
+  min-width: 0;
+}
+
+.m-filter-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 12px;
+  font-size: 13px;
+  color: #3a3650;
+  background-color: white;
+  border: 1px solid #DCE6F0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.m-filter-btn.on {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+  font-weight: bold;
+}
+
+.m-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  color: white;
+  background-color: var(--color-primary);
+  border-radius: 999px;
+}
+
+/* 모바일 적용 중인 조건 칩: PC보다 작게 */
+.m-active-filters {
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.m-active-filters .active-filter {
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}

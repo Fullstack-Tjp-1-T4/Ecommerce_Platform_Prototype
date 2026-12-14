@@ -5,6 +5,7 @@ import ProductDetail from "./pages/ProductDetail";
 import MyPage from "./pages/MyPage";
 import ProductCreate from "./pages/ProductCreate";
 import ProductEdit from "./pages/ProductEdit";
+import GroupBuyCreate from "./pages/GroupBuyCreate";
 import ComingSoon from "./pages/ComingSoon";
 import Signup from "./pages/Signup";
 import Cart from "./pages/Cart";
@@ -20,6 +21,7 @@ import CartPage from "./pages/CartPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import OrderSummaryPage from "./pages/OrderSummaryPage";
 import PurchaseCompletePage from "./pages/PurchaseCompletePage";
+import GroupBuyDetail from "./pages/GroupBuyDetail";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SiteFooter from "./components/SiteFooter";
 import useIsMobile from "./hooks/useIsMobile";
@@ -35,10 +37,12 @@ function App() {
           <Route path="/" element={<Home />} />
           <Route path="/products" element={<ProductList />} />
           <Route path="/products/:productId" element={<ProductDetail />} />
+          <Route path="/group-buys/:groupBuyId" element={<GroupBuyDetail />} />
           <Route path="/mypage" element={<MyPage />} />
           <Route path="/review" element={<MyPage />} />
           <Route path="/admin/products" element={<ProductCreate />} />
           <Route path="/admin/products/:productId" element={<ProductEdit />} />
+          <Route path="/admin/group-buys" element={<GroupBuyCreate />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/order" element={<Order />} />

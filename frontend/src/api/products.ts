@@ -29,7 +29,23 @@ export function isPastEnd(endAt: string, now = new Date()) {
     return new Date(endAt).getTime() <= now.getTime();
 }
 
-export type GroupBuy = {
+// 인원 구간별 1인 배송비 한 줄 (백엔드 ShippingFeeTierResponse) — 10명 미만 / 10~19명 / 20명 이상 세 줄
+export type ShippingFeeTier = {
+    minParticipants: number;          // 구간 시작 인원
+    maxParticipants: number | null;   // 구간 끝 인원 (마지막 구간이면 null)
+    shippingFee: number;              // 이 구간의 1인 배송비
+};
+
+// 인원 구간별 배송비 응답 값 (백엔드 subin-shipping-tier 브랜치에서 추가 · 아직 없는 백엔드면 undefined → 화면에서 숨김)
+//   perPersonShippingFee: 확정 배송비가 있으면 그 값, 아니면 "지금 새로 참여하면" 내는 구간 배송비 (참여 인원 + 1명 기준)
+export type ShippingTierInfo = {
+    shippingFeeTiers?: ShippingFeeTier[];
+    nextTierParticipantsNeeded?: number | null; // 다음 구간까지 더 필요한 인원 (마지막 구간이거나 모집 중이 아니면 null)
+    nextTierShippingFee?: number | null;        // 다음 구간의 1인 배송비
+    finalShippingFee?: number | null;           // 확정 1인 배송비 (목표 달성 마감 때 확정, 그 전·실패면 null)
+};
+
+export type GroupBuy = ShippingTierInfo & {
     groupBuyId: number;
     status: GroupBuyStatus;
     itemPrice: number;            // 공동구매가
@@ -42,11 +58,143 @@ export type GroupBuy = {
     endAt: string;                // 마감 일시
     achievementRate: number;      // 모집률 (%), 목표 초과 시 100을 넘을 수 있음 (예: 120) → 진행 바 너비는 100으로 제한
     remainingQuantity: number;    // 남은 수량
+    // 1인당 최대 구매 수량 (응답에 없으면 undefined → 화면에서 숨김)
+    maxPerMember?: number;
     dDay: number;                 // 마감까지 남은 일수 (0 = 오늘 마감, 음수 = 지남)
     originCountry: string | null;       // 원산지 (예: "일본")
-    shippingStatus?: ShippingStatus | null; // 배송 단계 (공동구매 상세에만 있음)
-    deliveredAt?: string | null;            // 배송 완료 시각 (공동구매 상세에만 있음)
+    // 배송 단계·배송 완료 시각: 상품 목록·상세 응답에는 없음 (공동구매 상세 GroupBuyDetail에 있음). 예시 데이터에서만 씀
+    shippingStatus?: ShippingStatus | null;
+    deliveredAt?: string | null;
 };
+
+// ---------------- 공동구매 상세 ----------------
+// 백엔드 GroupBuyDetailResponse 기준 (GET /api/group-buys/{groupBuyId}, 비회원 가능)
+// ※ 상품 카드용 GroupBuy와 달리 dDay가 없음 → groupBuyDday(endAt)로 계산
+export type GroupBuyDetail = ShippingTierInfo & {
+    groupBuyId: number;
+    productId: number;
+    productName: string;
+    thumbnailUrl: string | null;
+    originCountry: string | null;
+    itemPrice: number;             // 공동구매가 (1개)
+    totalShippingFee: number;      // 해외 배송비 총액
+    soloShippingFee: number;       // 혼자 살 때 배송비
+    perPersonShippingFee: number;  // 1인당 배송비
+    savedShippingFee: number;      // 1인당 절감액
+    savingRate: number;            // 절감률 (%)
+    targetCount: number;           // 목표 인원
+    participantCount: number;      // 참여 인원
+    achievementRate: number;       // 달성률 (%), 100을 넘을 수 있음
+    maxCount: number;              // 한정 수량
+    currentCount: number;          // 팔린 수량
+    remainingQuantity: number;     // 남은 수량
+    maxPerMember?: number;         // 1인당 최대 구매 수량 (응답에 없으면 undefined)
+    startAt: string;               // 모집 시작 일시
+    endAt: string;                 // 모집 종료 일시
+    status: GroupBuyStatus;
+    shippingStatus: ShippingStatus;  // SUCCESS만 NONE → READY → SHIPPING → DELIVERED
+    deliveredAt: string | null;      // 배송 완료 시각 (DELIVERED가 되면 기록)
+    createdAt: string;
+};
+
+// 404 GROUP_BUY_001 공동구매 없음
+export async function fetchGroupBuyDetail(groupBuyId: number, signal?: AbortSignal): Promise<GroupBuyDetail> {
+    if (USE_MOCK) return mockFetchGroupBuyDetail(groupBuyId);
+    return apiGet<GroupBuyDetail>(`/api/group-buys/${groupBuyId}`, {}, signal);
+}
+
+// 오늘부터 마감일까지 남은 날 (0 = 오늘 마감, 음수 = 지남). 시각은 빼고 날짜만 비교 (백엔드 dDay와 같은 방식)
+export function groupBuyDday(endAt: string, now = new Date()): number {
+    const end = new Date(endAt);
+    const endDay = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate());
+    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((endDay - today) / 86_400_000);
+}
+
+// 참여 가능 여부 (백엔드 GroupBuy.isPurchasable 기준 + 남은 수량)
+// CLOSED: 모집 성공·실패로 끝남 / ENDED: OPEN이지만 마감 시각 지남 (마감 처리 전 최대 1분)
+export type JoinState = "JOINABLE" | "NOT_STARTED" | "ENDED" | "SOLD_OUT" | "CLOSED";
+
+export function groupBuyJoinState(
+    g: Pick<GroupBuyDetail, "status" | "startAt" | "endAt" | "remainingQuantity">,
+    now = new Date()
+): JoinState {
+    if (g.status !== "OPEN") return "CLOSED";
+    if (now.getTime() < new Date(g.startAt).getTime()) return "NOT_STARTED";
+    if (isPastEnd(g.endAt, now)) return "ENDED";
+    if (g.remainingQuantity <= 0) return "SOLD_OUT";
+    return "JOINABLE";
+}
+
+// 배송 뱃지 문구: 목표 달성(SUCCESS)한 공동구매만. "배송중" / "12.08 배송완료" / 없으면 null
+// "1인 최대 N개" 문구 (응답에 maxPerMember가 없으면 null → 화면에서 숨김)
+export function maxPerMemberText(g: { maxPerMember?: number | null }): string | null {
+    return g.maxPerMember != null && g.maxPerMember > 0 ? `1인 최대 ${g.maxPerMember}개` : null;
+}
+
+// 한 번에 고를 수 있는 최대 수량: 남은 수량과 1인 최대 수량 중 작은 값 (최소 1)
+// ※ 이미 결제한 수량은 화면에서 알 수 없음 → 넘으면 주문·결제 때 백엔드가 409 GROUP_BUY_007
+export function maxSelectableQuantity(g: { remainingQuantity: number; maxPerMember?: number | null }): number {
+    const limit = g.maxPerMember != null && g.maxPerMember > 0 ? Math.min(g.remainingQuantity, g.maxPerMember) : g.remainingQuantity;
+    return Math.max(limit, 1);
+}
+
+// 구간 표에서 강조할 줄: 지금 참여 인원이 속한 구간 (0명이면 첫 구간) / 구간이 없으면 -1
+export function currentTierIndex(tiers: ShippingFeeTier[], participantCount: number): number {
+    const n = Math.max(participantCount, 1);
+    return tiers.findIndex((t) => n >= t.minParticipants && (t.maxParticipants == null || n <= t.maxParticipants));
+}
+
+// 구간 이름: "10명 미만" / "10~19명" / "20명 이상"
+export function tierLabel(t: ShippingFeeTier): string {
+    if (t.maxParticipants == null) return `${t.minParticipants}명 이상`;
+    if (t.minParticipants <= 1) return `${t.maxParticipants + 1}명 미만`;
+    return `${t.minParticipants}~${t.maxParticipants}명`;
+}
+
+export function shippingBadgeText(g: Pick<GroupBuyDetail, "status" | "shippingStatus" | "deliveredAt">): string | null {
+    if (g.status !== "SUCCESS") return null;
+    const label = shippingLabel(g.shippingStatus);
+    if (label === "배송완료" && g.deliveredAt) return `${g.deliveredAt.slice(5, 10).replace("-", ".")} 배송완료`;
+    return label;
+}
+
+// ---------------- 공동구매 회차 ----------------
+// 한 상품에 모집 중(OPEN) 공동구매는 1개뿐이고, SUCCESS·FAILED로 끝나면 다시 등록할 수 있음 → groupBuyId 하나가 한 회차
+// 백엔드 GroupBuyListResponse 기준 (배송 단계는 없음 → 회차를 눌러 상세에서 봄)
+export type GroupBuyRound = {
+    groupBuyId: number;
+    productId: number;
+    productName: string;
+    thumbnailUrl: string | null;
+    originCountry: string | null;
+    itemPrice: number;
+    soloShippingFee: number;
+    perPersonShippingFee: number;
+    savedShippingFee: number;
+    savingRate: number;
+    targetCount: number;
+    participantCount: number;
+    achievementRate: number;
+    remainingQuantity: number;
+    startAt: string;
+    endAt: string;
+    status: GroupBuyStatus;
+};
+
+export const GROUP_BUY_ROUND_SIZE = 20; // 최근 20회차까지
+
+// GET /api/group-buys?productId= (비회원 가능) → 최신 회차부터 (id 내림차순)
+// 회차 번호는 백엔드가 주지 않음 → 화면에서 totalElements - index 로 매김 (가장 오래된 회차 = 1차)
+export async function fetchGroupBuyRounds(productId: number, signal?: AbortSignal): Promise<Page<GroupBuyRound>> {
+    if (USE_MOCK) return mockFetchGroupBuyRounds(productId);
+    const data = await apiGet<Page<GroupBuyRound> | GroupBuyRound[]>(
+        "/api/group-buys",
+        { productId, size: GROUP_BUY_ROUND_SIZE, sort: "id,desc" },
+        signal
+    );
+    return toPage(data);
+}
 
 export type ProductSummary = {
     productId: number;
@@ -214,6 +362,8 @@ export async function createProduct(body: ProductCreateRequest, signal?: AbortSi
             thumbnailUrl: body.thumbnailUrl ?? (files[0] ? URL.createObjectURL(files[0]) : null),
             avgRating: 0, reviewCount: 0, createdAt: new Date().toISOString().slice(0, 19), groupBuy: null,
         });
+        if (body.description) mockDescriptions.set(productId, body.description);
+        saveMockProducts();
         return { productId, imageUploadFailed: false };
     }
     // imageUrls는 백엔드가 받지 않으므로 빼고 보냄
@@ -239,6 +389,53 @@ export const PRODUCT_CREATE_ERRORS: Record<string, string> = {
     [ERROR_CODE.ACCESS_DENIED]: "관리자만 상품을 등록할 수 있어요.",
     [ERROR_CODE.CATEGORY_NOT_FOUND]: "존재하지 않는 카테고리예요. 카테고리를 다시 선택해 주세요.",
 };
+
+// ---------------- 공동구매 등록 (관리자) ----------------
+// POST /api/admin/group-buys → 201, data = 생성된 groupBuyId
+// 400 COMMON_001 입력값 오류("필드: 이유") / GROUP_BUY_002 기간 / GROUP_BUY_003 목표 인원 > 한정 수량
+//     GROUP_BUY_006 1인당 최대 수량이 floor(한정 수량 ÷ 목표 인원) 초과 / GROUP_BUY_008 구간 배송비 순서
+// 403 AUTH_004 관리자만 / 404 PRODUCT_001 상품 없음 / 409 GROUP_BUY_005 이미 모집 중인 공동구매
+// ※ 구간 배송비(shippingFeeTier1~3)는 백엔드 subin-shipping-tier 브랜치에서 추가 → 아직 없는 백엔드는 무시하고 등록됨
+export const GROUP_BUY_CREATE_PATH = "/api/admin/group-buys";
+
+export type GroupBuyCreateRequest = {
+    productId: number;
+    originCountry: string;     // 50자 이하
+    itemPrice: number;         // 1 이상
+    totalShippingFee: number;  // 0 이상 (안내용 총액)
+    soloShippingFee: number;   // 0 이상 (혼자 살 때 배송비)
+    shippingFeeTier1: number;  // 10명 미만 1인 배송비
+    shippingFeeTier2: number;  // 10~19명 (tier1 이하)
+    shippingFeeTier3: number;  // 20명 이상 (tier2 이하)
+    targetCount: number;       // 2 이상
+    maxCount: number;          // 목표 인원 이상
+    maxPerMember: number;      // 1 이상, floor(maxCount / targetCount) 이하
+    startAt: string;           // "2026-12-10T00:00:00"
+    endAt: string;             // 시작보다 뒤, 지금보다 뒤
+};
+
+// 1인당 최대 구매 수량의 상한 (백엔드 GroupBuy.maxAllowedPerMember와 같은 계산)
+export function maxAllowedPerMember(maxCount: number, targetCount: number): number {
+    return targetCount > 0 ? Math.floor(maxCount / targetCount) : 0;
+}
+
+export async function createGroupBuy(body: GroupBuyCreateRequest, signal?: AbortSignal): Promise<number> {
+    if (USE_MOCK) return mockCreateGroupBuy(body);
+    return apiPost<number>(GROUP_BUY_CREATE_PATH, body, signal);
+}
+
+// 공동구매 등록 화면 에러 문구: getErrorMessage(e, GROUP_BUY_CREATE_ERRORS)
+export const GROUP_BUY_CREATE_ERRORS: Record<string, string> = {
+    [ERROR_CODE.ACCESS_DENIED]: "관리자만 공동구매를 등록할 수 있어요.",
+    [ERROR_CODE.PRODUCT_NOT_FOUND]: "상품을 찾을 수 없어요. 상품을 다시 선택해 주세요.",
+};
+
+// 공동구매 등록 화면의 상품 고르기 목록 (최신순 100개까지)
+export async function fetchProductOptions(signal?: AbortSignal): Promise<ProductSummary[]> {
+    if (USE_MOCK) return [...mockProducts].sort(mockSorts.LATEST);
+    const data = await apiGet<Page<ProductSummary> | ProductSummary[]>("/api/products", { size: 100, sortBy: "LATEST" }, signal);
+    return toPage(data).content;
+}
 
 // 상품 상세 이미지 업로드: 상품을 먼저 등록한 뒤 POST /api/admin/products/{productId}/images
 // multipart의 files에 1~10장 (jpg·jpeg·png·webp, 장당 5MB) → 201, data = 이번에 추가된 이미지 [{imageId, imageUrl, sortOrder}]
@@ -400,17 +597,20 @@ const mockProducts: ProductSummary[] = [
     {
         productId: 1, name: "단종 굿즈 세트", categoryId: 1, categoryName: "캐릭터 굿즈", itemCondition: "NEW", discontinued: true,
         thumbnailUrl: null, avgRating: 4.7, reviewCount: 12, createdAt: "2026-12-01T10:00:00",
-        groupBuy: { groupBuyId: 1, status: "OPEN", itemPrice: 89000, perPersonShippingFee: 9500, soloShippingFee: 38000, savedShippingFee: 28500, savingRate: 75, participantCount: 18, targetCount: 30, endAt: "2026-12-13T23:59:59", achievementRate: 60, remainingQuantity: 12, dDay: 5, originCountry: "일본" },
+        groupBuy: { groupBuyId: 1, status: "OPEN", itemPrice: 89000, perPersonShippingFee: 9500, soloShippingFee: 38000, savedShippingFee: 28500, savingRate: 75, participantCount: 18, targetCount: 30, endAt: "2026-12-13T23:59:59", achievementRate: 60, remainingQuantity: 12, maxPerMember: 2, dDay: 5, originCountry: "일본",
+            shippingFeeTiers: [{ minParticipants: 1, maxParticipants: 9, shippingFee: 12000 }, { minParticipants: 10, maxParticipants: 19, shippingFee: 9500 }, { minParticipants: 20, maxParticipants: null, shippingFee: 7000 }], nextTierParticipantsNeeded: 2, nextTierShippingFee: 7000, finalShippingFee: null },
     },
     {
         productId: 2, name: "행사 한정 피규어", categoryId: 2, categoryName: "피규어", itemCondition: "NEW", discontinued: false,
         thumbnailUrl: null, avgRating: 4.3, reviewCount: 5, createdAt: "2026-12-02T10:00:00",
-        groupBuy: { groupBuyId: 2, status: "OPEN", itemPrice: 125000, perPersonShippingFee: 11000, soloShippingFee: 42000, savedShippingFee: 31000, savingRate: 74, participantCount: 9, targetCount: 30, endAt: "2026-12-20T23:59:59", achievementRate: 30, remainingQuantity: 21, dDay: 12, originCountry: "미국" },
+        groupBuy: { groupBuyId: 2, status: "OPEN", itemPrice: 125000, perPersonShippingFee: 11000, soloShippingFee: 42000, savedShippingFee: 31000, savingRate: 74, participantCount: 9, targetCount: 30, endAt: "2026-12-20T23:59:59", achievementRate: 30, remainingQuantity: 21, maxPerMember: 3, dDay: 12, originCountry: "미국",
+            shippingFeeTiers: [{ minParticipants: 1, maxParticipants: 9, shippingFee: 14000 }, { minParticipants: 10, maxParticipants: 19, shippingFee: 11000 }, { minParticipants: 20, maxParticipants: null, shippingFee: 8000 }], nextTierParticipantsNeeded: 1, nextTierShippingFee: 11000, finalShippingFee: null },
     },
     {
         productId: 3, name: "한정판 봉제 인형", categoryId: 3, categoryName: "봉제인형", itemCondition: "NEW", discontinued: false,
         thumbnailUrl: null, avgRating: 4.9, reviewCount: 20, createdAt: "2026-12-03T10:00:00",
-        groupBuy: { groupBuyId: 3, status: "SUCCESS", itemPrice: 45000, perPersonShippingFee: 6000, soloShippingFee: 25000, savedShippingFee: 19000, savingRate: 76, participantCount: 30, targetCount: 30, endAt: "2026-12-05T23:59:59", achievementRate: 100, remainingQuantity: 0, dDay: -3, originCountry: "일본", shippingStatus: "DELIVERED", deliveredAt: "2026-12-08T14:30:00" },
+        groupBuy: { groupBuyId: 3, status: "SUCCESS", itemPrice: 45000, perPersonShippingFee: 6000, soloShippingFee: 25000, savedShippingFee: 19000, savingRate: 76, participantCount: 30, targetCount: 30, endAt: "2026-12-05T23:59:59", achievementRate: 100, remainingQuantity: 0, maxPerMember: 1, dDay: -3, originCountry: "일본", shippingStatus: "DELIVERED", deliveredAt: "2026-12-08T14:30:00",
+            shippingFeeTiers: [{ minParticipants: 1, maxParticipants: 9, shippingFee: 9000 }, { minParticipants: 10, maxParticipants: 19, shippingFee: 7500 }, { minParticipants: 20, maxParticipants: null, shippingFee: 6000 }], nextTierParticipantsNeeded: null, nextTierShippingFee: null, finalShippingFee: 6000 },
     },
     {
         productId: 4, name: "중고 한정 피규어", categoryId: 2, categoryName: "피규어", itemCondition: "USED", discontinued: true,
@@ -488,8 +688,157 @@ async function mockFetchProductDetail(productId: number): Promise<ProductDetail>
     };
 }
 
+// 공동구매 상세 예시: 상품 예시 데이터의 공동구매로 만듦 (상세에만 있는 값은 고정값)
+async function mockFetchGroupBuyDetail(groupBuyId: number): Promise<GroupBuyDetail> {
+    await new Promise((r) => setTimeout(r, 200));
+    // 지난 회차 예시 (FAILED → 배송 없음)
+    const past = mockPastRounds.find((r) => r.groupBuyId === groupBuyId);
+    if (past) {
+        return {
+            ...past,
+            totalShippingFee: past.perPersonShippingFee * past.targetCount,
+            maxCount: past.participantCount + past.remainingQuantity,
+            currentCount: past.participantCount,
+            shippingStatus: "NONE",
+            deliveredAt: null,
+            createdAt: past.startAt,
+        };
+    }
+    const p = mockProducts.find((m) => m.groupBuy?.groupBuyId === groupBuyId);
+    const g = p?.groupBuy;
+    if (!p || !g) throw new ApiError(404, ERROR_CODE.GROUP_BUY_NOT_FOUND, "공동구매를 찾을 수 없습니다.");
+    const startAt = "2026-12-01T00:00:00";
+    return {
+        groupBuyId: g.groupBuyId,
+        productId: p.productId,
+        productName: p.name,
+        thumbnailUrl: p.thumbnailUrl,
+        originCountry: g.originCountry,
+        itemPrice: g.itemPrice,
+        totalShippingFee: g.perPersonShippingFee * g.targetCount,
+        soloShippingFee: g.soloShippingFee,
+        perPersonShippingFee: g.perPersonShippingFee,
+        savedShippingFee: g.savedShippingFee,
+        savingRate: g.savingRate,
+        targetCount: g.targetCount,
+        participantCount: g.participantCount,
+        achievementRate: g.achievementRate,
+        maxCount: g.participantCount + g.remainingQuantity,
+        currentCount: g.participantCount,
+        remainingQuantity: g.remainingQuantity,
+        maxPerMember: g.maxPerMember,
+        shippingFeeTiers: g.shippingFeeTiers,
+        nextTierParticipantsNeeded: g.nextTierParticipantsNeeded ?? null,
+        nextTierShippingFee: g.nextTierShippingFee ?? null,
+        finalShippingFee: g.finalShippingFee ?? null,
+        startAt,
+        endAt: g.endAt,
+        status: g.status,
+        shippingStatus: g.shippingStatus ?? "NONE",
+        deliveredAt: g.deliveredAt ?? null,
+        createdAt: startAt,
+    };
+}
+
+// 지난 회차 예시 (상품 목록에는 최근 회차만 보이므로 여기에만 둠)
+const mockPastRounds: GroupBuyRound[] = [
+    {
+        groupBuyId: 101, productId: 3, productName: "한정판 봉제 인형", thumbnailUrl: null, originCountry: "일본",
+        itemPrice: 45000, soloShippingFee: 25000, perPersonShippingFee: 6000, savedShippingFee: 19000, savingRate: 76,
+        targetCount: 30, participantCount: 12, achievementRate: 40, remainingQuantity: 18,
+        startAt: "2026-11-01T00:00:00", endAt: "2026-11-10T23:59:59", status: "FAILED",
+    },
+];
+
+async function mockFetchGroupBuyRounds(productId: number): Promise<Page<GroupBuyRound>> {
+    await new Promise((r) => setTimeout(r, 200));
+    const current: GroupBuyRound[] = mockProducts
+        .filter((p) => p.productId === productId && p.groupBuy)
+        .map((p) => {
+            const g = p.groupBuy!;
+            return {
+                groupBuyId: g.groupBuyId, productId: p.productId, productName: p.name, thumbnailUrl: p.thumbnailUrl,
+                originCountry: g.originCountry, itemPrice: g.itemPrice, soloShippingFee: g.soloShippingFee,
+                perPersonShippingFee: g.perPersonShippingFee, savedShippingFee: g.savedShippingFee, savingRate: g.savingRate,
+                targetCount: g.targetCount, participantCount: g.participantCount, achievementRate: g.achievementRate,
+                remainingQuantity: g.remainingQuantity, startAt: "2026-12-01T00:00:00", endAt: g.endAt, status: g.status,
+            };
+        });
+    const list = [...current, ...mockPastRounds.filter((r) => r.productId === productId)];
+    return toPage(list);
+}
+
 // 예시 데이터 수정: 보낸 값(null·undefined 아님)만 반영
 const mockDescriptions = new Map<number, string>();
+
+// mock 모드에서 등록한 상품은 브라우저(localStorage)에 저장 → 주소창 이동·새로고침 뒤에도 목록에 남음
+// 예시 상품(1~4번)은 저장하지 않음 / 지우려면 콘솔에서 localStorage.removeItem("mockCreatedProducts")
+const MOCK_SAVED_KEY = "mockCreatedProducts";
+const MOCK_SEED_MAX_ID = Math.max(...mockProducts.map((p) => p.productId));
+type SavedMockProduct = ProductSummary & { description?: string };
+try {
+    const saved = JSON.parse(localStorage.getItem(MOCK_SAVED_KEY) ?? "[]") as SavedMockProduct[];
+    for (const { description, ...p } of saved) {
+        mockProducts.push(p);
+        if (description) mockDescriptions.set(p.productId, description);
+    }
+} catch {
+    // 저장값이 깨졌으면 무시 (예시 데이터만 씀)
+}
+function saveMockProducts() {
+    const created: SavedMockProduct[] = mockProducts
+        .filter((p) => p.productId > MOCK_SEED_MAX_ID)
+        // 고른 사진(blob: 주소)은 새로고침하면 못 쓰므로 저장하지 않음 → 사진 없음으로 보임
+        .map((p) => ({
+            ...p,
+            thumbnailUrl: p.thumbnailUrl?.startsWith("blob:") ? null : p.thumbnailUrl,
+            description: mockDescriptions.get(p.productId),
+        }));
+    try {
+        localStorage.setItem(MOCK_SAVED_KEY, JSON.stringify(created));
+    } catch {
+        // 저장 공간이 없으면 이번 화면에서만 보임
+    }
+}
+// 예시 데이터 공동구매 등록: 백엔드와 같은 순서로 확인하고 그 상품의 최근 공동구매로 넣음
+async function mockCreateGroupBuy(body: GroupBuyCreateRequest): Promise<number> {
+    await new Promise((r) => setTimeout(r, 300));
+    const p = mockProducts.find((m) => m.productId === body.productId);
+    if (!p) throw new ApiError(404, ERROR_CODE.PRODUCT_NOT_FOUND, "상품을 찾을 수 없습니다.");
+    if (!(new Date(body.endAt) > new Date(body.startAt)) || !(new Date(body.endAt) > new Date())) {
+        throw new ApiError(400, ERROR_CODE.GROUP_BUY_002, "공동구매 기간이 올바르지 않습니다.");
+    }
+    if (body.maxCount < body.targetCount) throw new ApiError(400, ERROR_CODE.GROUP_BUY_TARGET_OVER_LIMIT, "목표 인원은 한정 수량보다 클 수 없습니다.");
+    const allowed = maxAllowedPerMember(body.maxCount, body.targetCount);
+    if (body.maxPerMember < 1 || body.maxPerMember > allowed) {
+        throw new ApiError(400, ERROR_CODE.GROUP_BUY_INVALID_MAX_PER_MEMBER, `1인당 구매 수량은 1 이상, 한정 수량 ÷ 목표 인원(내림) 이하로 정해야 합니다. (최대 ${allowed}개)`);
+    }
+    if (!(body.shippingFeeTier1 >= body.shippingFeeTier2 && body.shippingFeeTier2 >= body.shippingFeeTier3)) {
+        throw new ApiError(400, ERROR_CODE.GROUP_BUY_INVALID_SHIPPING_FEE_TIERS, "구간 배송비는 인원이 많은 구간일수록 같거나 낮아야 합니다.");
+    }
+    if (p.groupBuy?.status === "OPEN") throw new ApiError(409, ERROR_CODE.GROUP_BUY_ALREADY_OPEN, "이미 모집 중인 공동구매가 있습니다.");
+
+    const groupBuyId = Math.max(0, ...mockProducts.map((m) => m.groupBuy?.groupBuyId ?? 0), ...mockPastRounds.map((r) => r.groupBuyId)) + 1;
+    const perPerson = body.shippingFeeTier1; // 0명 → 첫 참여자는 10명 미만 구간
+    const saved = Math.max(0, body.soloShippingFee - perPerson);
+    p.groupBuy = {
+        groupBuyId, status: "OPEN", itemPrice: body.itemPrice, perPersonShippingFee: perPerson,
+        soloShippingFee: body.soloShippingFee, savedShippingFee: saved,
+        savingRate: body.soloShippingFee > 0 ? Math.floor((saved * 100) / body.soloShippingFee) : 0,
+        participantCount: 0, targetCount: body.targetCount, endAt: body.endAt, achievementRate: 0,
+        remainingQuantity: body.maxCount, maxPerMember: body.maxPerMember,
+        dDay: Math.ceil((new Date(body.endAt).getTime() - Date.now()) / 86400000), originCountry: body.originCountry,
+        shippingFeeTiers: [
+            { minParticipants: 1, maxParticipants: 9, shippingFee: body.shippingFeeTier1 },
+            { minParticipants: 10, maxParticipants: 19, shippingFee: body.shippingFeeTier2 },
+            { minParticipants: 20, maxParticipants: null, shippingFee: body.shippingFeeTier3 },
+        ],
+        nextTierParticipantsNeeded: 10, nextTierShippingFee: body.shippingFeeTier2, finalShippingFee: null,
+    };
+    saveMockProducts();
+    return groupBuyId;
+}
+
 async function mockUpdateProduct(productId: number, body: ProductUpdateRequest): Promise<ProductDetail> {
     const p = mockProducts.find((m) => m.productId === productId);
     if (!p) throw new ApiError(404, ERROR_CODE.PRODUCT_NOT_FOUND, "상품을 찾을 수 없습니다.");
@@ -507,6 +856,7 @@ async function mockUpdateProduct(productId: number, body: ProductUpdateRequest):
     if (body.discontinued != null) p.discontinued = body.discontinued;
     if (body.thumbnailUrl != null) p.thumbnailUrl = body.thumbnailUrl || null; // "" → 지움
     if (body.description != null) mockDescriptions.set(productId, body.description);
+    saveMockProducts();
 
     return mockFetchProductDetail(productId);
 }

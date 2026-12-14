@@ -21,6 +21,20 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
     boolean existsOtherParticipation(@Param("memberId") Long memberId, @Param("groupBuyId") Long groupBuyId,
                                      @Param("excludeOrderId") Long excludeOrderId);
 
+    /**
+     * 회원이 이 공동구매에서 이미 결제한 수량 (1인당 구매 수량 제한용, PurchaseLimitService).
+     * 결제 완료·구매 확정 주문의 취소·환불되지 않은 상품만 센다. 결제 대기(PENDING) 주문은 세지 않는다.
+     * excludeOrderId가 null이 아니면 그 주문은 뺀다. (결제 승인 중인 주문 자신)
+     */
+    @Query("select coalesce(sum(i.quantity), 0) from OrderItem i"
+            + " where i.groupBuy.id = :groupBuyId and i.order.member.id = :memberId"
+            + " and (:excludeOrderId is null or i.order.id <> :excludeOrderId)"
+            + " and i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"
+            + " and i.order.status in (com.shop.domain.order.entity.OrderStatus.PAID,"
+            + " com.shop.domain.order.entity.OrderStatus.CONFIRMED)")
+    long sumPaidQuantity(@Param("memberId") Long memberId, @Param("groupBuyId") Long groupBuyId,
+                         @Param("excludeOrderId") Long excludeOrderId);
+
     /** 자동 환불 대상: 실패(FAILED)한 공동구매에 들어 있는 결제 완료 주문의 취소되지 않은 상품 (스케줄러) */
     @Query("select i.id from OrderItem i"
             + " where i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"
@@ -28,6 +42,20 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
             + " and i.groupBuy.status = com.shop.domain.groupbuy.entity.GroupBuyStatus.FAILED"
             + " order by i.id")
     List<Long> findRefundTargetIds();
+
+    /**
+     * 배송비 차액 환불 대상: 목표 달성(SUCCESS)한 공동구매에 들어 있는 결제 완료·구매 확정 주문의 취소되지 않은 상품 중
+     * 확정 배송비보다 1인 배송비를 더 냈고 아직 차액을 돌려받지 않은 것 (스케줄러)
+     */
+    @Query("select i.id from OrderItem i"
+            + " where i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"
+            + " and i.order.status in (com.shop.domain.order.entity.OrderStatus.PAID,"
+            + " com.shop.domain.order.entity.OrderStatus.CONFIRMED)"
+            + " and i.groupBuy.status = com.shop.domain.groupbuy.entity.GroupBuyStatus.SUCCESS"
+            + " and i.groupBuy.finalShippingFee is not null and i.shippingFee > i.groupBuy.finalShippingFee"
+            + " and i.shippingRefundAmount = 0"
+            + " order by i.id")
+    List<Long> findShippingRefundTargetIds();
 
     /** 주문 상품이 속한 주문 ID (주문 행을 먼저 잠근 뒤 상품을 다시 읽기 위해 ID만 가져온다) */
     @Query("select i.order.id from OrderItem i where i.id = :orderItemId")

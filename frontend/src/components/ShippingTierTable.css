@@ -1,0 +1,90 @@
+/* 인원 구간별 1인 배송비 표 (ShippingTierTable) */
+.tier {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tier-title {
+  font-size: 13px;
+  font-weight: bold;
+  color: #1f1b2e;
+}
+
+.tier-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid #DCE6F0;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: white;
+}
+
+.tier-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #6b6880;
+}
+
+.tier-row + .tier-row {
+  border-top: 1px solid #eef2f7;
+}
+
+/* 지금 구간: 파란 바탕 + 굵게 */
+.tier-row.on {
+  color: #1E4C9A;
+  font-weight: bold;
+  background-color: #eaf2fb;
+}
+
+.tier-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tier-badge {
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: bold;
+  color: white;
+  background-color: #1E4C9A;
+  border-radius: 999px;
+}
+
+.tier-fee {
+  font-variant-numeric: tabular-nums;
+}
+
+.tier-note {
+  font-size: 12px;
+  color: #1f1b2e;
+}
+
+.tier-note strong {
+  color: #1E4C9A;
+}
+
+.tier-note.confirmed strong {
+  font-size: 14px;
+  color: #15803d;
+}
+
+.tier-note.muted {
+  color: #8a86a0;
+}
+
+.tier-sub {
+  color: #8a86a0;
+}
+
+.tier.compact .tier-row {
+  padding: 7px 10px;
+  font-size: 12px;
+}

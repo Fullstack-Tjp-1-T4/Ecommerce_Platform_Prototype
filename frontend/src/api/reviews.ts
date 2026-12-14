@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost, ERROR_CODE, USE_MOCK } from "./client";
+import { apiDelete, apiGet, apiPatch, apiPost, ApiError, ERROR_CODE, MOCK_MY_MEMBER_ID, USE_MOCK } from "./client";
 import { toPage, type Page } from "./products";
 
 // ---------------- 타입 ----------------
@@ -55,14 +55,14 @@ export async function fetchReviews(productId: number, page = 0, signal?: AbortSi
 // PATCH /api/reviews/{reviewId} (본인만) → 200 + data: 수정된 리뷰
 // 실패: 400 COMMON_001 / 401 / 403 AUTH_004·REVIEW_004 / 404 REVIEW_001
 export async function updateReview(reviewId: number, req: ReviewUpdateRequest): Promise<ReviewItem | null> {
-    if (USE_MOCK) return mockDelay(null);
+    if (USE_MOCK) return mockUpdateReview(reviewId, req);
     return apiPatch<ReviewItem>(`/api/reviews/${reviewId}`, req);
 }
 
 // DELETE /api/reviews/{reviewId} (본인만) → 200
 // 실패: 401 / 403 AUTH_004·REVIEW_004 / 404 REVIEW_001
 export async function deleteReview(reviewId: number): Promise<void> {
-    if (USE_MOCK) return mockDelay(undefined);
+    if (USE_MOCK) return mockDeleteReview(reviewId);
     await apiDelete<null>(`/api/reviews/${reviewId}`);
 }
 
@@ -72,8 +72,27 @@ export async function deleteReview(reviewId: number): Promise<void> {
 //   401 AUTH_002·003·005 로그인 문제 / 403 AUTH_004 일반 회원이 아님
 //   404 PRODUCT_001 상품 없음 / 409 REVIEW_002 이미 리뷰를 쓴 주문 상품
 export async function createReview(req: ReviewCreateRequest): Promise<number> {
-    if (USE_MOCK) return mockCreateReview();
+    if (USE_MOCK) return mockCreateReview(req);
     return apiPost<number>("/api/reviews", req);
+}
+
+// ---------------- 내 리뷰 목록 ----------------
+// ※ 백엔드에 아직 API가 없음 (리뷰 API는 상품별 목록·등록·수정·삭제뿐)
+//   → mock 모드에서만 목록을 주고, 실제 백엔드 모드에서는 null ("목록 없음": 화면이 방금 쓴 리뷰만 기억)
+//   백엔드에 API가 생기면(예: GET /api/reviews/me) 아래 null 자리에서 호출하고, 응답 필드를 MyReview에 맞추면 됨
+export type MyReview = {
+    reviewId: number;
+    orderItemId: number; // 어느 주문 상품의 리뷰인지 (마이페이지 주문과 연결)
+    productId: number;
+    rating: number;
+    content: string;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export async function fetchMyReviews(): Promise<MyReview[] | null> {
+    if (USE_MOCK) return mockFetchMyReviews();
+    return null;
 }
 
 // "2026-11-20T10:00:00" → "2026.11.20"
@@ -82,9 +101,10 @@ export function formatDate(iso: string | null | undefined) {
 }
 
 // ---------------- 예시 데이터 (백엔드 연결 전) ----------------
-const mockReviews: ReviewItem[] = [
+// orderItemId: 내 리뷰(memberId = MOCK_MY_MEMBER_ID)만 씀. 1번 리뷰 = 마이페이지 예시 주문 3번(구매 확정)의 리뷰
+const mockReviews: (ReviewItem & { orderItemId?: number })[] = [
     {
-        reviewId: 1, productId: 1, memberId: 1, nickname: "구매자 닉네임", rating: 5, savingAmount: 28500, imageUrls: ["", ""],
+        reviewId: 1, orderItemId: 3, productId: 1, memberId: 1, nickname: "구매자 닉네임", rating: 5, savingAmount: 28500, imageUrls: ["", ""],
         createdAt: "2026-11-20T10:00:00", updatedAt: "2026-11-20T10:00:00",
         content: "택배 상자가 단단히 포장되어 왔고, 합배송 덕분에 배송비를 많이 아꼈어요.\n배송도 예상보다 빨랐어요.",
     },
@@ -95,20 +115,60 @@ const mockReviews: ReviewItem[] = [
     },
 ];
 
-async function mockFetchReviews(_productId: number, page: number): Promise<Page<ReviewItem>> {
-    await new Promise((r) => setTimeout(r, 200));
-    return { content: page === 0 ? mockReviews : [], totalElements: mockReviews.length, totalPages: 1, page, size: 20, hasNext: false };
+// 처음부터 있던 예시 리뷰(1·2번)는 모든 상품에 보이고, 새로 쓴 리뷰는 그 상품에만 보임 (새로고침하면 사라짐)
+const MOCK_SEED_COUNT = mockReviews.length;
+const isVisibleMock = (r: ReviewItem, productId: number) => r.reviewId <= MOCK_SEED_COUNT || r.productId === productId;
+
+async function mockFetchReviews(productId: number, page: number): Promise<Page<ReviewItem>> {
+    await mockDelay();
+    const list = mockReviews.filter((r) => isVisibleMock(r, productId)).sort((a, b) => b.reviewId - a.reviewId);
+    return { content: page === 0 ? list : [], totalElements: list.length, totalPages: 1, page, size: REVIEW_PAGE_SIZE, hasNext: false };
 }
 
-// 백엔드 연결 전: 항상 등록 성공으로 처리
+// 등록: 내 리뷰(memberId = MOCK_MY_MEMBER_ID)로 목록에 추가 → 상품 상세에서 수정·삭제 버튼이 보임
 let mockReviewId = 100;
-async function mockCreateReview(): Promise<number> {
-    await new Promise((r) => setTimeout(r, 300));
-    return ++mockReviewId;
+async function mockCreateReview(req: ReviewCreateRequest): Promise<number> {
+    await mockDelay(300);
+    const now = new Date().toISOString().slice(0, 19);
+    const reviewId = ++mockReviewId;
+    mockReviews.push({
+        reviewId, orderItemId: req.orderItemId, productId: req.productId, memberId: MOCK_MY_MEMBER_ID, nickname: "나",
+        rating: req.rating, content: req.content, createdAt: now, updatedAt: now,
+    });
+    return reviewId;
 }
 
-// 백엔드 연결 전: 수정·삭제는 항상 성공으로 처리
-async function mockDelay<T>(value: T): Promise<T> {
-    await new Promise((r) => setTimeout(r, 300));
-    return value;
+// 내 리뷰 목록: 내가 쓴 것(memberId = MOCK_MY_MEMBER_ID) 중 주문 상품이 있는 것만, 최신순
+async function mockFetchMyReviews(): Promise<MyReview[]> {
+    await mockDelay();
+    return mockReviews
+        .filter((r) => r.memberId === MOCK_MY_MEMBER_ID && r.orderItemId !== undefined)
+        .sort((a, b) => b.reviewId - a.reviewId)
+        .map((r) => ({
+            reviewId: r.reviewId, orderItemId: r.orderItemId!, productId: r.productId,
+            rating: r.rating, content: r.content, createdAt: r.createdAt, updatedAt: r.updatedAt,
+        }));
+}
+
+// 수정·삭제: 없는 리뷰면 백엔드처럼 404 REVIEW_001
+function findMockReview(reviewId: number) {
+    const review = mockReviews.find((r) => r.reviewId === reviewId);
+    if (!review) throw new ApiError(404, ERROR_CODE.REVIEW_NOT_FOUND, "리뷰를 찾을 수 없습니다.");
+    return review;
+}
+
+async function mockUpdateReview(reviewId: number, req: ReviewUpdateRequest): Promise<ReviewItem> {
+    await mockDelay(300);
+    const review = findMockReview(reviewId);
+    Object.assign(review, req, { updatedAt: new Date().toISOString().slice(0, 19) });
+    return { ...review };
+}
+
+async function mockDeleteReview(reviewId: number): Promise<void> {
+    await mockDelay(300);
+    mockReviews.splice(mockReviews.indexOf(findMockReview(reviewId)), 1);
+}
+
+function mockDelay(ms = 200) {
+    return new Promise((r) => setTimeout(r, ms));
 }

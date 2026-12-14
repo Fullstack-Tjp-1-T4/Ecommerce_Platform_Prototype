@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { X } from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 import { fixedFilterGroups } from "../components/filterOptions";
 import PcHeader from "../components/PcHeader";
+import MobileFilterDrawer from "../components/MobileFilterDrawer";
 import Image from "../components/Image";
 import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
@@ -20,7 +21,8 @@ import {
 } from "../api/products";
 
 // PC 필터는 헤더의 "전체" 패널(Category)에서 고름 → 여기서는 고른 조건을 칩으로 보여주고 하나씩 뺄 수 있게 함
-// 모바일 상태 칩: 하나만 선택
+// 모바일 상태 칩: 하나만 선택 ("전체" = 상태 조건 없음)
+// 그 밖의 조건(카테고리·모집·원산지)은 오른쪽 [필터] 버튼 → 아래에서 올라오는 패널(MobileFilterDrawer)
 const mobileStatusChips: { label: string; itemCondition: string | null; discontinued: string | null }[] = [
     { label: "전체", itemCondition: null, discontinued: null },
     { label: "신상", itemCondition: "NEW", discontinued: null },
@@ -49,6 +51,10 @@ export default function ProductList() {
     const page = Math.max(Number(searchParams.get("page")) || 1, 1); // 주소는 1부터, 백엔드는 0부터
 
     const [title, setTitle] = useState(keyword);
+
+    // 모바일 필터 패널 ([필터] 버튼으로 엶)
+    const [filterOpen, setFilterOpen] = useState(false);
+    const closeFilter = useCallback(() => setFilterOpen(false), []);
     // 주소의 검색어가 바뀌면(전체 목록 이동 등) 입력창도 맞춤
     const [prevKeyword, setPrevKeyword] = useState(keyword);
     if (keyword !== prevKeyword) {
@@ -287,6 +293,7 @@ export default function ProductList() {
                 <main className="m-list">
                     {searchForm}
 
+                    <div className="m-list-filter-row">
                     <div className="m-chips">
                         {mobileStatusChips.map((c) => {
                             const active =
@@ -306,10 +313,42 @@ export default function ProductList() {
                             );
                         })}
                     </div>
+                    {/* 필터 패널 열기 (숫자 = 지금 적용된 조건 수) */}
+                    <button
+                        type="button"
+                        className={`m-filter-btn ${activeFilters.length > 0 ? "on" : ""}`}
+                        aria-haspopup="dialog"
+                        aria-expanded={filterOpen}
+                        onClick={() => setFilterOpen(true)}
+                    >
+                        <SlidersHorizontal size={14} />
+                        필터
+                        {activeFilters.length > 0 && <span className="m-filter-count">{activeFilters.length}</span>}
+                    </button>
+                    </div>
+
+                    {/* 적용 중인 조건: X를 누르면 그 조건만 뺌 (PC와 같은 칩) */}
+                    {activeFilters.length > 0 && (
+                        <div className="active-filters m-active-filters">
+                            {activeFilters.map((f) => (
+                                <button
+                                    key={`${f.param}-${f.value}`}
+                                    type="button"
+                                    className="active-filter"
+                                    aria-label={`${f.label} 조건 빼기`}
+                                    onClick={() => updateParams({ [f.param]: null })}
+                                >
+                                    {f.label}
+                                    <X size={12} />
+                                </button>
+                            ))}
+                        </div>
+                    )}
 
                     {noticeBox}
                     {listArea}
                 </main>
+                <MobileFilterDrawer open={filterOpen} onClose={closeFilter} />
                 <MobileTabBar active="products" />
             </div>
         );

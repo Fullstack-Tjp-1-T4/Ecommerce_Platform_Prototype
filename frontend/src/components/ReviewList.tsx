@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Image as ImageIcon, X } from "lucide-react";
-import { ApiError, ERROR_CODE, getErrorMessage, getMyMemberId, isAbortError, resolveImageUrl } from "../api/client";
+import { ApiError, ERROR_CODE, getErrorMessage, getMyMemberId, isAbortError } from "../api/client";
+import SafeImage from "./SafeImage";
 import { deleteReview, fetchReviews, formatDate, REVIEW_ERRORS, updateReview, type ReviewItem } from "../api/reviews";
 
 // 상품 상세의 "실제 구매자 리뷰" 목록 (PC·모바일 공통)
@@ -180,15 +181,18 @@ export default function ReviewList({ productId, titleClassName, photoClassName }
                             )}
                             {r.imageUrls && r.imageUrls.length > 0 && (
                                 <div className="review-photos">
-                                    {r.imageUrls.map((src, i) =>
-                                        src ? (
-                                            <img key={i} src={resolveImageUrl(src)} alt="" className={`${photoClassName} photo-img`} />
-                                        ) : (
-                                            <div key={i} className={`${photoClassName} photo-empty`} style={{ backgroundColor: "gray" }}>
-                                                <ImageIcon size={18} />
-                                            </div>
-                                        )
-                                    )}
+                                    {r.imageUrls.map((src, i) => (
+                                        <SafeImage
+                                            key={i}
+                                            src={src}
+                                            className={`${photoClassName} photo-img`}
+                                            fallback={
+                                                <div className={`${photoClassName} photo-empty`} style={{ backgroundColor: "gray" }}>
+                                                    <ImageIcon size={18} />
+                                                </div>
+                                            }
+                                        />
+                                    ))}
                                 </div>
                             )}
 

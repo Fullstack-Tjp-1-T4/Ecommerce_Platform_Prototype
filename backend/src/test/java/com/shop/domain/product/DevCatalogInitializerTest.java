@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.shop.domain.cart.repository.CartItemRepository;
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
+import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.member.entity.Member;
@@ -79,12 +81,14 @@ class DevCatalogInitializerTest {
     }
 
     @Test
-    @DisplayName("1. 카테고리 4 · 상품 11 · 공동구매 10건(OPEN 5, SUCCESS 3, FAILED 2), 배송 단계 READY·SHIPPING·DELIVERED")
+    @DisplayName("1. 카테고리 5(음반 포함, 상품 없음) · 상품 11 · 공동구매 10건(OPEN 5, SUCCESS 3, FAILED 2), 배송 단계 READY·SHIPPING·DELIVERED")
     void seedCounts() {
         saveUser1();
         seed();
 
-        assertThat(count("category")).isEqualTo(4);
+        assertThat(count("category")).isEqualTo(5);
+        assertThat(jdbcTemplate.queryForObject("select count(*) from category where name = '음반'", Long.class))
+                .isEqualTo(1L);
         assertThat(count("product")).isEqualTo(11);
         assertThat(count("group_buy")).isEqualTo(10);
         assertThat(groupCounts("status")).containsExactlyInAnyOrderEntriesOf(
@@ -101,7 +105,10 @@ class DevCatalogInitializerTest {
         assertThat(count("product_image")).isEqualTo(33);
         assertThat(jdbcTemplate.queryForList("select thumbnail_url from product", String.class))
                 .hasSize(11)
-                .allSatisfy(url -> assertThat(url).matches("/uploads/products/\\d+/[0-9a-f-]{36}\\.png"));
+                .allSatisfy(url -> assertThat(url).matches("/uploads/products/\\d+/[0-9a-f-]{36}\\.(jpg|png)"));
+        // 썸네일(첫 장): 사진(jpg) 7개, 코드 생성 png 4개 (figure, game, shoes, sunscreen)
+        assertThat(jdbcTemplate.queryForList("select thumbnail_url from product", String.class))
+                .filteredOn(url -> url.endsWith(".png")).hasSize(4);
     }
 
     @Test
@@ -130,9 +137,16 @@ class DevCatalogInitializerTest {
         mockMvc.perform(get("/api/products").param("keyword", "핸드드립"))
                 .andExpect(jsonPath("$.data.totalElements").value(1))
                 .andExpect(jsonPath("$.data.content[0].groupBuy.status").value("OPEN"));
-        // 상세 화면 예시: 개별 38,000원 → 1인 9,500원
+        // 상세 화면 예시: 개별 38,000원, 구간 23,800 / 15,900 / 9,500원. 지금 6명이라 7번째 참여자는 23,800원,
+        // 4명 더 모이면(10명) 15,900원
         mockMvc.perform(get("/api/products").param("keyword", "피규어"))
-                .andExpect(jsonPath("$.data.content[0].groupBuy.perPersonShippingFee").value(9500));
+                .andExpect(jsonPath("$.data.content[0].groupBuy.perPersonShippingFee").value(23800))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.shippingFeeTiers[0].shippingFee").value(23800))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.shippingFeeTiers[1].shippingFee").value(15900))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.shippingFeeTiers[2].shippingFee").value(9500))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.nextTierParticipantsNeeded").value(4))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.nextTierShippingFee").value(15900))
+                .andExpect(jsonPath("$.data.content[0].groupBuy.finalShippingFee").doesNotExist());
     }
 
     @Test
@@ -172,7 +186,7 @@ class DevCatalogInitializerTest {
     }
 
     @Test
-    @DisplayName("6. 예시 이미지: 상품 11개 모두 3장(순서 1~3), 썸네일은 첫 장, 파일 저장·GET 200 image/png, 다시 실행해도 파일 그대로")
+    @DisplayName("6. 예시 이미지: 상품 11개 모두 3장(순서 1~3), 썸네일은 첫 장, 파일 저장·GET 200(jpg는 image/jpeg, png는 image/png), 다시 실행해도 파일 그대로")
     void sampleImages() throws Exception {
         seed();
 
@@ -191,10 +205,15 @@ class DevCatalogInitializerTest {
 
         List<String> urls = rows.stream().map(r -> (String) r.get("image_url")).toList();
         assertThat(urls).doesNotHaveDuplicates().allSatisfy(url -> assertThat(storedFile(url)).isRegularFile());
-        mockMvc.perform(get(urls.get(0)))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Content-Type", "image/png"))
-                .andExpect(content().bytes(Files.readAllBytes(storedFile(urls.get(0)))));
+        // 사진(jpg) 17장 + 코드 생성 이미지(png) 16장 (자리 목록은 SampleImageResourceTest.PNG_SLOTS)
+        assertThat(urls).filteredOn(url -> url.endsWith(".jpg")).hasSize(17);
+        assertThat(urls).filteredOn(url -> url.endsWith(".png")).hasSize(16);
+        for (String url : urls) {
+            mockMvc.perform(get(url))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Content-Type", url.endsWith(".jpg") ? "image/jpeg" : "image/png"))
+                    .andExpect(content().bytes(Files.readAllBytes(storedFile(url))));
+        }
 
         // 상품 상세 API의 갤러리(images)에도 3장
         Object productId = rows.get(0).get("product_id");
@@ -206,6 +225,52 @@ class DevCatalogInitializerTest {
         seed();
         assertThat(count("product_image")).isEqualTo(33);
         assertThat(countStoredFiles()).isEqualTo(filesBefore);
+    }
+
+    @Test
+    @DisplayName("7. 1인당 최대 구매 수량: 모든 공동구매가 1 ≤ max_per_member ≤ floor(한정 수량 / 목표 인원), "
+            + "시연 판매 수량·장바구니 수량도 그 제한 안")
+    void maxPerMemberFollowsRule() {
+        saveUser1();
+        seed();
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "select target_count, max_count, max_per_member, participant_count, current_count from group_buy");
+        assertThat(rows).hasSize(10).allSatisfy(row -> {
+            int target = ((Number) row.get("target_count")).intValue();
+            int max = ((Number) row.get("max_count")).intValue();
+            int perMember = ((Number) row.get("max_per_member")).intValue();
+            int participants = ((Number) row.get("participant_count")).intValue();
+            int sold = ((Number) row.get("current_count")).intValue();
+            assertThat(perMember).isBetween(1, max / target).isEqualTo(GroupBuy.maxAllowedPerMember(max, target));
+            assertThat((long) participants * perMember).as("참여 인원 x 1인 최대 ≥ 판매 수량").isGreaterThanOrEqualTo(sold);
+        });
+        assertThat(jdbcTemplate.queryForObject("select count(*) from cart_item c join group_buy g"
+                + " on c.group_buy_id = g.group_buy_id where c.quantity > g.max_per_member", Long.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("8. 인원 구간 배송비: 모든 공동구매가 구간1 ≥ 구간2 ≥ 구간3 ≤ 개별 배송비, 목표 달성 공동구매는 최종 인원 구간으로 확정")
+    void shippingFeeTiersFollowRule() {
+        saveUser1();
+        seed();
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("select solo_shipping_fee, shipping_fee_tier1,"
+                + " shipping_fee_tier2, shipping_fee_tier3, final_shipping_fee, status, participant_count from group_buy");
+        assertThat(rows).hasSize(10).allSatisfy(row -> {
+            ShippingFeeTiers tiers = new ShippingFeeTiers(((Number) row.get("shipping_fee_tier1")).intValue(),
+                    ((Number) row.get("shipping_fee_tier2")).intValue(),
+                    ((Number) row.get("shipping_fee_tier3")).intValue());
+            assertThat(tiers.isValid()).isTrue();
+            assertThat(tiers.tier1()).isLessThanOrEqualTo(((Number) row.get("solo_shipping_fee")).intValue());
+            Number finalFee = (Number) row.get("final_shipping_fee");
+            if ("SUCCESS".equals(row.get("status"))) {
+                assertThat(finalFee.intValue())
+                        .isEqualTo(tiers.feeFor(((Number) row.get("participant_count")).intValue()));
+            } else {
+                assertThat(finalFee).isNull();
+            }
+        });
     }
 
     private void seed() {
