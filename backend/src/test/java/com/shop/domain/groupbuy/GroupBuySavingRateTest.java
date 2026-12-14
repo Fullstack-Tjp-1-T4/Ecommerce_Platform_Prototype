@@ -3,6 +3,7 @@ package com.shop.domain.groupbuy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,8 @@ class GroupBuySavingRateTest {
 
     private GroupBuy groupBuy(int totalShippingFee, int soloShippingFee, int targetCount) {
         LocalDateTime now = LocalDateTime.of(2026, 12, 9, 0, 0);
-        return GroupBuy.create(null, "일본", 45000, totalShippingFee, soloShippingFee, targetCount,
+        return GroupBuy.create(null, "일본", 45000, totalShippingFee, soloShippingFee,
+                ShippingFeeTiers.flat((totalShippingFee + targetCount - 1) / targetCount), targetCount,
                 targetCount * 2, GroupBuy.maxAllowedPerMember(targetCount * 2, targetCount), now, now.plusDays(7));
     }
 }

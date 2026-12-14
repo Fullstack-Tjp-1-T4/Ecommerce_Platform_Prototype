@@ -36,6 +36,9 @@ public class GroupBuyParticipationService {
      * GROUP_BUY_004(마감·모집 중 아님)을 던져 전체를 롤백한다.
      * 조건부 UPDATE로 공동구매 행을 잠근 뒤 1인당 최대 구매 수량을 확인한다(넘으면 GROUP_BUY_007).
      * 잠근 뒤에 세므로 같은 회원의 동시 승인도 하나씩 처리되고, 뒤 요청은 앞 요청이 결제한 수량을 센다.
+     * 참여 인원을 반영한 뒤 그 인원 구간의 1인 배송비가 주문 때 정한 배송비보다 높으면 ORDER_009
+     * (취소로 인원이 구간 경계 아래로 줄어든 경우. 결제창 금액은 바꿀 수 없으므로 다시 주문해야 한다).
+     * 낮아졌으면 그대로 승인하고, 더 낸 만큼은 목표 달성 마감 때 차액 환불한다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void join(Order order, LocalDateTime now) {
@@ -54,6 +57,10 @@ public class GroupBuyParticipationService {
             purchaseLimitService.validate(memberId, groupBuy, item.getQuantity(), order.getId());
             if (!orderItemRepository.existsOtherParticipation(memberId, groupBuyId, order.getId())) {
                 groupBuyStockRepository.increaseParticipantCount(groupBuyId);
+            }
+            entityManager.refresh(groupBuy); // 조건부 UPDATE로 바뀐 참여 인원 (행은 이미 잠겨 있음)
+            if (groupBuy.shippingFeeFor(groupBuy.getParticipantCount()) > item.getShippingFee()) {
+                throw new CustomException(OrderErrorCode.SHIPPING_FEE_CHANGED);
             }
         }
     }

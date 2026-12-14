@@ -5,6 +5,7 @@ import com.shop.domain.cart.repository.CartItemRepository;
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.entity.ShippingStatus;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.member.repository.MemberRepository;
@@ -35,8 +36,9 @@ import org.springframework.web.multipart.MultipartFile;
  *   주문·리뷰 시드(DevOrderReviewInitializer, @Order(2))보다 먼저 돈다 (@Order(1)).
  * - 참여 인원·판매 수량은 원래 결제 승인(백엔드C GroupBuyParticipationService)에서만 바뀌지만,
  *   시연 데이터는 주문 없이 JDBC로 직접 넣는다. 상태 변경은 GroupBuy의 close()·changeShippingStatus()를 그대로 쓴다.
- * - 상품 이미지는 클래스패스 sample-images/{키}-1~3.png(코드로 그린 예시 이미지, 생성기 backend/tools/SampleImageGenerator.java)를
- *   관리자 업로드와 같은 ProductImageService로 업로드 폴더에 복사해 등록한다. 첫 장이 썸네일이 된다.
+ * - 상품 이미지는 클래스패스 sample-images/{키}-1~3.jpg(실제 사진, 600×600) 또는 .png(사진이 없거나 로고·캐릭터가
+ *   보여 뺀 자리에 남긴 코드로 그린 예시 이미지, 생성기 backend/tools/SampleImageGenerator.java)를 관리자 업로드와 같은 ProductImageService로
+ *   업로드 폴더에 복사해 등록한다. 자리마다 jpg가 있으면 jpg, 없으면 png를 쓴다. 첫 장이 썸네일이 된다.
  */
 @Slf4j
 @Component
@@ -44,8 +46,9 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class DevCatalogInitializer {
 
-    /** 예시 이미지 위치 (src/main/resources). 상품마다 {키}-1.png ~ {키}-3.png */
+    /** 예시 이미지 위치 (src/main/resources). 상품마다 {키}-1 ~ {키}-3, 확장자는 jpg 우선·없으면 png */
     static final String SAMPLE_IMAGE_DIR = "sample-images/";
+    static final List<String> SAMPLE_IMAGE_EXTENSIONS = List.of("jpg", "png");
     static final int IMAGES_PER_PRODUCT = 3;
 
     /** 장바구니를 넣을 시연 회원 (DevUserInitializer가 만든다) */
@@ -85,6 +88,8 @@ public class DevCatalogInitializer {
         Category fashion = categoryRepository.save(Category.create("패션"));
         Category beauty = categoryRepository.save(Category.create("뷰티"));
         Category living = categoryRepository.save(Category.create("리빙·가전"));
+        // 외부 상품(Discogs) 가져오기 시연용 빈 카테고리. 운영에서는 관리자 API(POST /api/admin/categories)로 만든다
+        categoryRepository.save(Category.create("음반"));
 
         // 모집 중: 모집률 30%, D-10
         GroupBuy figureOpen = groupBuy(product(figure, "애니 캐릭터 한정 피규어", "figure", ItemCondition.NEW, false),
@@ -129,7 +134,7 @@ public class DevCatalogInitializer {
         product(living, "스테인리스 텀블러", "tumbler", ItemCondition.NEW, false);
 
         seedCart(figureOpen, coffeeOpen);
-        log.info("[DevCatalogInitializer] 시연용 카테고리 4개, 상품 11개(이미지 {}장씩), 공동구매 10건을 만들었습니다.",
+        log.info("[DevCatalogInitializer] 시연용 카테고리 5개(음반 포함), 상품 11개(이미지 {}장씩), 공동구매 10건을 만들었습니다.",
                 IMAGES_PER_PRODUCT);
     }
 
@@ -153,10 +158,15 @@ public class DevCatalogInitializer {
     private void uploadSampleImages(Product product, String imageKey) {
         List<String> paths = new ArrayList<>();
         for (int i = 1; i <= IMAGES_PER_PRODUCT; i++) {
-            paths.add(SAMPLE_IMAGE_DIR + imageKey + "-" + i + ".png");
+            String base = SAMPLE_IMAGE_DIR + imageKey + "-" + i + ".";
+            SAMPLE_IMAGE_EXTENSIONS.stream()
+                    .map(extension -> base + extension)
+                    .filter(ClassPathImageFile::exists)
+                    .findFirst()
+                    .ifPresent(paths::add);
         }
-        if (!paths.stream().allMatch(ClassPathImageFile::exists)) {
-            log.warn("[DevCatalogInitializer] 예시 이미지({}-1~{}.png)가 없어 '{}' 상품은 이미지 없이 만듭니다.",
+        if (paths.size() < IMAGES_PER_PRODUCT) {
+            log.warn("[DevCatalogInitializer] 예시 이미지({}-1~{}.jpg/png)가 없어 '{}' 상품은 이미지 없이 만듭니다.",
                     imageKey, IMAGES_PER_PRODUCT, product.getName());
             return;
         }
@@ -166,19 +176,35 @@ public class DevCatalogInitializer {
 
     /**
      * 공동구매를 만들고 참여 인원·판매 수량을 시연 값으로 넣는다 (주문 없이 JDBC로 직접).
-     * 1인당 최대 구매 수량은 등록 규칙의 상한 floor(한정 수량 / 목표 인원)을 쓴다.
+     * 1인당 최대 구매 수량은 등록 규칙의 상한 floor(한정 수량 / 목표 인원)을, 구간 배송비는 demoShippingFeeTiers를 쓴다.
      */
     private GroupBuy groupBuy(Product product, String country, int itemPrice, int totalShippingFee,
                               int soloShippingFee, int targetCount, int maxCount,
                               int participantCount, int currentCount,
                               LocalDateTime startAt, LocalDateTime endAt) {
         GroupBuy groupBuy = groupBuyRepository.saveAndFlush(GroupBuy.create(product, country, itemPrice,
-                totalShippingFee, soloShippingFee, targetCount, maxCount,
-                GroupBuy.maxAllowedPerMember(maxCount, targetCount), startAt, endAt));
+                totalShippingFee, soloShippingFee, demoShippingFeeTiers(totalShippingFee, soloShippingFee),
+                targetCount, maxCount, GroupBuy.maxAllowedPerMember(maxCount, targetCount), startAt, endAt));
         jdbcTemplate.update("update group_buy set participant_count = ?, current_count = ? where group_buy_id = ?",
                 participantCount, currentCount, groupBuy.getId());
         entityManager.refresh(groupBuy);
         return groupBuy;
+    }
+
+    /**
+     * 시연용 인원 구간 배송비: 배송비 총액을 8명 / 12명 / 20명이 나눈 값(100원 단위 올림)을 각 구간에 쓰고,
+     * 개별 배송비보다 비싸지 않게 한다. 인원이 많은 구간일수록 같거나 낮다.
+     * 예: 총액 190,000원 → 23,800 / 15,900 / 9,500원
+     */
+    static ShippingFeeTiers demoShippingFeeTiers(int totalShippingFee, int soloShippingFee) {
+        return new ShippingFeeTiers(demoTierFee(totalShippingFee, 8, soloShippingFee),
+                demoTierFee(totalShippingFee, 12, soloShippingFee),
+                demoTierFee(totalShippingFee, ShippingFeeTiers.TIER3_MIN_PARTICIPANTS, soloShippingFee));
+    }
+
+    private static int demoTierFee(int totalShippingFee, int people, int soloShippingFee) {
+        int perPerson = (totalShippingFee + people - 1) / people;
+        return Math.min(soloShippingFee, (perPerson + 99) / 100 * 100);
     }
 
     /** 마감 처리(목표 달성이면 SUCCESS, 미달이면 FAILED) 후 배송 단계를 순서대로 바꾼다 */

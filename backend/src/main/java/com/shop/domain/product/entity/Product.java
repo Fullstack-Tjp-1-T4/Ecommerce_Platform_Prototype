@@ -13,6 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -23,10 +24,13 @@ import org.hibernate.type.SqlTypes;
 /**
  * 상품 엔티티 (테이블: product).
  * avg_rating, review_count는 리뷰가 등록·수정·삭제될 때 ReviewService가 updateRating으로 갱신한다.
+ * external_source·external_id·external_url은 외부 상품(Discogs 등)에서 가져온 상품의 출처다. 직접 등록한 상품은 모두 null이고,
+ * (external_source, external_id) 유니크 제약은 null끼리 겹쳐도 되므로 직접 등록한 상품에는 영향이 없다. (백엔드A 외부 상품 가져오기)
  */
 @Getter
 @Entity
-@Table(name = "product")
+@Table(name = "product", uniqueConstraints = @UniqueConstraint(
+        name = "uk_product_external", columnNames = {"external_source", "external_id"}))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Product extends BaseTimeEntity {
 
@@ -64,6 +68,18 @@ public class Product extends BaseTimeEntity {
     @Column(name = "review_count", nullable = false)
     private int reviewCount;
 
+    /** 외부 상품 출처 이름 (예: "discogs"). 직접 등록한 상품은 null */
+    @Column(name = "external_source", length = 20)
+    private String externalSource;
+
+    /** 외부 상품 ID (예: Discogs release ID). 직접 등록한 상품은 null */
+    @Column(name = "external_id", length = 50)
+    private String externalId;
+
+    /** 외부 상품 페이지 주소 (출처 표시 링크). 직접 등록한 상품은 null */
+    @Column(name = "external_url", length = 500)
+    private String externalUrl;
+
     private Product(Category category, String name, String description, String thumbnailUrl,
                     ItemCondition itemCondition) {
         this.category = category;
@@ -79,6 +95,19 @@ public class Product extends BaseTimeEntity {
     public static Product create(Category category, String name, String description, String thumbnailUrl,
                                  ItemCondition itemCondition) {
         return new Product(category, name, description, thumbnailUrl, itemCondition);
+    }
+
+    /**
+     * 외부 상품에서 가져와 등록 (관리자). 썸네일은 비워 두고(외부 이미지는 저장하지 않음) 등록 후 이미지 업로드로 채운다.
+     */
+    public static Product createExternal(Category category, String name, String description,
+                                         ItemCondition itemCondition, String externalSource, String externalId,
+                                         String externalUrl) {
+        Product product = new Product(category, name, description, null, itemCondition);
+        product.externalSource = externalSource;
+        product.externalId = externalId;
+        product.externalUrl = blankToNull(externalUrl);
+        return product;
     }
 
     /**

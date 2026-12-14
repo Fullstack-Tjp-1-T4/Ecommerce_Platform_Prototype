@@ -49,32 +49,59 @@ public class OrderItem extends BaseTimeEntity {
     @Column(name = "item_price", nullable = false)
     private int itemPrice;
 
-    /** 주문 당시 1인당 배송비 = CEIL(배송비 총액 ÷ 목표 인원). 마감 후 차액 정산은 하지 않는다. (12장 C26) */
+    /**
+     * 주문 당시 1인당 배송비 = 그때 인원 구간(본인 포함)의 배송비. 결제 승인 때 구간이 올라갔으면 ORDER_009로 막는다.
+     * 목표 달성 마감 때 확정 배송비보다 많으면 차액을 부분 환불한다. (12장 C26을 인원 구간별 배송비로 변경)
+     */
     @Column(name = "shipping_fee", nullable = false)
     private int shippingFee;
+
+    /** 환불한 배송비 차액 (확정 배송비보다 더 낸 만큼. 환불 전에는 0) */
+    @Column(name = "shipping_refund_amount", nullable = false)
+    private int shippingRefundAmount;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private OrderItemStatus status;
 
-    private OrderItem(Order order, GroupBuy groupBuy, int quantity) {
+    private OrderItem(Order order, GroupBuy groupBuy, int quantity, int shippingFee) {
         this.order = order;
         this.groupBuy = groupBuy;
         this.quantity = quantity;
         this.itemPrice = groupBuy.getItemPrice();
-        this.shippingFee = groupBuy.getPerPersonShippingFee();
+        this.shippingFee = shippingFee;
+        this.shippingRefundAmount = 0;
         this.status = OrderItemStatus.ORDERED;
     }
 
     /** Order.addItem에서만 만든다. */
-    static OrderItem create(Order order, GroupBuy groupBuy, int quantity) {
-        return new OrderItem(order, groupBuy, quantity);
+    static OrderItem create(Order order, GroupBuy groupBuy, int quantity, int shippingFee) {
+        return new OrderItem(order, groupBuy, quantity, shippingFee);
     }
 
     /** 이 줄의 결제 금액 = 단가 × 수량 + 1인당 배송비 */
     public int getAmount() {
         return Math.addExact(Math.multiplyExact(itemPrice, quantity), shippingFee);
+    }
+
+    /** 아직 환불하지 않은 금액 = 결제 금액 - 환불한 배송비 차액 */
+    public int getRefundableAmount() {
+        return getAmount() - shippingRefundAmount;
+    }
+
+    /** 확정 배송비보다 더 낸 배송비 (환불할 차액). 확정 전이거나 같거나 덜 냈으면 0 */
+    public int getShippingOverpaid() {
+        Integer finalFee = groupBuy.getFinalShippingFee();
+        return finalFee == null ? 0 : Math.max(0, shippingFee - finalFee);
+    }
+
+    /** 배송비 차액 환불 기록 (Order를 통해서만 바꾼다). 한 번만 한다 */
+    void refundShipping(int amount) {
+        if (shippingRefundAmount != 0 || amount <= 0 || amount > shippingFee) {
+            throw new IllegalStateException("배송비 차액을 환불할 수 없습니다: " + shippingRefundAmount + " / " + amount);
+        }
+        this.shippingRefundAmount = amount;
     }
 
     /** 아직 취소·환불되지 않았는지 */

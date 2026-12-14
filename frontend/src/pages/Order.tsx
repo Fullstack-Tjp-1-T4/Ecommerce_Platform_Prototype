@@ -2,22 +2,25 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { Image as ImageIcon } from "lucide-react";
 import PageHeader from "../components/PageHeader";
-import { won } from "./paymentStorage";
+import { USE_MOCK, getErrorMessage } from "../api/client";
+import { createOrder, type OrderCreateResponse } from "../api/orders";
+import { clearPendingPayment, won } from "./paymentStorage";
 import "./Order.css";
 
 // 주문 상품 예시 데이터 (서버 연동 전)
-const product = { name: "닌텐도 switch 본체 셀렉트 원 세트", price: 800000, image: "" };
+// TODO: 상세·장바구니에서 넘어온 상품으로 교체. groupBuyId는 예시 값이라 백엔드에 있는 모집 중 공동구매 id여야 주문이 만들어짐
+const product = { groupBuyId: 1, name: "닌텐도 switch 본체 셀렉트 원 세트", price: 800000, image: "" };
 const SHIPPING_FEE = 0;
 const COUPON_DISCOUNT = 0; // 쿠폰별 할인 금액이 정해지지 않아 0원
 const quantities = [1, 2, 3, 4, 5];
 const domains = ["naver.com", "gmail.com", "daum.net", "kakao.com", "nate.com"];
 const coupons = ["쿠폰1", "쿠폰2", "쿠폰3"];
 
-type FieldName = "emailId" | "emailDomain" | "phone" | "placeName" | "receiver" | "tel1" | "tel2" | "tel3";
+type FieldName = "emailId" | "emailDomain" | "phone" | "placeName" | "address" | "receiver" | "tel1" | "tel2" | "tel3";
 const NUMERIC_FIELDS: FieldName[] = ["phone", "tel1", "tel2", "tel3"];
 
 const initialForm: Record<FieldName, string> = {
-  emailId: "", emailDomain: "", phone: "", placeName: "", receiver: "", tel1: "", tel2: "", tel3: "",
+  emailId: "", emailDomain: "", phone: "", placeName: "", address: "", receiver: "", tel1: "", tel2: "", tel3: "",
 };
 
 export default function Order() {
@@ -26,6 +29,7 @@ export default function Order() {
   const [form, setForm] = useState(initialForm);
   const [domainSelect, setDomainSelect] = useState("");
   const [selectedCoupon, setSelectedCoupon] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const inputs = useRef<Partial<Record<FieldName, HTMLInputElement | null>>>({});
 
   const orderPrice = product.price * qty;
@@ -51,13 +55,14 @@ export default function Order() {
   // 쿠폰: 하나만 고를 수 있고, 다시 누르면 선택 취소
   const toggleCoupon = (c: string) => setSelectedCoupon((prev) => (prev === c ? null : c));
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const v = (name: FieldName) => form[name].trim();
     const checks: [boolean, FieldName, string][] = [
       [!!v("emailId") && /^[^\s@]+\.[^\s@]+$/.test(v("emailDomain")), "emailId", "이메일을 정확히 입력해 주세요."],
       [/^01\d{8,9}$/.test(v("phone")), "phone", "휴대폰 번호를 정확히 입력해 주세요."],
       [!!v("placeName"), "placeName", "배송지명을 입력해 주세요."],
+      [!!v("address"), "address", "주소를 입력해 주세요."],
       [!!v("receiver"), "receiver", "받는분 이름을 입력해 주세요."],
       [v("tel1").length >= 2 && v("tel2").length >= 3 && v("tel3").length === 4, "tel1", "연락처를 정확히 입력해 주세요."],
     ];
@@ -70,9 +75,34 @@ export default function Order() {
       }
     }
 
-    // 결제 페이지로 이동
-    const total = orderPrice + SHIPPING_FEE;
-    navigate(`/payment?total=${total}&coupon=${COUPON_DISCOUNT}`);
+    // 백엔드 주소가 없으면(npm run dev + VITE_API_BASE_URL 없음) 예전처럼 금액만 넘겨 임시 결제창으로
+    if (USE_MOCK) {
+      const total = orderPrice + SHIPPING_FEE;
+      navigate(`/payment?total=${total}&coupon=${COUPON_DISCOUNT}`);
+      return;
+    }
+
+    // ① 주문 생성 (docs/frontend-payment-guide.md 2장): 금액·주문번호는 백엔드가 정함
+    setSubmitting(true);
+    try {
+      const order: OrderCreateResponse = await createOrder({
+        items: [{ groupBuyId: product.groupBuyId, quantity: qty }],
+        receiverName: v("receiver"),
+        receiverPhone: `${v("tel1")}-${v("tel2")}-${v("tel3")}`,
+        address: v("address"),
+      });
+      clearPendingPayment(); // 이전에 결제하다 만 주문 정보는 버림
+      // 결제 페이지로 응답(orderId·orderNumber·orderName·totalPrice)을 넘김
+      navigate("/payment", { state: order });
+    } catch (err) {
+      alert(getErrorMessage(err, {
+        GROUP_BUY_004: "모집이 끝난 공동구매예요.",
+        GROUP_BUY_001: "공동구매를 찾을 수 없어요.",
+        ORDER_002: "남은 수량이 부족해요. 수량을 줄여 주세요.",
+      }));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -150,6 +180,10 @@ export default function Order() {
                 <input type="text" className="field" placeholder="예) 집, 회사" {...bind("placeName")} />
               </div>
               <div className="row">
+                <label className="label" htmlFor="address">주소</label>
+                <input type="text" className="field" autoComplete="street-address" {...bind("address")} />
+              </div>
+              <div className="row">
                 <label className="label" htmlFor="receiver">받는분</label>
                 <input type="text" className="field" {...bind("receiver")} />
               </div>
@@ -196,7 +230,9 @@ export default function Order() {
               </div>
             </section>
 
-            <button type="submit" className="buy-btn">구매하기</button>
+            <button type="submit" className="buy-btn" disabled={submitting}>
+              {submitting ? "주문 만드는 중..." : "구매하기"}
+            </button>
           </form>
         </main>
       </div>

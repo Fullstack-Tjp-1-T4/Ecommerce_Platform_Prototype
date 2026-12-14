@@ -19,7 +19,8 @@ import javax.imageio.ImageIO;
 
 /**
  * dev 시연 데이터(DevCatalogInitializer)용 상품 예시 이미지 생성기.
- * 사진·로고 없이 코드로 그린 도형 아이콘과 상품명만 넣는다 (저작권 문제 없음).
+ * 사진·로고 없이 코드로 그린 도형 아이콘과 상품명만 넣는다.
+ * 저작권 문제 없음은 이 생성기가 만든 코드 생성 png에만 해당한다. sample-images의 사진(jpg)은 무료 사진 사이트 출처다.
  *
  * 실행 (backend 폴더에서, JDK 17):
  *   java tools/SampleImageGenerator.java <Bold 글꼴> <Regular 글꼴> src/main/resources/sample-images
@@ -27,6 +28,9 @@ import javax.imageio.ImageIO;
  *   https://github.com/notofonts/noto-cjk/tree/main/Sans/SubsetOTF/KR (NotoSansKR-Bold.otf, NotoSansKR-Regular.otf)
  *
  * 결과: 상품마다 {키}-1.png(대표·썸네일), {키}-2.png(확대), {키}-3.png(정보) 600×600.
+ * 지금 sample-images는 일부 자리만 실제 사진(jpg)이고, 나머지 16자리는 이 생성기의 png다
+ *   (사진이 없거나 브랜드 로고·캐릭터가 보여 뺀 자리. 목록은 SampleImageResourceTest.PNG_SLOTS).
+ * 다시 실행하면 jpg가 있는 자리에도 png가 생기니, 같은 자리에 jpg가 있는 png는 지운다 (SampleImageResourceTest가 확인).
  * 상품 이름·키를 바꾸면 DevCatalogInitializer의 상품 목록도 같이 바꾼다.
  */
 public class SampleImageGenerator {

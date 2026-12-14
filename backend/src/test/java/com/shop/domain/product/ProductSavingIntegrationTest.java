@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.member.entity.Member;
@@ -60,9 +61,11 @@ class ProductSavingIntegrationTest {
         LocalDateTime now = LocalDateTime.now(clock);
         // 지난번 공동구매(실패) → 이번 공동구매(모집 중). 대표는 최근 1건
         GroupBuy failed = groupBuyRepository.save(GroupBuy.create(figure, "일본", 45000, 150000, 28000,
+                ShippingFeeTiers.flat(10000),
                 15, 40, 2, now.minusDays(30), now.minusDays(20)));
         jdbcTemplate.update("update group_buy set status = 'FAILED' where group_buy_id = ?", failed.getId());
         openGroupBuy = groupBuyRepository.save(GroupBuy.create(figure, "일본", 45000, 190000, 38000,
+                ShippingFeeTiers.flat(9500),
                 20, 50, 2, now.minusDays(1), now.plusDays(10)));
     }
 

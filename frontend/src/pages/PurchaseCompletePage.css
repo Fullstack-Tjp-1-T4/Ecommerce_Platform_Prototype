@@ -1,0 +1,142 @@
+/* ===== 결제 완료 (구매상품) 페이지 ===== */
+
+/* 모든 규칙을 .purchase-screen 안으로 한정해서 다른 페이지와 섞이지 않게 함 */
+.purchase-screen {
+  --bg: #f7fafb;
+  --text: #111;
+  min-height: 100vh;
+  background: var(--bg);
+  font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  color: var(--text);
+}
+
+.purchase-screen * {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.purchase-screen .purchase-page {
+  width: 1244px;
+  max-width: calc(100% - 48px);
+  margin: 0 auto;
+  padding: 52px 0 80px;
+}
+
+/* 제목 */
+.purchase-screen .purchase-title {
+  font-size: 46px;
+  font-weight: 700;
+  color: #0b2545;
+  line-height: 1.2;
+  margin-bottom: 4px;
+}
+
+/* 목록 전체 박스 */
+.purchase-screen .purchase-list {
+  border: 1px solid #64b5f6;
+  background: #fff;
+}
+
+/* 파란 띠 (머리글, 상품 사이 구분선) */
+.purchase-screen .purchase-bar {
+  height: 79px;
+  background: #5ab0f6;
+}
+
+.purchase-screen .purchase-header {
+  display: flex;
+  align-items: center;
+  padding: 0 11px 6px;
+  font-size: 30px;
+}
+
+/* 상품 한 줄 */
+.purchase-screen .purchase-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 44px;
+  min-height: 310px;
+  padding: 50px 24px 50px 57px;
+}
+
+.purchase-screen .purchase-item-image {
+  flex: 0 0 203px;
+  height: 203px;
+  border: 1px solid #64b5f6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.purchase-screen .purchase-item-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.purchase-screen .purchase-item-image span {
+  color: #999;
+  font-size: 14px;
+}
+
+.purchase-screen .purchase-item-info {
+  padding-top: 40px;
+}
+
+.purchase-screen .purchase-item-name {
+  font-size: 22px;
+}
+
+.purchase-screen .purchase-item-detail {
+  font-size: 16px;
+  margin-top: 18px;
+  padding-left: 4px;
+}
+
+/* 구매 완료 날짜 (오른쪽 아래) */
+.purchase-screen .purchase-item-date {
+  position: absolute;
+  right: 24px;
+  bottom: 18px;
+  font-size: 22px;
+}
+
+/* 화면이 좁을 때 */
+@media (max-width: 700px) {
+  .purchase-screen .purchase-item {
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px 16px 56px;
+  }
+  .purchase-screen .purchase-item-info {
+    padding-top: 0;
+  }
+  .purchase-screen .purchase-header {
+    font-size: 22px;
+  }
+}
+
+/* 결제 결과 (결제 승인 뒤 PaymentSuccess에서 넘어왔을 때) */
+.purchase-screen .purchase-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0 24px;
+  padding: 20px 24px;
+  border: 1px solid #5ab0f6;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 18px;
+}
+
+.purchase-screen .purchase-result div {
+  display: flex;
+  gap: 16px;
+}
+
+.purchase-screen .purchase-result dt {
+  width: 100px;
+  color: #666;
+}

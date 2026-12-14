@@ -50,13 +50,33 @@ public class GroupBuy {
     @Column(name = "item_price", nullable = false)
     private int itemPrice;
 
-    /** 해외 배송비 총액 (참여자가 나눠 냄) */
+    /** 해외 배송비 총액 (안내용. 1인 배송비 계산에는 아래 인원 구간별 배송비를 쓴다) */
     @Column(name = "total_shipping_fee", nullable = false)
     private int totalShippingFee;
 
     /** 혼자 살 때 배송비 (절약 금액 표시용) */
     @Column(name = "solo_shipping_fee", nullable = false)
     private int soloShippingFee;
+
+    /**
+     * 인원 구간별 1인 배송비 (관리자가 등록할 때 정하고, 등록 후에는 바꿀 수 없다).
+     * 구간1: 참여 인원 10명 미만, 구간2: 10~19명, 구간3: 20명 이상. 구간1 ≥ 구간2 ≥ 구간3
+     */
+    @Column(name = "shipping_fee_tier1", nullable = false, updatable = false)
+    private int shippingFeeTier1;
+
+    @Column(name = "shipping_fee_tier2", nullable = false, updatable = false)
+    private int shippingFeeTier2;
+
+    @Column(name = "shipping_fee_tier3", nullable = false, updatable = false)
+    private int shippingFeeTier3;
+
+    /**
+     * 확정 1인 배송비. 목표 달성(SUCCESS)으로 마감할 때 최종 참여 인원의 구간으로 정하고 이후 바뀌지 않는다.
+     * 그 전(모집 중)이나 실패(FAILED)면 null. 이보다 더 낸 참여자는 스케줄러가 차액만 부분 환불한다.
+     */
+    @Column(name = "final_shipping_fee")
+    private Integer finalShippingFee;
 
     /** 목표 인원 */
     @Column(name = "target_count", nullable = false)
@@ -120,13 +140,16 @@ public class GroupBuy {
     private LocalDateTime createdAt;
 
     private GroupBuy(Product product, String originCountry, int itemPrice, int totalShippingFee,
-                     int soloShippingFee, int targetCount, int maxCount, int maxPerMember,
+                     int soloShippingFee, ShippingFeeTiers tiers, int targetCount, int maxCount, int maxPerMember,
                      LocalDateTime startAt, LocalDateTime endAt) {
         this.product = product;
         this.originCountry = originCountry;
         this.itemPrice = itemPrice;
         this.totalShippingFee = totalShippingFee;
         this.soloShippingFee = soloShippingFee;
+        this.shippingFeeTier1 = tiers.tier1();
+        this.shippingFeeTier2 = tiers.tier2();
+        this.shippingFeeTier3 = tiers.tier3();
         this.targetCount = targetCount;
         this.participantCount = 0;
         this.maxCount = maxCount;
@@ -140,12 +163,12 @@ public class GroupBuy {
 
     /**
      * 공동구매 등록 (모집 중 상태, 참여 인원·판매 수량 0으로 시작).
-     * 1인당 최대 구매 수량의 범위(1 ~ maxAllowedPerMember)는 GroupBuyService가 등록 전에 확인한다.
+     * 1인당 최대 구매 수량의 범위(1 ~ maxAllowedPerMember)와 구간 배송비 순서는 GroupBuyService가 등록 전에 확인한다.
      */
     public static GroupBuy create(Product product, String originCountry, int itemPrice, int totalShippingFee,
-                                  int soloShippingFee, int targetCount, int maxCount, int maxPerMember,
-                                  LocalDateTime startAt, LocalDateTime endAt) {
-        return new GroupBuy(product, originCountry, itemPrice, totalShippingFee, soloShippingFee,
+                                  int soloShippingFee, ShippingFeeTiers tiers, int targetCount, int maxCount,
+                                  int maxPerMember, LocalDateTime startAt, LocalDateTime endAt) {
+        return new GroupBuy(product, originCountry, itemPrice, totalShippingFee, soloShippingFee, tiers,
                 targetCount, maxCount, maxPerMember, startAt, endAt);
     }
 
@@ -158,9 +181,42 @@ public class GroupBuy {
         return targetCount <= 0 ? 0 : maxCount / targetCount;
     }
 
-    /** 1인당 배송비 = 배송비 총액 / 목표 인원 (원 단위 올림, 컬럼 없이 계산) */
+    /** 등록할 때 정한 인원 구간별 1인 배송비 */
+    public ShippingFeeTiers getShippingFeeTiers() {
+        return new ShippingFeeTiers(shippingFeeTier1, shippingFeeTier2, shippingFeeTier3);
+    }
+
+    /** 참여 인원이 participants명일 때 구간의 1인 배송비 (구간을 정하는 곳은 여기 한 곳) */
+    public int shippingFeeFor(int participants) {
+        return getShippingFeeTiers().feeFor(participants);
+    }
+
+    /**
+     * 참여할 때 내는 1인 배송비 = 본인을 포함한 인원의 구간 배송비.
+     * 이미 참여 중인 회원(결제 완료 주문이 있음)이면 인원이 늘지 않으므로 지금 인원의 구간.
+     */
+    public int joinShippingFee(boolean alreadyParticipating) {
+        return shippingFeeFor(alreadyParticipating ? participantCount : participantCount + 1);
+    }
+
+    /**
+     * 1인당 배송비 (응답·절감액 계산용). 마감해 확정 배송비가 있으면 그 값,
+     * 아니면 지금 새로 참여하면 내는 구간 배송비 (참여 인원 + 1명 기준).
+     */
     public int getPerPersonShippingFee() {
-        return (totalShippingFee + targetCount - 1) / targetCount;
+        return finalShippingFee != null ? finalShippingFee : joinShippingFee(false);
+    }
+
+    /** 다음 구간까지 더 필요한 참여 인원 (이미 마지막 구간이거나 모집 중이 아니면 null) */
+    public Integer getNextTierParticipantsNeeded() {
+        Integer next = ShippingFeeTiers.nextTierMinParticipants(participantCount);
+        return status != GroupBuyStatus.OPEN || next == null ? null : next - participantCount;
+    }
+
+    /** 다음 구간의 1인 배송비 (다음 구간이 없으면 null) */
+    public Integer getNextTierShippingFee() {
+        Integer needed = getNextTierParticipantsNeeded();
+        return needed == null ? null : shippingFeeFor(participantCount + needed);
     }
 
     /** 혼자 살 때보다 절약되는 배송비 */
@@ -206,7 +262,7 @@ public class GroupBuy {
 
     /**
      * 마감 처리. 마감 결과는 여기서만 정한다 (마감 시각 마감·매진 마감 모두 같은 규칙).
-     * 참여 인원이 목표 인원 이상이면 SUCCESS, 미달이면 FAILED. (실패한 공동구매의 환불은 스케줄러가 이어서 한다)
+     * 참여 인원이 목표 인원 이상이면 SUCCESS(최종 인원의 구간으로 확정 배송비 저장), 미달이면 FAILED. (실패한 공동구매의 환불은 스케줄러가 이어서 한다)
      * 한정 수량이 다 팔렸는데 인원이 미달인 경우도 FAILED다. 1인당 최대 구매 수량(max_per_member)이 있어 새 공동구매에서는
      * 생기지 않지만, 제한이 생기기 전 데이터처럼 1인당 수량을 넘게 팔린 경우를 위해 남겨 둔다.
      */
@@ -215,6 +271,10 @@ public class GroupBuy {
             throw new IllegalStateException("모집 중인 공동구매만 마감할 수 있습니다: " + status);
         }
         this.status = participantCount >= targetCount ? GroupBuyStatus.SUCCESS : GroupBuyStatus.FAILED;
+        if (status == GroupBuyStatus.SUCCESS) {
+            // 최종 인원으로 구간을 확정한다. 마감은 OPEN에서 한 번만 일어나므로 이후 바뀌지 않는다
+            this.finalShippingFee = shippingFeeFor(participantCount);
+        }
     }
 
     /** 배송 단계를 next로 바꿀 수 있는지: 목표 달성(SUCCESS)한 공동구매만, 바로 다음 단계로만 (건너뛰기·되돌리기 불가) */
