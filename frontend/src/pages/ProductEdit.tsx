@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import ProductForm, { AdminPageLayout } from "../components/ProductForm";
+import DetailPhotoUploader from "../components/DetailPhotoUploader";
 import { getErrorMessage, isAbortError, resolveImageUrl } from "../api/client";
 import {
     fetchProductDetail,
@@ -12,7 +13,8 @@ import {
 
 // 관리자 상품 수정 화면 (/admin/products/:productId)
 // 기존 값을 채워두고, 바뀐 값만 보냄 (빠진 값은 백엔드에서 그대로 유지)
-// 수정 API는 대표 사진(thumbnailUrl)만 받으므로 사진은 1장만 다룸. 지우면 ""를 보내 값을 지움
+// 수정 API는 대표 사진(thumbnailUrl)만 받으므로 아래 사진 칸은 대표 사진 1장만 다룸. 지우면 ""를 보내 값을 지움
+// 상세 사진: DetailPhotoUploader로 여러 장 추가 (POST /images, "수정 저장"과 따로 바로 저장. 삭제 API가 없어 지우기는 없음)
 // 판매 상태: discontinued true = 단종 처리, false = 판매 재개 / 평점·리뷰 수는 보여주기만 함
 export default function ProductEdit() {
     const { productId: param } = useParams();
@@ -21,13 +23,16 @@ export default function ProductEdit() {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const [state, setState] = useState<{ product: ProductDetail | null; error: unknown }>({ product: null, error: null });
+    // formThumb: 입력 양식을 처음 채울 때의 대표 사진 ("수정 저장" 때 대표 사진이 바뀌었는지 이 값과 비교)
+    //   상세 사진을 올려 대표 사진이 새로 생겨도 이 값은 그대로 → 양식을 다시 그리지 않아 입력 중인 내용이 유지되고,
+    //   빈 대표 사진 칸을 "지움"으로 잘못 보내지도 않음
+    const [state, setState] = useState<{ product: ProductDetail | null; error: unknown; formThumb?: string }>({ product: null, error: null });
     const [retry, setRetry] = useState(0);
     useEffect(() => {
         if (!validId) return;
         const controller = new AbortController();
         fetchProductDetail(productId, controller.signal)
-            .then((product) => setState({ product, error: null }))
+            .then((product) => setState({ product, error: null, formThumb: product.thumbnailUrl ?? "" }))
             .catch((error: unknown) => {
                 if (!isAbortError(error)) setState({ product: null, error });
             });
@@ -56,7 +61,7 @@ export default function ProductEdit() {
         setNotice(""); // 이전 "바뀐 내용이 없어요." 안내는 지움
         try {
             const updated = await updateProduct(product.productId, { discontinued: next });
-            setState({ product: updated, error: null });
+            setState((s) => ({ ...s, product: updated, error: null }));
         } catch (e) {
             setStatusError(getErrorMessage(e, PRODUCT_UPDATE_ERRORS));
         } finally {
@@ -91,7 +96,7 @@ export default function ProductEdit() {
     } else if (!product) {
         body = <p className="text-sm text-muted">상품 정보를 불러오는 중이에요...</p>;
     } else {
-        const initialThumb = product.thumbnailUrl ?? "";
+        const initialThumb = state.formThumb ?? product.thumbnailUrl ?? "";
         body = (
             <>
                 {notice && (
@@ -100,7 +105,7 @@ export default function ProductEdit() {
                     </p>
                 )}
                 <ProductForm
-                    // 상품이 바뀌면 입력칸을 새로 채움 (단종 처리·판매 재개 후에는 입력 중인 내용 유지)
+                    // 상품이 바뀌면 입력칸을 새로 채움 (단종 처리·판매 재개·상세 사진 올리기 후에는 입력 중인 내용 유지)
                     key={product.productId}
                     initial={{
                         categoryId: product.categoryId,
@@ -138,6 +143,29 @@ export default function ProductEdit() {
                                 </div>
                                 {statusError && <p className="mt-1.5 text-xs text-[#b42318]">{statusError}</p>}
                             </div>
+
+                            {/* 상세 사진: 지금 올라간 사진 + 여러 장 추가 (올리면 바로 저장) */}
+                            <DetailPhotoUploader
+                                productId={product.productId}
+                                images={product.images}
+                                thumbnailUrl={product.thumbnailUrl}
+                                onUploaded={(added) =>
+                                    setState((s) =>
+                                        s.product
+                                            ? {
+                                                  ...s,
+                                                  error: null,
+                                                  product: {
+                                                      ...s.product,
+                                                      images: [...s.product.images, ...added],
+                                                      // 백엔드와 같이: 대표 사진이 없었으면 첫 장이 대표 사진
+                                                      thumbnailUrl: s.product.thumbnailUrl || added[0]?.imageUrl || null,
+                                                  },
+                                              }
+                                            : s
+                                    )
+                                }
+                            />
 
                             {/* 공동구매: 이 상품으로 새 회차 등록 (모집 중인 공동구매가 있으면 등록 화면에서 안내) */}
                             <div>

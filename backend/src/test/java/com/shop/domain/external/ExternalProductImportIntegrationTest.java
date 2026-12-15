@@ -91,7 +91,7 @@ class ExternalProductImportIntegrationTest {
                 "홍길동", "구매자", "010-1234-5678"));
         adminToken = login("admin@test.com");
         userToken = login("user@test.com");
-        musicCategoryId = categoryRepository.save(Category.create("음반")).getId();
+        musicCategoryId = categoryRepository.save(Category.create("음반·미디어")).getId();
     }
 
     @AfterEach
@@ -123,6 +123,11 @@ class ExternalProductImportIntegrationTest {
         assertThat(row.get("external_id")).isEqualTo("1001");
         assertThat(row.get("external_url")).isEqualTo("https://www.discogs.com/release/1001-Cage-Radiohead");
         assertThat(row.get("thumbnail_url")).isNull();
+        // 공동구매 가격 계산용 형식 정보 (Vinyl 1장, Limited Edition)
+        assertThat(row.get("media_format")).isEqualTo("VINYL");
+        assertThat(row.get("media_quantity")).isEqualTo(1);
+        assertThat(row.get("is_limited")).isEqualTo(true);
+        assertThat(row.get("is_box_set")).isEqualTo(false);
         // 이미지·가격(Restricted Data)이 어느 컬럼에도 없다
         assertThat(row.values()).allSatisfy(v -> assertThat(String.valueOf(v))
                 .doesNotContain(PRICE).doesNotContain("i.discogs.com"));

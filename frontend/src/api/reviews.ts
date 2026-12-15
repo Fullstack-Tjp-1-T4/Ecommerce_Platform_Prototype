@@ -33,6 +33,16 @@ export type ReviewUpdateRequest = {
 
 export const REVIEW_PAGE_SIZE = 20; // 백엔드 기본값
 
+// 시연용: 백엔드에 "내 리뷰 목록" API가 없어서, 마이페이지 "작성한 리뷰"만 예시 데이터로 보여줌
+//   .env.local 에 VITE_MOCK_MY_REVIEWS=true 를 넣으면 켜짐 (상품·리뷰 목록 등 나머지는 실제 백엔드 그대로)
+//   마이페이지에서 누른 수정·삭제(from = "myPage")만 예시 데이터에서 처리 → 상품 상세의 실제 리뷰는 id가 같아도 백엔드로 감
+//   끄려면 그 줄을 지우고 dev 서버 재시작
+const MOCK_MY_REVIEWS = USE_MOCK || import.meta.env.VITE_MOCK_MY_REVIEWS === "true";
+
+// 어느 화면에서 부르는지: 상품 상세 리뷰 목록(product) / 마이페이지 작성한 리뷰(myPage)
+export type ReviewCaller = "product" | "myPage";
+const shouldMockFor = (from: ReviewCaller) => USE_MOCK || (from === "myPage" && MOCK_MY_REVIEWS);
+
 // 리뷰 화면 에러 문구: getErrorMessage(e, REVIEW_ERRORS)
 export const REVIEW_ERRORS: Record<string, string> = {
     [ERROR_CODE.ACCESS_DENIED]: "일반 회원만 리뷰를 작성·수정·삭제할 수 있어요.",
@@ -54,15 +64,15 @@ export async function fetchReviews(productId: number, page = 0, signal?: AbortSi
 
 // PATCH /api/reviews/{reviewId} (본인만) → 200 + data: 수정된 리뷰
 // 실패: 400 COMMON_001 / 401 / 403 AUTH_004·REVIEW_004 / 404 REVIEW_001
-export async function updateReview(reviewId: number, req: ReviewUpdateRequest): Promise<ReviewItem | null> {
-    if (USE_MOCK) return mockUpdateReview(reviewId, req);
+export async function updateReview(reviewId: number, req: ReviewUpdateRequest, from: ReviewCaller = "product"): Promise<ReviewItem | null> {
+    if (shouldMockFor(from)) return mockUpdateReview(reviewId, req);
     return apiPatch<ReviewItem>(`/api/reviews/${reviewId}`, req);
 }
 
 // DELETE /api/reviews/{reviewId} (본인만) → 200
 // 실패: 401 / 403 AUTH_004·REVIEW_004 / 404 REVIEW_001
-export async function deleteReview(reviewId: number): Promise<void> {
-    if (USE_MOCK) return mockDeleteReview(reviewId);
+export async function deleteReview(reviewId: number, from: ReviewCaller = "product"): Promise<void> {
+    if (shouldMockFor(from)) return mockDeleteReview(reviewId);
     await apiDelete<null>(`/api/reviews/${reviewId}`);
 }
 
@@ -71,8 +81,10 @@ export async function deleteReview(reviewId: number): Promise<void> {
 //   400 COMMON_001 입력값 오류 / 400 REVIEW_003 구매 확정된 본인 주문 상품이 아님
 //   401 AUTH_002·003·005 로그인 문제 / 403 AUTH_004 일반 회원이 아님
 //   404 PRODUCT_001 상품 없음 / 409 REVIEW_002 이미 리뷰를 쓴 주문 상품
-export async function createReview(req: ReviewCreateRequest): Promise<number> {
-    if (USE_MOCK) return mockCreateReview(req);
+//   from = "myPage": 시연 플래그가 켜져 있으면 수정·삭제와 같이 예시 데이터에 등록
+//   (등록은 백엔드, 수정은 예시 데이터로 갈라지면 방금 쓴 리뷰를 수정할 때 404가 나서 "삭제됨"으로 보임)
+export async function createReview(req: ReviewCreateRequest, from: ReviewCaller = "product"): Promise<number> {
+    if (shouldMockFor(from)) return mockCreateReview(req);
     return apiPost<number>("/api/reviews", req);
 }
 
@@ -91,7 +103,7 @@ export type MyReview = {
 };
 
 export async function fetchMyReviews(): Promise<MyReview[] | null> {
-    if (USE_MOCK) return mockFetchMyReviews();
+    if (MOCK_MY_REVIEWS) return mockFetchMyReviews();
     return null;
 }
 

@@ -36,7 +36,7 @@ class ExternalProductImportServiceTest {
         when(externalProductService.currentSource()).thenReturn("discogs");
         when(externalProductService.getCachedDetail("7")).thenReturn(detail("A - B", List.of("L"), 2001));
         when(linkRepository.findProductId("discogs", "7")).thenReturn(Optional.empty(), Optional.of(42L));
-        when(productService.createExternalProduct(any(), eq("discogs"), eq("7"), any()))
+        when(productService.createExternalProduct(any(), eq("discogs"), eq("7"), any(), any()))
                 .thenThrow(new DataIntegrityViolationException("uk_product_external"));
 
         assertThatThrownBy(() -> service.importProduct("7", new ExternalProductImportRequest(1L, null, null)))
