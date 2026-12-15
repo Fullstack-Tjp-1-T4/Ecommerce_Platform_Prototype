@@ -9,9 +9,11 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -21,7 +23,8 @@ import org.hibernate.type.SqlTypes;
  */
 @Getter
 @Entity
-@Table(name = "member")
+@Table(name = "member", uniqueConstraints = @UniqueConstraint(
+        name = "uk_member_provider", columnNames = {"provider", "provider_id"}))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Member extends BaseTimeEntity {
 
@@ -53,6 +56,20 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false, length = 10)
     private Role role;
 
+    /**
+     * 가입 방법 (LOCAL·KAKAO·GOOGLE).
+     * ColumnDefault: ddl-auto update로 컬럼을 추가할 때 기존 회원 행이 '' 대신 LOCAL이 되게 한다.
+     */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @ColumnDefault("'LOCAL'")
+    @Column(nullable = false, length = 10)
+    private AuthProvider provider = AuthProvider.LOCAL;
+
+    /** 소셜 계정 고유 ID (구글 sub). LOCAL은 null. 탈퇴하면 null로 비워 같은 소셜 계정으로 다시 가입할 수 있게 한다 */
+    @Column(name = "provider_id", length = 100)
+    private String providerId;
+
     /** 탈퇴 여부 */
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted;
@@ -70,6 +87,22 @@ public class Member extends BaseTimeEntity {
     /** 일반 회원 생성 (비밀번호는 반드시 암호화한 값을 넘긴다) */
     public static Member createUser(String email, String encodedPassword, String name, String nickname, String phone) {
         return new Member(email, encodedPassword, name, nickname, phone, Role.USER);
+    }
+
+    /**
+     * 소셜 로그인 회원 생성. 비밀번호는 쓰지 않으므로 무작위 값을 암호화해 넘긴다 (이메일 로그인 불가).
+     */
+    public static Member createSocialUser(String email, String encodedRandomPassword, String name, String nickname,
+                                          AuthProvider provider, String providerId) {
+        Member member = new Member(email, encodedRandomPassword, name, nickname, null, Role.USER);
+        member.provider = provider;
+        member.providerId = providerId;
+        return member;
+    }
+
+    /** 소셜 로그인 회원인지 (비밀번호 변경 불가, 탈퇴 시 비밀번호 확인 안 함) */
+    public boolean isSocial() {
+        return provider != null && provider != AuthProvider.LOCAL;
     }
 
     /** 관리자 생성 (AdminInitializer에서만 사용) */
@@ -101,7 +134,7 @@ public class Member extends BaseTimeEntity {
     /**
      * 회원 탈퇴 (soft delete).
      * 행은 지우지 않는다. 주문·리뷰가 member_id로 이 행을 참조하기 때문이다.
-     * 대신 개인정보를 비워서, 같은 이메일·닉네임으로 다시 가입할 수 있게 한다.
+     * 대신 개인정보를 비워서, 같은 이메일·닉네임(소셜 회원은 같은 소셜 계정)으로 다시 가입할 수 있게 한다.
      * (email·nickname은 UNIQUE라서 memberId를 붙여 겹치지 않게 만든다)
      */
     public void withdraw() {
@@ -110,5 +143,6 @@ public class Member extends BaseTimeEntity {
         this.nickname = WITHDRAWN_NAME + "_" + id;
         this.name = WITHDRAWN_NAME;
         this.phone = null;
+        this.providerId = null;
     }
 }

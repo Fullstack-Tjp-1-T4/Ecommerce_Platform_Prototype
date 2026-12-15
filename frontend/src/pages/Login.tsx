@@ -19,6 +19,10 @@ export default function Login() {
   const [searchParams] = useSearchParams();
 
   // 돌아갈 곳: location.state.from → ?redirect= → 홈 (우리 사이트 안 주소만)
+  const redirectTarget = () => {
+    const from = (location.state as LoginLocationState | null)?.from;
+    return safeRedirectPath(from ? from.pathname + (from.search ?? '') : null) ?? safeRedirectPath(searchParams.get('redirect'));
+  };
   const goBack = () => {
     const from = (location.state as LoginLocationState | null)?.from;
     const fromPath = from ? safeRedirectPath(from.pathname + (from.search ?? '')) : null;
@@ -64,7 +68,7 @@ export default function Login() {
   const handleSocialLogin = (provider: SocialProvider) => {
     setError('');
     try {
-      startSocialLogin(provider);
+      startSocialLogin(provider, redirectTarget());
     } catch (e) {
       setError(e instanceof SocialLoginError ? e.message : '로그인 화면을 열 수 없어요. 다시 시도해 주세요.');
     }

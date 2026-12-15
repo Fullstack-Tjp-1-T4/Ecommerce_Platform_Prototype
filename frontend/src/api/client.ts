@@ -50,6 +50,13 @@ export const ERROR_CODE = {
     ACCESS_DENIED: "AUTH_004",                     // 403 권한 없음 (리뷰는 일반 회원만, 상품 등록은 관리자만)
     LOGIN_REQUIRED: "AUTH_005",                    // 401 토큰 없음
     TOO_MANY_LOGIN_ATTEMPTS: "AUTH_006",           // 429 같은 이메일로 5번 연속 실패 → 10분 동안 로그인 차단
+    SOCIAL_NOT_CONFIGURED: "AUTH_007",             // 503 서버에 소셜 로그인 설정 없음 (카카오는 아직 준비 중)
+    SOCIAL_EMAIL_ALREADY_REGISTERED: "AUTH_008",   // 409 같은 이메일로 가입된 계정이 있음 (자동 연결 안 함)
+    SOCIAL_EMAIL_NOT_VERIFIED: "AUTH_009",         // 400 이메일 인증이 안 된 소셜 계정
+    SOCIAL_INVALID_REDIRECT_URI: "AUTH_010",       // 400 허용되지 않은 콜백 주소
+    SOCIAL_PROVIDER_ERROR: "AUTH_011",             // 502 구글 서버 오류·응답 시간 초과
+    SOCIAL_INVALID_CODE: "AUTH_012",               // 400 인가 코드 만료·재사용
+    SOCIAL_PASSWORD_NOT_SUPPORTED: "MEMBER_006",   // 400 소셜 로그인 회원은 비밀번호 변경 불가
     PRODUCT_NOT_FOUND: "PRODUCT_001",              // 404 상품 없음
     UNSUPPORTED_IMAGE_TYPE: "PRODUCT_002",         // 400 지원하지 않는 이미지 형식 (jpg·jpeg·png·webp만)
     IMAGE_SIZE_EXCEEDED: "PRODUCT_003",            // 400 이미지 크기 초과 (장당 5MB)
@@ -84,6 +91,13 @@ const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.TOKEN_INVALID]: "로그인 정보가 올바르지 않아요. 다시 로그인해 주세요.",
     [ERROR_CODE.LOGIN_REQUIRED]: "로그인이 필요해요.",
     [ERROR_CODE.LOGIN_FAILED]: "이메일 또는 비밀번호가 맞지 않아요.",
+    [ERROR_CODE.SOCIAL_NOT_CONFIGURED]: "지금은 이 방법으로 로그인할 수 없어요. 이메일로 로그인해 주세요.",
+    [ERROR_CODE.SOCIAL_EMAIL_ALREADY_REGISTERED]: "이미 이메일로 가입된 계정이에요. 이메일과 비밀번호로 로그인해 주세요.",
+    [ERROR_CODE.SOCIAL_EMAIL_NOT_VERIFIED]: "이메일 인증이 끝난 구글 계정만 쓸 수 있어요. 다른 계정으로 시도해 주세요.",
+    [ERROR_CODE.SOCIAL_INVALID_REDIRECT_URI]: "허용되지 않은 주소에서 시작한 로그인이에요. 로그인 화면에서 다시 시도해 주세요.",
+    [ERROR_CODE.SOCIAL_PROVIDER_ERROR]: "구글과 연결하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    [ERROR_CODE.SOCIAL_INVALID_CODE]: "로그인 시간이 지났어요. 처음부터 다시 시도해 주세요.",
+    [ERROR_CODE.SOCIAL_PASSWORD_NOT_SUPPORTED]: "구글로 가입한 계정은 비밀번호를 바꿀 수 없어요.",
     [ERROR_CODE.TOO_MANY_LOGIN_ATTEMPTS]: "로그인을 5번 연속 실패해 10분 동안 로그인할 수 없어요. 잠시 후 다시 시도해 주세요.",
     // 화면마다 뜻이 달라서 기본은 일반 문구 (리뷰: REVIEW_ERRORS, 상품 등록·수정: PRODUCT_CREATE/UPDATED_ERRORS)
     [ERROR_CODE.ACCESS_DENIED]: "권한이 없어요.",

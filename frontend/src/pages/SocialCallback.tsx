@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import "./Signup.css";
 import { getErrorMessage } from "../api/client";
-import { completeSocialLogin, isSocialProvider, providerLabel, SocialLoginError } from "../api/socialAuth";
+import { completeSocialLogin, isSocialProvider, providerLabel, SocialLoginError, takeSocialRedirect } from "../api/socialAuth";
 
 // 카카오·구글 로그인 뒤 돌아오는 화면 (/oauth/:provider/callback)
-// 성공하면 홈으로, 실패하면 이유와 [다시 시도하기]를 보여줌
+// 성공하면 로그인 전에 가려던 화면(없으면 홈)으로, 실패하면 이유와 [다시 시도하기]를 보여줌
 export default function SocialCallback() {
   const { provider } = useParams();
   const { search } = useLocation();
@@ -18,7 +18,8 @@ export default function SocialCallback() {
     let cancelled = false;
     completeSocialLogin(provider, search)
       .then(() => {
-        if (!cancelled) navigate("/", { replace: true });
+        // 로그인 전에 가려던 화면으로 (없으면 홈)
+        if (!cancelled) navigate(takeSocialRedirect(provider) ?? "/", { replace: true });
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(e instanceof SocialLoginError ? e.message : getErrorMessage(e));
