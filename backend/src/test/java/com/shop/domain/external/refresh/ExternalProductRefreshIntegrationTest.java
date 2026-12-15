@@ -139,7 +139,7 @@ class ExternalProductRefreshIntegrationTest {
                     }
                     return withSuccess(body(id, r), MediaType.APPLICATION_JSON).createResponse(request);
                 });
-        categoryId = categoryRepository.save(Category.create("음반")).getId();
+        categoryId = categoryRepository.save(Category.create("음반·미디어")).getId();
     }
 
     @AfterEach

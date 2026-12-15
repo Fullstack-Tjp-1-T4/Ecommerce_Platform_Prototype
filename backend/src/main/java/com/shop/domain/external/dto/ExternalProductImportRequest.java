@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
  * 외부 상품 가져오기 요청. 상품명·형식 등은 서버가 외부 API에서 다시 읽으므로 받지 않는다.
  */
 public record ExternalProductImportRequest(
-        @Schema(example = "6", description = "카테고리 (예: 음반)")
+        @Schema(example = "6", description = "카테고리 (예: 음반·미디어)")
         @NotNull(message = "카테고리를 선택해 주세요.")
         Long categoryId,
 

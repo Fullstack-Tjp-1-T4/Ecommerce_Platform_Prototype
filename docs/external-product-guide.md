@@ -44,7 +44,7 @@
 | `name` | Product.name | "아티스트 - 앨범" (CC0) |
 | `imageUrl`, `imageUrls` | **저장하지 않음, 관리자가 직접 업로드** | Restricted Data. Product.thumbnailUrl·imageUrls는 업로드한 사진으로 채운다 |
 | `format`, `labels`, `releaseYear` | Product.description (관리자가 설명을 비우면 자동 작성) | "형식 / 레이블 / 연도", 예: "Vinyl, LP / Fondle 'Em Records / 1997" (CC0) |
-| (없음) | Product.categoryId, itemCondition | 관리자가 고름 (음반 카테고리, NEW) |
+| (없음) | Product.categoryId, itemCondition | 관리자가 고름 (음반·미디어 카테고리, NEW) |
 | `originCountry` | GroupBuy.originCountry | 한글, 컬럼 길이 50 안 (국가는 CC0) |
 | `referencePriceUsd`, `numForSale` | **저장하지 않음** | Restricted Data(마켓 데이터). 관리자가 itemPrice를 원화로 입력할 때 참고만 |
 | `estimatedWeightGrams` | 저장하지 않음 | totalShippingFee 정할 때 참고 |
@@ -91,7 +91,7 @@
 - 주기: 서버 시작 5분 뒤 1번, 그 뒤로는 앞 실행이 끝나고 6시간마다 1번.
 - 한 번 실행
   1. 새로 저장할 수를 정한다: min(5, 40 − 자동 가져온 상품 수). 0이면 외부 API를 부르지 않는다.
-  2. "음반" 카테고리가 없으면 만든다.
+  2. "음반·미디어" 카테고리(`EXTERNAL_AUTO_IMPORT_CATEGORY`로 바꿀 수 있음)가 없으면 만든다.
   3. 키워드(`EXTERNAL_AUTO_IMPORT_KEYWORDS`, 기본 `limited edition,japan press,anniversary edition,colored vinyl`) × 형식(Vinyl→CD→Cassette) × 페이지(0~4)를 돌려 가며 검색한다.
   4. 이미 가져온 상품은 뺀다.
   5. 상품마다 `ExternalProductImportService` 가져오기, `ProductImageService` 커버 업로드, 자동 표시 저장을 **한 트랜잭션**으로 한다. 상품 하나가 실패하면 그 상품만 되돌리고(저장한 커버 파일도 지움) 다음 상품으로 넘어간다.

@@ -81,13 +81,13 @@ class DevCatalogInitializerTest {
     }
 
     @Test
-    @DisplayName("1. 카테고리 5(음반 포함, 상품 없음) · 상품 11 · 공동구매 10건(OPEN 5, SUCCESS 3, FAILED 2), 배송 단계 READY·SHIPPING·DELIVERED")
+    @DisplayName("1. 카테고리 5(음반·미디어 포함, 상품 없음) · 상품 11 · 공동구매 10건(OPEN 5, SUCCESS 3, FAILED 2), 배송 단계 READY·SHIPPING·DELIVERED")
     void seedCounts() {
         saveUser1();
         seed();
 
         assertThat(count("category")).isEqualTo(5);
-        assertThat(jdbcTemplate.queryForObject("select count(*) from category where name = '음반'", Long.class))
+        assertThat(jdbcTemplate.queryForObject("select count(*) from category where name = '음반·미디어'", Long.class))
                 .isEqualTo(1L);
         assertThat(count("product")).isEqualTo(11);
         assertThat(count("group_buy")).isEqualTo(10);
