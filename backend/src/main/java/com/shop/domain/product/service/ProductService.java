@@ -10,6 +10,7 @@ import com.shop.domain.product.dto.ProductListResponse;
 import com.shop.domain.product.dto.ProductSearchCondition;
 import com.shop.domain.product.dto.ProductUpdateRequest;
 import com.shop.domain.product.dto.RatingCountResponse;
+import com.shop.domain.product.entity.MediaInfo;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.exception.ProductErrorCode;
 import com.shop.domain.product.repository.ProductImageRepository;
@@ -85,13 +86,14 @@ public class ProductService {
      * 외부 상품에서 가져와 등록 (관리자, ExternalProductImportService가 호출). 반환값은 productId.
      * request.thumbnailUrl은 쓰지 않는다(외부 이미지는 저장하지 않음). 없는 카테고리면 CATEGORY_001.
      * 같은 (externalSource, externalId)가 이미 있으면 유니크 제약 위반(DataIntegrityViolationException)이 난다.
+     * mediaInfo는 공동구매 가격 계산용 형식 정보 (null이면 비워 둔다 = 그 외 형식 1장).
      */
     @Transactional
     public Long createExternalProduct(ProductCreateRequest request, String externalSource, String externalId,
-                                      String externalUrl) {
+                                      String externalUrl, MediaInfo mediaInfo) {
         Category category = categoryService.findCategory(request.categoryId());
         Product product = Product.createExternal(category, request.name(), request.description(),
-                request.itemCondition(), externalSource, externalId, externalUrl);
+                request.itemCondition(), externalSource, externalId, externalUrl, mediaInfo);
         return productRepository.saveAndFlush(product).getId();
     }
 

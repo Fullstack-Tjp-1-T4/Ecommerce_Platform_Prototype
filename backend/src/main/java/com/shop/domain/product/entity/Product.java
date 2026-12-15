@@ -80,6 +80,27 @@ public class Product extends BaseTimeEntity {
     @Column(name = "external_url", length = 500)
     private String externalUrl;
 
+    /**
+     * 음반 형식 (가격 계산용, 외부에서 가져온 상품만). 직접 등록했거나 이 기능 전에 가져온 상품은 null(= 그 외 형식 1장).
+     * media_quantity·is_limited·is_box_set도 같다. (백엔드B, GroupBuyPricingPolicy)
+     */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "media_format", length = 10)
+    private MediaFormat mediaFormat;
+
+    /** 기준 형식의 장수 */
+    @Column(name = "media_quantity")
+    private Integer mediaQuantity;
+
+    /** 한정판(Limited Edition)이거나 컬러 음반 */
+    @Column(name = "is_limited")
+    private Boolean isLimited;
+
+    /** 박스세트 */
+    @Column(name = "is_box_set")
+    private Boolean isBoxSet;
+
     private Product(Category category, String name, String description, String thumbnailUrl,
                     ItemCondition itemCondition) {
         this.category = category;
@@ -102,12 +123,27 @@ public class Product extends BaseTimeEntity {
      */
     public static Product createExternal(Category category, String name, String description,
                                          ItemCondition itemCondition, String externalSource, String externalId,
-                                         String externalUrl) {
+                                         String externalUrl, MediaInfo mediaInfo) {
         Product product = new Product(category, name, description, null, itemCondition);
         product.externalSource = externalSource;
         product.externalId = externalId;
         product.externalUrl = blankToNull(externalUrl);
+        if (mediaInfo != null) {
+            product.mediaFormat = mediaInfo.format();
+            product.mediaQuantity = mediaInfo.quantity();
+            product.isLimited = mediaInfo.limited();
+            product.isBoxSet = mediaInfo.boxSet();
+        }
         return product;
+    }
+
+    /** 가격 계산용 형식 정보. 저장된 값이 없으면 MediaInfo.UNKNOWN (그 외 형식 1장) */
+    public MediaInfo getMediaInfo() {
+        if (mediaFormat == null) {
+            return MediaInfo.UNKNOWN;
+        }
+        return new MediaInfo(mediaFormat, mediaQuantity == null ? 1 : mediaQuantity, Boolean.TRUE.equals(isLimited),
+                Boolean.TRUE.equals(isBoxSet));
     }
 
     /**
