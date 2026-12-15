@@ -38,6 +38,37 @@ class GroupBuyTierShippingTest {
                 .isEqualTo(5);
     }
 
+    @ParameterizedTest(name = "구간 {0} / {1} / {2}, 참여 {3}명 → {4}명 더 모이면 {5}원")
+    @CsvSource(nullValues = "null", value = {
+            // 자동 오픈 LP (표 한 칸 당김): 10명 구간은 값이 같아 건너뛰고 20명 구간을 안내
+            "12000, 12000, 9000, 0, 20, 9000",
+            "12000, 12000, 9000, 9, 11, 9000",
+            "12000, 12000, 9000, 10, 10, 9000",
+            "12000, 12000, 9000, 19, 1, 9000",
+            "12000, 12000, 9000, 20, null, null",
+            // 관리자 #41 등록: 세 구간이 모두 다름 → 바로 다음 구간
+            "12000, 9000, 6000, 0, 10, 9000",
+            "12000, 9000, 6000, 9, 1, 9000",
+            "12000, 9000, 6000, 15, 5, 6000",
+            "12000, 9000, 6000, 25, null, null",
+            // 관리자 #41 등록: 구간2 = 구간3 → 10명부터는 더 내려갈 구간이 없음
+            "12000, 9000, 9000, 0, 10, 9000",
+            "12000, 9000, 9000, 10, null, null",
+            "12000, 9000, 9000, 19, null, null",
+            // 관리자 #41 등록: 구간1 = 구간2 → 20명 구간을 안내
+            "12000, 12000, 6000, 5, 15, 6000",
+            "12000, 12000, 6000, 15, 5, 6000"})
+    @DisplayName("다음 구간 안내: 지금과 배송비가 같은 구간은 건너뛰고 실제로 내려가는 구간, 없으면 null (자동 오픈·관리자 등록 같은 규칙)")
+    void nextTierSkipsSameFee(int tier1, int tier2, int tier3, int participants, Integer needed, Integer fee) {
+        GroupBuy groupBuy = groupBuy(new ShippingFeeTiers(tier1, tier2, tier3), participants);
+
+        assertThat(groupBuy.getNextTierParticipantsNeeded()).isEqualTo(needed);
+        assertThat(groupBuy.getNextTierShippingFee()).isEqualTo(fee);
+        if (fee != null) {
+            assertThat(fee).isLessThan(groupBuy.shippingFeeFor(participants));
+        }
+    }
+
     @Test
     @DisplayName("관리자가 세 구간을 같은 값으로 등록한 경우: 마감하면 확정 배송비 = 낸 배송비라 차액 0원")
     void flatCloseHasNoShippingRefund() {

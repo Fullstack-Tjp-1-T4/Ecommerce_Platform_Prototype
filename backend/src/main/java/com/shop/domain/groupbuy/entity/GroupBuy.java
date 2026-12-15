@@ -208,18 +208,25 @@ public class GroupBuy {
     }
 
     /**
-     * 다음 구간까지 더 필요한 참여 인원 (이미 마지막 구간이거나 모집 중이 아니면 null).
-     * 1인 배송비가 고정(세 구간이 같음)이면 인원이 늘어도 배송비가 그대로라 null.
+     * 배송비가 실제로 내려가는 다음 구간까지 더 필요한 참여 인원 (모집 중이 아니거나 더 내려갈 구간이 없으면 null).
+     * 지금 인원 구간과 배송비가 같은 구간은 건너뛴다. 예: 12,000 / 12,000 / 9,000에 0~19명이면 20명까지 남은 인원.
+     * 세 구간이 모두 같으면(고정 배송비) 늘 null.
      */
     public Integer getNextTierParticipantsNeeded() {
-        Integer next = ShippingFeeTiers.nextTierMinParticipants(participantCount);
-        if (status != GroupBuyStatus.OPEN || next == null || getShippingFeeTiers().isFlat()) {
+        if (status != GroupBuyStatus.OPEN) {
             return null;
         }
-        return next - participantCount;
+        int currentFee = shippingFeeFor(participantCount);
+        for (Integer next = ShippingFeeTiers.nextTierMinParticipants(participantCount); next != null;
+                next = ShippingFeeTiers.nextTierMinParticipants(next)) {
+            if (shippingFeeFor(next) < currentFee) {
+                return next - participantCount;
+            }
+        }
+        return null;
     }
 
-    /** 다음 구간의 1인 배송비 (다음 구간이 없으면 null) */
+    /** 배송비가 내려가는 다음 구간의 1인 배송비 (그런 구간이 없으면 null) */
     public Integer getNextTierShippingFee() {
         Integer needed = getNextTierParticipantsNeeded();
         return needed == null ? null : shippingFeeFor(participantCount + needed);

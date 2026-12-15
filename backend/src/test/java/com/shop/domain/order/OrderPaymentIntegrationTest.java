@@ -1336,8 +1336,9 @@ class OrderPaymentIntegrationTest {
                 .andExpect(jsonPath("$.data.shippingFeeTiers[2].maxParticipants").doesNotExist())
                 .andExpect(jsonPath("$.data.shippingFeeTiers[2].shippingFee").value(6_000))
                 .andExpect(jsonPath("$.data.perPersonShippingFee").value(12_000))
-                .andExpect(jsonPath("$.data.nextTierParticipantsNeeded").value(10))
-                .andExpect(jsonPath("$.data.nextTierShippingFee").value(12_000))
+                // 10명 구간은 12,000원 그대로라 건너뛰고, 배송비가 내려가는 20명 구간을 안내
+                .andExpect(jsonPath("$.data.nextTierParticipantsNeeded").value(20))
+                .andExpect(jsonPath("$.data.nextTierShippingFee").value(6_000))
                 .andExpect(jsonPath("$.data.finalShippingFee").doesNotExist());
     }
 

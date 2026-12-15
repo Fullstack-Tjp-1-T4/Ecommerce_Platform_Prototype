@@ -119,7 +119,7 @@ class GroupBuyAutoOpenIntegrationTest {
         assertThat(Duration.between(groupBuy.getStartAt(), groupBuy.getEndAt())).isEqualTo(Duration.ofDays(14));
 
         // 상세: 지금 참여하면 1명 → 구간1 12,000원, 절감 13,000원(52%).
-        // 다음 구간 안내는 #41 경계(10명) 기준이라 "10명 더 → 12,000원"으로 지금과 같은 값이 나온다 (GroupBuy 쪽 표시, 이번 범위 밖)
+        // 다음 구간 안내: 10명 구간은 같은 12,000원이라 건너뛰고 "20명 더 모이면 9,000원"
         mockMvc.perform(get("/api/group-buys/{id}", groupBuy.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.perPersonShippingFee").value(12_000))
@@ -127,8 +127,8 @@ class GroupBuyAutoOpenIntegrationTest {
                 .andExpect(jsonPath("$.data.savingRate").value(52))
                 .andExpect(jsonPath("$.data.shippingFeeTiers.length()").value(3))
                 .andExpect(jsonPath("$.data.shippingFeeTiers[2].shippingFee").value(9_000))
-                .andExpect(jsonPath("$.data.nextTierParticipantsNeeded").value(10))
-                .andExpect(jsonPath("$.data.nextTierShippingFee").value(12_000));
+                .andExpect(jsonPath("$.data.nextTierParticipantsNeeded").value(20))
+                .andExpect(jsonPath("$.data.nextTierShippingFee").value(9_000));
     }
 
     @Test
