@@ -102,7 +102,7 @@ app:
     max-per-run: 5
     max-total-products: 40
     max-calls-per-run: 15
-    category-name: 음반
+    category-name: ${EXTERNAL_AUTO_IMPORT_CATEGORY:음반·미디어}
   external-product-refresh:
     # 외부 상품 6시간 갱신 (Discogs 약관). 기본 꺼짐, 자동 가져오기와 따로 운영 서버 .env에서 true로 켠다
     enabled: ${EXTERNAL_PRODUCT_REFRESH_ENABLED:false}

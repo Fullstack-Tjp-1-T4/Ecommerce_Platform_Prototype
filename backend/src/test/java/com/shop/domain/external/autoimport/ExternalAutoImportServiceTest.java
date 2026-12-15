@@ -70,7 +70,7 @@ class ExternalAutoImportServiceTest {
     void setUp() {
         client = new FakeClient();
         when(linkRepository.findProductIds(anyString(), any())).thenReturn(List.of());
-        when(categoryService.getCategories()).thenReturn(List.of(new CategoryResponse(7L, "음반")));
+        when(categoryService.getCategories()).thenReturn(List.of(new CategoryResponse(7L, "음반·미디어")));
         when(coverImageRenderer.render(any(), any(), any())).thenReturn(new byte[] {1});
         when(importService.importProduct(anyString(), any())).thenAnswer(inv -> new ExternalProductImportResponse(
                 (long) nextId.incrementAndGet(), "name", "일본", "discogs", inv.getArgument(0)));
@@ -258,7 +258,7 @@ class ExternalAutoImportServiceTest {
     }
 
     @Test
-    @DisplayName("가져오기 요청: 음반 카테고리, 상품 상태 NEW, 설명은 자동 작성(null). 커버는 cover.png, 자동 표시에 한글 원산지 저장")
+    @DisplayName("가져오기 요청: 음반·미디어 카테고리, 상품 상태 NEW, 설명은 자동 작성(null). 커버는 cover.png, 자동 표시에 한글 원산지 저장")
     void importRequest() {
         givenTotal(39);
         client.searchResult = page(i -> "r" + i, 3);
@@ -305,16 +305,16 @@ class ExternalAutoImportServiceTest {
     }
 
     @Test
-    @DisplayName("음반 카테고리가 없으면 만들고, 있으면 그대로 쓴다")
+    @DisplayName("음반·미디어 카테고리가 없으면 만들고, 있으면 그대로 쓴다")
     void ensuresCategory() {
         when(categoryService.getCategories()).thenReturn(List.of(new CategoryResponse(1L, "가전")));
         when(categoryService.createCategory(any())).thenReturn(9L);
         ExternalAutoImportService service = service(properties(true, 15));
 
         assertThat(service.ensureCategory()).isEqualTo(9L);
-        verify(categoryService).createCategory(new CategoryCreateRequest("음반"));
+        verify(categoryService).createCategory(new CategoryCreateRequest("음반·미디어"));
 
-        when(categoryService.getCategories()).thenReturn(List.of(new CategoryResponse(3L, "음반")));
+        when(categoryService.getCategories()).thenReturn(List.of(new CategoryResponse(3L, "음반·미디어")));
         assertThat(service.ensureCategory()).isEqualTo(3L);
         verify(categoryService, times(1)).createCategory(any());
     }
@@ -342,7 +342,7 @@ class ExternalAutoImportServiceTest {
 
     private ExternalAutoImportProperties properties(boolean enabled, int maxCalls) {
         return new ExternalAutoImportProperties(enabled, Duration.ofMinutes(5), Duration.ofHours(6), null, null,
-                5, 40, maxCalls, 5, "음반");
+                5, 40, maxCalls, 5, "음반·미디어");
     }
 
     private ExternalAutoImportService service(ExternalAutoImportProperties props) {
