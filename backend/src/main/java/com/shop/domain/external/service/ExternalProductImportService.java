@@ -9,6 +9,7 @@ import com.shop.domain.external.repository.ExternalProductLinkRepository;
 import com.shop.domain.external.refresh.ExternalProductSync;
 import com.shop.domain.external.refresh.ExternalProductSyncRepository;
 import com.shop.domain.product.dto.ProductCreateRequest;
+import com.shop.domain.product.entity.MediaInfo;
 import com.shop.domain.product.service.ProductService;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
  * 외부 상품 → 우리 상품 가져오기 (관리자). 저장은 ProductService(백엔드B)의 등록 서비스로 한다.
  * <p>
  * Discogs 약관(docs/external-product-guide.md): 저장은 CC0 필드(이름·형식·국가·연도·레이블)와 출처(externalId·URL)만.
+ * 형식 목록(CC0)은 공동구매 가격 계산용 형식 정보(MediaInfo: 형식·장수·한정·박스)로 상품에 저장한다.
  * 이미지·가격(Restricted Data)은 저장하지 않는다. 이미지는 등록 뒤 관리자가 상품 이미지 업로드 API로 올린다.
  * <p>
  * 상품명 등은 요청 값을 믿지 않고 서버가 외부 API 상세를 읽어서 쓴다. (상세는 10분 캐시)
@@ -67,7 +69,7 @@ public class ExternalProductImportService {
             productId = productService.createExternalProduct(
                     new ProductCreateRequest(request.categoryId(), name, description, null,
                             request.itemConditionOrDefault()),
-                    detail.source(), detail.externalId(), url);
+                    detail.source(), detail.externalId(), url, MediaInfo.of(detail.formats()));
         } catch (DataIntegrityViolationException e) {
             Long existing = linkRepository.findProductId(detail.source(), detail.externalId()).orElseThrow(() -> e);
             throw new ExternalProductAlreadyImportedException(existing);
