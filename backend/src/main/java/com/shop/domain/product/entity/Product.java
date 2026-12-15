@@ -137,6 +137,26 @@ public class Product extends BaseTimeEntity {
         return product;
     }
 
+    /**
+     * 형식 정보를 외부 최신 값으로 바꾼다 (외부 상품 갱신이 부른다). 값이 같으면 그대로 두고 false.
+     * 이 기능 전에 가져와 비어 있던 상품도 여기서 채워진다.
+     */
+    public boolean changeMediaInfo(MediaInfo mediaInfo) {
+        if (mediaInfo == null || (mediaFormat != null && mediaInfo.equals(getMediaInfo()))) {
+            return false;
+        }
+        this.mediaFormat = mediaInfo.format();
+        this.mediaQuantity = mediaInfo.quantity();
+        this.isLimited = mediaInfo.limited();
+        this.isBoxSet = mediaInfo.boxSet();
+        return true;
+    }
+
+    /** 형식 정보가 저장돼 있는지 (없으면 자동 오픈 대상이 아니다) */
+    public boolean hasMediaInfo() {
+        return mediaFormat != null;
+    }
+
     /** 가격 계산용 형식 정보. 저장된 값이 없으면 MediaInfo.UNKNOWN (그 외 형식 1장) */
     public MediaInfo getMediaInfo() {
         if (mediaFormat == null) {

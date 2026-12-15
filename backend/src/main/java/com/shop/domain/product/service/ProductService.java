@@ -97,6 +97,15 @@ public class ProductService {
         return productRepository.saveAndFlush(product).getId();
     }
 
+    /**
+     * 가격 계산용 형식 정보 갱신 (외부 상품 갱신 스케줄러가 외부 상세를 다시 읽을 때 부른다).
+     * 바뀌었으면 true. 없는 상품이면 PRODUCT_001.
+     */
+    @Transactional
+    public boolean updateMediaInfo(Long productId, MediaInfo mediaInfo) {
+        return findProduct(productId).changeMediaInfo(mediaInfo);
+    }
+
     /** 상품 수정 (관리자). 보낸 값만 바꾸고 수정된 상세를 돌려준다. 없으면 PRODUCT_001, 없는 카테고리면 CATEGORY_001 */
     @Transactional
     public ProductDetailResponse updateProduct(Long productId, ProductUpdateRequest request) {

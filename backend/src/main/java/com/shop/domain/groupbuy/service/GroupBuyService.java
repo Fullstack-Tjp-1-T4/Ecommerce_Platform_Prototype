@@ -84,14 +84,14 @@ public class GroupBuyService {
 
     /**
      * 공동구매 자동 오픈 (GroupBuyAutoOpenService가 상품마다 부른다).
-     * 상품 행을 잠근 뒤 단종이거나 이미 OPEN 공동구매가 있으면 열지 않고 empty.
+     * 상품 행을 잠근 뒤 단종이거나 형식 정보가 없거나(가격을 정할 수 없음) 이미 OPEN 공동구매가 있으면 열지 않고 empty.
      * 조건은 GroupBuyPricingPolicy 기본 구간(10명)이고, 1인 배송비는 세 구간을 같은 값으로 저장해 고정한다(차액 환불 없음).
      * 저장은 관리자 등록과 같은 createGroupBuy로 해서 같은 검증을 거친다.
      */
     @Transactional
     public Optional<Long> openAuto(Long productId, String originCountry) {
         Product product = productService.findProductForUpdate(productId);
-        if (product.isDiscontinued()
+        if (product.isDiscontinued() || !product.hasMediaInfo()
                 || groupBuyRepository.existsByProductIdAndStatus(productId, GroupBuyStatus.OPEN)) {
             return Optional.empty();
         }

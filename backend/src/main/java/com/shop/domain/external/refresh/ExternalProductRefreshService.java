@@ -13,6 +13,7 @@ import com.shop.domain.external.service.ExternalProductService;
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
 import com.shop.domain.groupbuy.service.GroupBuyService;
 import com.shop.domain.product.dto.ProductUpdateRequest;
+import com.shop.domain.product.entity.MediaInfo;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.service.ProductService;
 import com.shop.global.exception.CustomException;
@@ -40,6 +41,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>갱신 줄이 없는 기존 외부 상품(이 기능 전에 가져온 것)에 줄을 만든다. (DB만)</li>
  *   <li>ACTIVE이고 refreshAfter(5시간)보다 오래 갱신 안 된 상품을 안 읽은 것·오래된 것부터 최대 10개 고른다.</li>
  *   <li>상품마다 외부 상세를 다시 읽고(트랜잭션 밖), 바뀐 경우에만 이름·설명을 ProductService.updateProduct(백엔드B)로 바꾼다.
+ *       형식 정보(형식·장수·한정·박스, 공동구매 가격 계산용)도 다르거나 비어 있으면 채운다 (외부 형식 목록이 비면 그대로).
+ *       이 기능 전에 가져와 형식 정보가 없던 상품은 이때 채워져 공동구매 자동 오픈 대상이 된다.
  *       관리자가 고친 이름·직접 쓴 설명은 덮어쓰지 않는다. 이름이 바뀌어도 커버 이미지는 그대로 두고 로그만 남긴다.</li>
  *   <li>실제 HTTP 404가 2번 연속이면 GONE으로 바꾸고 updateProduct로 판매 중단(discontinued=true)한다.
  *       같은 트랜잭션에서 OPEN 공동구매만 FAILED로 바꾼다(GroupBuyService.failOpenGroupBuys, 백엔드B).
@@ -203,7 +206,8 @@ public class ExternalProductRefreshService {
             run.skip(SKIP_NAME_EDITED);
         }
         LocalDateTime now = LocalDateTime.now(clock);
-        transactionTemplate.executeWithoutResult(status -> {
+        MediaInfo media = detail.formats().isEmpty() ? null : MediaInfo.of(detail.formats());
+        Boolean mediaChanged = transactionTemplate.execute(status -> {
             if (d.newName() != null || d.newDescription() != null) {
                 productService.updateProduct(sync.getProductId(),
                         new ProductUpdateRequest(null, d.newName(), d.newDescription(), null, null, null));
@@ -214,8 +218,12 @@ public class ExternalProductRefreshService {
             autoImportRepository.findByProductId(sync.getProductId())
                     .filter(a -> !Objects.equals(a.getOriginCountry(), country))
                     .ifPresent(a -> a.changeOriginCountry(country));
+            return media != null && productService.updateMediaInfo(sync.getProductId(), media);
         });
         run.checked++;
+        if (Boolean.TRUE.equals(mediaChanged)) {
+            log.info("[외부 상품 갱신] 형식 정보 반영: productId={}, {}", sync.getProductId(), media);
+        }
         if (d.changed()) {
             run.changed++;
             log.info("[외부 상품 갱신] 변경 반영: productId={}, 이름 {}, 설명 {}", sync.getProductId(),

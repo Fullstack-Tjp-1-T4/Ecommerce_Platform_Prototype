@@ -127,11 +127,11 @@ class GroupBuyAutoOpenIntegrationTest {
     }
 
     @Test
-    @DisplayName("형식별 기본값: CD 6,000 / 카세트 5,000 / 형식 정보 없음은 그 외(30,000원, 1인 10,000원)")
+    @DisplayName("형식별 기본값: CD 6,000 / 카세트 5,000 / 그 외 형식(OTHER로 저장됨)은 30,000원, 1인 10,000원")
     void formats() {
         Product cd = autoImported(new MediaInfo(MediaFormat.CD, 1, false, false), "미국");
         Product cassette = autoImported(new MediaInfo(MediaFormat.CASSETTE, 1, false, false), "영국");
-        Product unknown = autoImported(null, "독일");
+        Product other = autoImported(new MediaInfo(MediaFormat.OTHER, 1, false, false), "독일");
 
         assertThat(autoOpenService.runOnce().opened()).isEqualTo(3);
 
@@ -139,9 +139,33 @@ class GroupBuyAutoOpenIntegrationTest {
         assertThat(onlyOpen(cd).getShippingFeeTier1()).isEqualTo(6_000);
         assertThat(onlyOpen(cassette).getItemPrice()).isEqualTo(19_000);
         assertThat(onlyOpen(cassette).getShippingFeeTier1()).isEqualTo(5_000);
-        assertThat(onlyOpen(unknown).getItemPrice()).isEqualTo(30_000);
-        assertThat(onlyOpen(unknown).getTotalShippingFee()).isEqualTo(100_000);
-        assertThat(onlyOpen(unknown).getShippingFeeTier1()).isEqualTo(10_000);
+        assertThat(onlyOpen(other).getItemPrice()).isEqualTo(30_000);
+        assertThat(onlyOpen(other).getTotalShippingFee()).isEqualTo(100_000);
+        assertThat(onlyOpen(other).getShippingFeeTier1()).isEqualTo(10_000);
+    }
+
+    @Test
+    @DisplayName("형식 정보가 비어 있는 상품(이 기능 전에 가져옴)은 열지 않는다. 직접 openAuto를 불러도 empty")
+    void skipsWithoutMediaInfo() {
+        Product noMedia = autoImported(null, "일본");
+
+        AutoOpenRunResult result = autoOpenService.runOnce();
+
+        assertThat(result.candidates()).isZero();
+        assertThat(result.opened()).isZero();
+        assertThat(groupBuyService.openAuto(noMedia.getId(), "일본")).isEmpty();
+        assertThat(groupBuyRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("추천값 API는 형식 정보가 비어 있어도 그 외(OTHER) 1장으로 보여 준다")
+    void suggestionWithoutMediaInfo() throws Exception {
+        Product noMedia = autoImported(null, "일본");
+
+        suggest(admin(), noMedia.getId(), "10").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mediaFormat").value("OTHER"))
+                .andExpect(jsonPath("$.data.itemPrice").value(30_000))
+                .andExpect(jsonPath("$.data.perPersonShippingFee").value(10_000));
     }
 
     @Test
