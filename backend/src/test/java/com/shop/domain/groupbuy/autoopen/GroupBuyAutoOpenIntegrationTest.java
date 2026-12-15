@@ -95,7 +95,7 @@ class GroupBuyAutoOpenIntegrationTest {
     }
 
     @Test
-    @DisplayName("자동 가져온 상품에 OPEN이 없으면 기본값으로 연다 (2LP 한정: 63,100원, 배송비 #41 구간 12,000 / 9,000 / 7,000)")
+    @DisplayName("자동 가져온 상품에 OPEN이 없으면 기본값으로 연다 (2LP 한정: 63,100원, 배송비 #41 구간 12,000 / 12,000 / 9,000)")
     void opensWithDefaults() throws Exception {
         Product product = autoImported(new MediaInfo(MediaFormat.VINYL, 2, true, false), "일본");
         LocalDateTime now = LocalDateTime.now(clock);
@@ -110,24 +110,25 @@ class GroupBuyAutoOpenIntegrationTest {
         assertThat(groupBuy.getTotalShippingFee()).isEqualTo(120_000);
         assertThat(groupBuy.getSoloShippingFee()).isEqualTo(25_000);
         assertThat(groupBuy.getShippingFeeTier1()).isEqualTo(12_000);
-        assertThat(groupBuy.getShippingFeeTier2()).isEqualTo(9_000);
-        assertThat(groupBuy.getShippingFeeTier3()).isEqualTo(7_000);
+        assertThat(groupBuy.getShippingFeeTier2()).isEqualTo(12_000);
+        assertThat(groupBuy.getShippingFeeTier3()).isEqualTo(9_000);
         assertThat(groupBuy.getTargetCount()).isEqualTo(10);
         assertThat(groupBuy.getMaxCount()).isEqualTo(30);
         assertThat(groupBuy.getMaxPerMember()).isEqualTo(3);
         assertThat(groupBuy.getStartAt()).isEqualToIgnoringNanos(now);
         assertThat(Duration.between(groupBuy.getStartAt(), groupBuy.getEndAt())).isEqualTo(Duration.ofDays(14));
 
-        // 상세: 지금 참여하면 1명 → 구간1 12,000원, 절감 13,000원(52%). 10명이 되면 9,000원
+        // 상세: 지금 참여하면 1명 → 구간1 12,000원, 절감 13,000원(52%).
+        // 다음 구간 안내는 #41 경계(10명) 기준이라 "10명 더 → 12,000원"으로 지금과 같은 값이 나온다 (GroupBuy 쪽 표시, 이번 범위 밖)
         mockMvc.perform(get("/api/group-buys/{id}", groupBuy.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.perPersonShippingFee").value(12_000))
                 .andExpect(jsonPath("$.data.savedShippingFee").value(13_000))
                 .andExpect(jsonPath("$.data.savingRate").value(52))
                 .andExpect(jsonPath("$.data.shippingFeeTiers.length()").value(3))
-                .andExpect(jsonPath("$.data.shippingFeeTiers[2].shippingFee").value(7_000))
+                .andExpect(jsonPath("$.data.shippingFeeTiers[2].shippingFee").value(9_000))
                 .andExpect(jsonPath("$.data.nextTierParticipantsNeeded").value(10))
-                .andExpect(jsonPath("$.data.nextTierShippingFee").value(9_000));
+                .andExpect(jsonPath("$.data.nextTierShippingFee").value(12_000));
     }
 
     @Test
@@ -170,8 +171,8 @@ class GroupBuyAutoOpenIntegrationTest {
                 .andExpect(jsonPath("$.data.mediaFormat").value("OTHER"))
                 .andExpect(jsonPath("$.data.itemPrice").value(30_000))
                 .andExpect(jsonPath("$.data.shippingFeeTier1").value(10_000))
-                .andExpect(jsonPath("$.data.shippingFeeTier2").value(7_500))
-                .andExpect(jsonPath("$.data.shippingFeeTier3").value(6_000));
+                .andExpect(jsonPath("$.data.shippingFeeTier2").value(10_000))
+                .andExpect(jsonPath("$.data.shippingFeeTier3").value(7_500));
     }
 
     @Test
@@ -300,20 +301,20 @@ class GroupBuyAutoOpenIntegrationTest {
                 .andExpect(jsonPath("$.data.soloShippingFee").value(15_000))
                 .andExpect(jsonPath("$.data.perPersonShippingFee").doesNotExist())
                 .andExpect(jsonPath("$.data.shippingFeeTier1").value(6_000))
-                .andExpect(jsonPath("$.data.shippingFeeTier2").value(4_500))
-                .andExpect(jsonPath("$.data.shippingFeeTier3").value(3_500))
+                .andExpect(jsonPath("$.data.shippingFeeTier2").value(6_000))
+                .andExpect(jsonPath("$.data.shippingFeeTier3").value(4_500))
                 .andExpect(jsonPath("$.data.targetCount").value(10))
                 .andExpect(jsonPath("$.data.maxCount").value(30))
                 .andExpect(jsonPath("$.data.maxPerMember").value(3));
         suggest(admin, product.getId(), "20").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalShippingFee").value(90_000))
                 .andExpect(jsonPath("$.data.shippingFeeTier1").value(6_000))
-                .andExpect(jsonPath("$.data.shippingFeeTier3").value(3_500))
+                .andExpect(jsonPath("$.data.shippingFeeTier3").value(4_500))
                 .andExpect(jsonPath("$.data.targetCount").value(20))
                 .andExpect(jsonPath("$.data.maxCount").value(60));
         suggest(admin, product.getId(), "30").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalShippingFee").value(105_000))
-                .andExpect(jsonPath("$.data.shippingFeeTier2").value(4_500))
+                .andExpect(jsonPath("$.data.shippingFeeTier2").value(6_000))
                 .andExpect(jsonPath("$.data.maxCount").value(90));
         // 구간을 안 보내면 10명
         mockMvc.perform(get("/api/admin/group-buys/suggestion").param("productId", product.getId().toString())

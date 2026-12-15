@@ -52,7 +52,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * 자동 오픈 공동구매(#41 인원 구간 배송비)의 결제·마감·차액 환불 전체 흐름.
- * LP: 구간1(10명 미만) 12,000 / 구간2(10~19명) 9,000 / 구간3(20명 이상) 7,000, 목표 10명, 한정 30개, 1인 최대 3개.
+ * LP: 구간1(10명 미만) 12,000 / 구간2(10~19명) 12,000 / 구간3(20명 이상) 9,000 (표 한 칸 당김), 목표 10명, 한정 30개, 1인 최대 3개.
  * 실제 주문·결제 승인(토스는 Mockito)·마감·기존 환불 스케줄러(OrderScheduler, test 프로필에서는 직접 만듦)를 거친다.
  */
 @SpringBootTest
@@ -92,8 +92,8 @@ class AutoOpenTierRefundIntegrationTest {
         assertThat(autoOpenService.runOnce().opened()).isEqualTo(1);
         groupBuy = groupBuyRepository.findAll().get(0);
         assertThat(groupBuy.getShippingFeeTiers().tier1()).isEqualTo(12_000);
-        assertThat(groupBuy.getShippingFeeTiers().tier2()).isEqualTo(9_000);
-        assertThat(groupBuy.getShippingFeeTiers().tier3()).isEqualTo(7_000);
+        assertThat(groupBuy.getShippingFeeTiers().tier2()).isEqualTo(12_000);
+        assertThat(groupBuy.getShippingFeeTiers().tier3()).isEqualTo(9_000);
 
         given(tossPaymentsClient.confirm(anyString(), anyString(), anyLong(), anyString()))
                 .willAnswer(i -> toss(i.getArgument(0), i.getArgument(1), "DONE", i.<Long>getArgument(2)));
@@ -107,57 +107,73 @@ class AutoOpenTierRefundIntegrationTest {
     }
 
     @Test
-    @DisplayName("10명(1개씩)으로 마감: 확정 9,000원. 1~9번째(12,000원)는 3,000원씩 부분 환불, 10번째(9,000원)는 환불 없음")
+    @DisplayName("10명(1개씩)으로 마감: 모두 12,000원을 냈고 확정도 12,000원(구간2) → 차액 환불 없음. 거둔 배송비 120,000 = 10명 총액")
     void closeWithTen() {
         List<Integer> paid = joinMembers(10, 1);
-        assertThat(paid).containsExactly(12_000, 12_000, 12_000, 12_000, 12_000, 12_000, 12_000, 12_000, 12_000,
-                9_000);
+        assertThat(paid).hasSize(10).containsOnly(12_000);
+        closeAtEnd();
+
+        assertThat(reload().getFinalShippingFee()).isEqualTo(12_000);
+        assertThat(refundAmounts()).isEmpty();
+        assertNoRefund();
+        assertThat(collectedShipping()).isEqualTo(120_000);
+    }
+
+    @Test
+    @DisplayName("19명(1개씩)으로 마감: 확정 12,000원, 차액 없음. 거둔 228,000 ≥ 20명 총액 180,000")
+    void closeWithNineteen() {
+        List<Integer> paid = joinMembers(19, 1);
+        assertThat(paid).containsOnly(12_000);
+        closeAtEnd();
+
+        assertThat(reload().getFinalShippingFee()).isEqualTo(12_000);
+        assertThat(refundAmounts()).isEmpty();
+        assertNoRefund();
+        assertThat(collectedShipping()).isEqualTo(228_000).isGreaterThanOrEqualTo(180_000);
+    }
+
+    @Test
+    @DisplayName("20명(1개씩)으로 마감: 확정 9,000원(구간3). 12,000원 낸 19명은 3,000원씩 부분 환불. 거둔 180,000 = 20명 총액")
+    void closeWithTwenty() {
+        List<Integer> paid = joinMembers(20, 1);
+        assertThat(paid.subList(0, 19)).containsOnly(12_000);
+        assertThat(paid.get(19)).isEqualTo(9_000);
         closeAtEnd();
 
         assertThat(reload().getFinalShippingFee()).isEqualTo(9_000);
-        assertThat(refundAmounts()).isEqualTo(Map.of(3_000L, 9));
+        assertThat(refundAmounts()).isEqualTo(Map.of(3_000L, 19));
         assertPartialCanceledAndDone();
+        assertThat(collectedShipping()).isEqualTo(180_000);
     }
 
     @Test
-    @DisplayName("20명(1개씩)으로 마감: 확정 7,000원. 12,000원 낸 9명은 5,000원, 9,000원 낸 10명은 2,000원 환불")
-    void closeWithTwenty() {
-        List<Integer> paid = joinMembers(20, 1);
-        assertThat(paid.get(18)).isEqualTo(9_000);
-        assertThat(paid.get(19)).isEqualTo(7_000);
-        closeAtEnd();
-
-        assertThat(reload().getFinalShippingFee()).isEqualTo(7_000);
-        assertThat(refundAmounts()).isEqualTo(Map.of(5_000L, 9, 2_000L, 10));
-        assertPartialCanceledAndDone();
-    }
-
-    @Test
-    @DisplayName("30명(1개씩)이면 30번째 결제로 매진 즉시 마감(C29): 확정 7,000원. 5,000원 x 9, 2,000원 x 10, 20번째부터는 환불 없음")
+    @DisplayName("30명(1개씩)이면 30번째 결제로 매진 즉시 마감(C29): 확정 9,000원. 3,000원 x 19. 거둔 270,000 ≥ 30명 총액 210,000")
     void soldOutWithThirty() {
         List<Integer> paid = joinMembers(30, 1);
-        assertThat(paid.subList(19, 30)).containsOnly(7_000);
+        assertThat(paid.subList(19, 30)).containsOnly(9_000);
 
         GroupBuy closed = reload();
         assertThat(closed.getStatus()).isEqualTo(GroupBuyStatus.SUCCESS); // 마감 시각 전에 매진으로 마감
-        assertThat(closed.getFinalShippingFee()).isEqualTo(7_000);
-        assertThat(refundAmounts()).isEqualTo(Map.of(5_000L, 9, 2_000L, 10));
+        assertThat(closed.getFinalShippingFee()).isEqualTo(9_000);
+        assertThat(refundAmounts()).isEqualTo(Map.of(3_000L, 19));
         assertPartialCanceledAndDone();
+        assertThat(collectedShipping()).isEqualTo(270_000).isGreaterThanOrEqualTo(210_000);
     }
 
     @Test
-    @DisplayName("1인 최대 3개로 10명이 3개씩 사면 10번째 결제로 매진 즉시 마감: 참여 10명 → 구간2 9,000원 확정, 앞 9명 3,000원 환불")
+    @DisplayName("1인 최대 3개로 10명이 3개씩 사면 10번째 결제로 매진 즉시 마감: 참여 10명 → 구간2 12,000원 확정, 차액 없음")
     void soldOutWithTenMembersBuyingThree() {
         List<Integer> paid = joinMembers(10, 3);
-        assertThat(paid.get(9)).isEqualTo(9_000);
+        assertThat(paid).containsOnly(12_000);
 
         GroupBuy closed = reload();
         assertThat(closed.getCurrentCount()).isEqualTo(30);
         assertThat(closed.getParticipantCount()).isEqualTo(10);
         assertThat(closed.getStatus()).isEqualTo(GroupBuyStatus.SUCCESS);
-        assertThat(closed.getFinalShippingFee()).isEqualTo(9_000);
-        assertThat(refundAmounts()).isEqualTo(Map.of(3_000L, 9));
-        assertPartialCanceledAndDone();
+        assertThat(closed.getFinalShippingFee()).isEqualTo(12_000);
+        assertThat(refundAmounts()).isEmpty();
+        assertNoRefund();
+        assertThat(collectedShipping()).isEqualTo(120_000);
     }
 
     @Test
@@ -215,6 +231,19 @@ class AutoOpenTierRefundIntegrationTest {
                 .containsExactly("PAID");
         assertThat(jdbcTemplate.queryForList("select status from payment", String.class))
                 .containsOnly("DONE", "PARTIAL_CANCELED");
+    }
+
+    /** 차액 대상이 없을 때: 환불 대상 없음, 결제는 모두 DONE */
+    private void assertNoRefund() {
+        assertThat(paymentService.findShippingRefundTargetIds()).isEmpty();
+        assertThat(jdbcTemplate.queryForList("select distinct status from payment", String.class))
+                .containsExactly("DONE");
+    }
+
+    /** 차액 환불 뒤 실제로 거둔 배송비 합 (낸 배송비 - 돌려준 배송비) */
+    private long collectedShipping() {
+        return jdbcTemplate.queryForObject("select coalesce(sum(shipping_fee - shipping_refund_amount), 0)"
+                + " from order_item where group_buy_id = ?", Long.class, groupBuy.getId());
     }
 
     private GroupBuy reload() {

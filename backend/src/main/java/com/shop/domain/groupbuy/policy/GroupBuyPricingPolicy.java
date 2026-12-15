@@ -15,10 +15,12 @@ import java.util.List;
  * 가격: 형식별 기본가 + (장수 - 1) x 1장당 가산. 박스세트면 장수 가산 없이 기본가 x 2.5.
  * 한정판·컬러면 그다음 x 1.1, 마지막에 100원 단위 반올림.
  * <p>
- * 배송비: #41 인원 구간 방식으로 저장한다. 구간1 = 10명 총액 ÷ 10, 구간2 = 20명 총액 ÷ 20, 구간3 = 30명 총액 ÷ 30
- * (예: LP 12,000 / 9,000 / 7,000). 참여할 때는 그때 인원 구간의 배송비를 내고, 목표 달성 마감 때 최종 인원 구간으로
- * 확정 배송비가 정해져 더 낸 참여자는 차액을 환불받는다 (ShippingFeeTiers·GroupBuy·결제 쪽 기존 #41 동작 그대로).
- * 구간 경계는 #41과 같다: 구간1 = 10명 미만, 구간2 = 10~19명, 구간3 = 20명 이상.
+ * 배송비: #41 인원 구간 방식으로 저장한다. 구간 경계는 #41 그대로(구간1 = 10명 미만, 구간2 = 10~19명, 구간3 = 20명 이상)이고,
+ * 값은 표를 한 칸 당겨 쓴다: 구간1 = 10명 총액 ÷ 10, 구간2 = 10명 총액 ÷ 10, 구간3 = 20명 총액 ÷ 20 (예: LP 12,000 / 12,000 / 9,000).
+ * 그래서 마감 인원이 n명(10명 이상)이면 거두는 배송비 n x 확정 배송비가 n명 이상인 가장 가까운 표 인원(10·20·30)의 총액보다
+ * 적지 않다 (구간 경계 바로 위 인원에서 총액보다 덜 거두는 일이 없게 한 팀 결정).
+ * 참여할 때는 그때 인원 구간의 배송비를 내고, 목표 달성 마감 때 최종 인원 구간으로 확정 배송비가 정해져
+ * 더 낸 참여자는 차액을 환불받는다 (ShippingFeeTiers·GroupBuy·결제 쪽 기존 #41 동작 그대로).
  * 목표 인원·한정 수량은 고른 구간(10·20·30)으로 정한다. 관리자가 구간별 배송비를 직접 입력하는 등록도 그대로 쓸 수 있다.
  */
 public final class GroupBuyPricingPolicy {
@@ -102,12 +104,12 @@ public final class GroupBuyPricingPolicy {
     }
 
     /**
-     * 형식의 인원 구간별 1인 배송비 (#41 방식으로 저장할 값).
-     * 구간1(10명 미만) = 10명 총액 ÷ 10, 구간2(10~19명) = 20명 총액 ÷ 20, 구간3(20명 이상) = 30명 총액 ÷ 30
+     * 형식의 인원 구간별 1인 배송비 (#41 방식으로 저장할 값, 표를 한 칸 당겨 씀).
+     * 구간1(10명 미만) = 10명 총액 ÷ 10, 구간2(10~19명) = 10명 총액 ÷ 10, 구간3(20명 이상) = 20명 총액 ÷ 20
      */
     public static ShippingFeeTiers shippingFeeTiers(MediaFormat format) {
-        return new ShippingFeeTiers(perPersonShippingFee(format, TIERS.get(0)),
-                perPersonShippingFee(format, TIERS.get(1)), perPersonShippingFee(format, TIERS.get(2)));
+        int tenFee = perPersonShippingFee(format, TIERS.get(0));
+        return new ShippingFeeTiers(tenFee, tenFee, perPersonShippingFee(format, TIERS.get(1)));
     }
 
     /** 구간을 골랐을 때 공동구매 조건 전체. 인원 구간별 배송비는 고른 구간과 상관없이 표의 세 값 */

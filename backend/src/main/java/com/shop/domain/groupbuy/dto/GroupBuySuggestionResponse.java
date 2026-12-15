@@ -32,9 +32,9 @@ public record GroupBuySuggestionResponse(
         int soloShippingFee,
         @Schema(description = "참여 인원 10명 미만 1인 배송비(원) = 10명 총액 ÷ 10", example = "12000")
         int shippingFeeTier1,
-        @Schema(description = "참여 인원 10~19명 1인 배송비(원) = 20명 총액 ÷ 20", example = "9000")
+        @Schema(description = "참여 인원 10~19명 1인 배송비(원) = 10명 총액 ÷ 10", example = "12000")
         int shippingFeeTier2,
-        @Schema(description = "참여 인원 20명 이상 1인 배송비(원) = 30명 총액 ÷ 30", example = "7000")
+        @Schema(description = "참여 인원 20명 이상 1인 배송비(원) = 20명 총액 ÷ 20", example = "9000")
         int shippingFeeTier3,
         @Schema(description = "목표 인원", example = "10")
         int targetCount,

@@ -122,19 +122,49 @@ class GroupBuyPricingPolicyTest {
         Terms twenty = GroupBuyPricingPolicy.terms(new MediaInfo(MediaFormat.CD, 1, false, false), 20);
         assertThat(twenty.totalShippingFee()).isEqualTo(90_000);
         // 인원 구간별 배송비는 고른 구간과 상관없이 표의 세 값 (#41 방식)
-        assertThat(twenty.shippingFeeTiers()).isEqualTo(new ShippingFeeTiers(6_000, 4_500, 3_500));
+        assertThat(twenty.shippingFeeTiers()).isEqualTo(new ShippingFeeTiers(6_000, 6_000, 4_500));
     }
 
     @ParameterizedTest(name = "{0}: {1} / {2} / {3}")
-    @CsvSource({"VINYL, 12000, 9000, 7000", "CD, 6000, 4500, 3500", "CASSETTE, 5000, 3500, 3000",
-            "OTHER, 10000, 7500, 6000"})
-    @DisplayName("#41 구간 방식 세 값: 구간1 = 10명 총액÷10, 구간2 = 20명 총액÷20, 구간3 = 30명 총액÷30 (순서 검증 통과)")
+    @CsvSource({"VINYL, 12000, 12000, 9000", "CD, 6000, 6000, 4500", "CASSETTE, 5000, 5000, 3500",
+            "OTHER, 10000, 10000, 7500"})
+    @DisplayName("#41 구간 세 값(표 한 칸 당김): 구간1 = 10명 총액÷10, 구간2 = 10명 총액÷10, 구간3 = 20명 총액÷20 (순서 검증 통과)")
     void shippingFeeTiers(MediaFormat format, int tier1, int tier2, int tier3) {
         ShippingFeeTiers tiers = GroupBuyPricingPolicy.shippingFeeTiers(format);
 
         assertThat(tiers).isEqualTo(new ShippingFeeTiers(tier1, tier2, tier3));
         assertThat(tiers.isValid()).isTrue();
         assertThat(tiers.isFlat()).isFalse();
+    }
+
+    @ParameterizedTest(name = "{0} {1}명 마감: 거두는 배송비 ≥ {2}명 총액")
+    @CsvSource({
+            "VINYL, 10, 10", "VINYL, 19, 20", "VINYL, 20, 20", "VINYL, 30, 30",
+            "CD, 10, 10", "CD, 19, 20", "CD, 20, 20", "CD, 30, 30",
+            "CASSETTE, 10, 10", "CASSETTE, 19, 20", "CASSETTE, 20, 20", "CASSETTE, 30, 30",
+            "OTHER, 10, 10", "OTHER, 19, 20", "OTHER, 20, 20", "OTHER, 30, 30"})
+    @DisplayName("손해 없음: 마감 인원 n명이면 차액 환불 뒤 거두는 배송비(n x 확정 배송비) ≥ n명 이상인 가장 가까운 표 인원의 총액")
+    void noShippingLoss(MediaFormat format, int participants, int tableCount) {
+        int finalFee = GroupBuyPricingPolicy.shippingFeeTiers(format).feeFor(participants);
+
+        assertThat((long) participants * finalFee)
+                .isGreaterThanOrEqualTo(GroupBuyPricingPolicy.totalShippingFee(format, tableCount));
+    }
+
+    @Test
+    @DisplayName("손해 없음(참고): 10~30명 모든 마감 인원에서 거두는 배송비 ≥ 표 총액을 이은 직선 값 (표에 없는 인원은 앞뒤 총액 사이로 추정)")
+    void noShippingLossForEveryCount() {
+        for (MediaFormat format : MediaFormat.values()) {
+            ShippingFeeTiers tiers = GroupBuyPricingPolicy.shippingFeeTiers(format);
+            for (int n = 10; n <= 30; n++) {
+                int low = n < 20 ? 10 : 20;
+                int high = low + 10;
+                long lowTotal = GroupBuyPricingPolicy.totalShippingFee(format, low);
+                long highTotal = GroupBuyPricingPolicy.totalShippingFee(format, high);
+                long estimated = lowTotal + (highTotal - lowTotal) * (n - low) / 10;
+                assertThat((long) n * tiers.feeFor(n)).as("%s %d명", format, n).isGreaterThanOrEqualTo(estimated);
+            }
+        }
     }
 
     @Test

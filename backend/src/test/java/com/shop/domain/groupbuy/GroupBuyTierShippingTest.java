@@ -18,8 +18,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 class GroupBuyTierShippingTest {
 
     private static final int FEE = 12_000;
-    /** 자동 오픈 LP 배송비 (GroupBuyPricingPolicy: 120,000÷10 / 180,000÷20 / 210,000÷30) */
-    private static final ShippingFeeTiers LP_TIERS = new ShippingFeeTiers(12_000, 9_000, 7_000);
+    /** 자동 오픈 LP 배송비 (GroupBuyPricingPolicy, 표 한 칸 당김: 120,000÷10 / 120,000÷10 / 180,000÷20) */
+    private static final ShippingFeeTiers LP_TIERS = new ShippingFeeTiers(12_000, 12_000, 9_000);
 
     @Test
     @DisplayName("고정 배송비면 인원과 상관없이 1인 배송비가 같고, 다음 구간 안내(nextTier)는 null")
@@ -51,14 +51,13 @@ class GroupBuyTierShippingTest {
         assertThat(item.getShippingOverpaid()).isZero();
     }
 
-    @ParameterizedTest(name = "마감 인원 {0}명 → 확정 {1}원, 12,000원 낸 사람 차액 {2}원, 9,000원 낸 사람 {3}원, 7,000원 낸 사람 {4}원")
-    @CsvSource({"10, 9000, 3000, 0, 0", "19, 9000, 3000, 0, 0", "20, 7000, 5000, 2000, 0", "30, 7000, 5000, 2000, 0"})
-    @DisplayName("자동 오픈 LP(#41 구간 12,000 / 9,000 / 7,000): 마감 인원 구간으로 확정 배송비, 더 낸 만큼 차액 환불")
-    void autoOpenTierRefund(int participants, int finalFee, int refundFor12k, int refundFor9k, int refundFor7k) {
+    @ParameterizedTest(name = "마감 인원 {0}명 → 확정 {1}원, 12,000원 낸 사람 차액 {2}원, 9,000원 낸 사람 {3}원")
+    @CsvSource({"10, 12000, 0, 0", "19, 12000, 0, 0", "20, 9000, 3000, 0", "30, 9000, 3000, 0"})
+    @DisplayName("자동 오픈 LP(#41 구간 12,000 / 12,000 / 9,000): 마감 인원 구간으로 확정 배송비, 더 낸 만큼 차액 환불")
+    void autoOpenTierRefund(int participants, int finalFee, int refundFor12k, int refundFor9k) {
         GroupBuy groupBuy = groupBuy(LP_TIERS, 0);
         OrderItem paid12k = orderItem(groupBuy, 12_000);
         OrderItem paid9k = orderItem(groupBuy, 9_000);
-        OrderItem paid7k = orderItem(groupBuy, 7_000);
 
         ReflectionTestUtils.setField(groupBuy, "participantCount", participants);
         groupBuy.close();
@@ -67,23 +66,21 @@ class GroupBuyTierShippingTest {
         assertThat(groupBuy.getFinalShippingFee()).isEqualTo(finalFee);
         assertThat(paid12k.getShippingOverpaid()).isEqualTo(refundFor12k);
         assertThat(paid9k.getShippingOverpaid()).isEqualTo(refundFor9k);
-        assertThat(paid7k.getShippingOverpaid()).isEqualTo(refundFor7k);
     }
 
     @Test
-    @DisplayName("자동 오픈 LP: 참여할 때 내는 배송비는 본인 포함 인원 구간 (1~9번째 12,000 / 10~19번째 9,000 / 20번째부터 7,000)")
+    @DisplayName("자동 오픈 LP: 참여할 때 내는 배송비는 본인 포함 인원 구간 (1~19번째 12,000 / 20번째부터 9,000)")
     void autoOpenJoinFee() {
         assertThat(groupBuy(LP_TIERS, 0).joinShippingFee(false)).isEqualTo(12_000);
-        assertThat(groupBuy(LP_TIERS, 8).joinShippingFee(false)).isEqualTo(12_000);
-        assertThat(groupBuy(LP_TIERS, 9).joinShippingFee(false)).isEqualTo(9_000);
-        assertThat(groupBuy(LP_TIERS, 18).joinShippingFee(false)).isEqualTo(9_000);
-        assertThat(groupBuy(LP_TIERS, 19).joinShippingFee(false)).isEqualTo(7_000);
+        assertThat(groupBuy(LP_TIERS, 9).joinShippingFee(false)).isEqualTo(12_000);
+        assertThat(groupBuy(LP_TIERS, 18).joinShippingFee(false)).isEqualTo(12_000);
+        assertThat(groupBuy(LP_TIERS, 19).joinShippingFee(false)).isEqualTo(9_000);
         // 이미 참여 중인 회원이 또 주문하면 인원이 늘지 않으므로 지금 인원 구간
-        assertThat(groupBuy(LP_TIERS, 9).joinShippingFee(true)).isEqualTo(12_000);
+        assertThat(groupBuy(LP_TIERS, 19).joinShippingFee(true)).isEqualTo(12_000);
     }
 
     @Test
-    @DisplayName("1인 최대 3개로 10명이 3개씩 사서 매진: 참여 10명 → SUCCESS, 확정 9,000원(구간2). 앞 9명은 3,000원씩 차액")
+    @DisplayName("1인 최대 3개로 10명이 3개씩 사서 매진: 참여 10명 → SUCCESS, 확정 12,000원(구간2). 모두 12,000원을 내서 차액 0원")
     void soldOutWithTenMembers() {
         GroupBuy groupBuy = groupBuy(LP_TIERS, 0);
         java.util.List<OrderItem> items = new java.util.ArrayList<>();
@@ -97,10 +94,13 @@ class GroupBuyTierShippingTest {
         groupBuy.close();
 
         assertThat(groupBuy.getStatus()).isEqualTo(GroupBuyStatus.SUCCESS);
-        assertThat(groupBuy.getFinalShippingFee()).isEqualTo(9_000);
-        assertThat(items.subList(0, 9)).allSatisfy(i -> assertThat(i.getShippingOverpaid()).isEqualTo(3_000));
-        assertThat(items.get(9).getShippingFee()).isEqualTo(9_000);
-        assertThat(items.get(9).getShippingOverpaid()).isZero();
+        assertThat(groupBuy.getFinalShippingFee()).isEqualTo(12_000);
+        assertThat(items).allSatisfy(i -> {
+            assertThat(i.getShippingFee()).isEqualTo(12_000);
+            assertThat(i.getShippingOverpaid()).isZero();
+        });
+        // 거두는 배송비 10 x 12,000 = 120,000 = 10명 총액 (손해 없음)
+        assertThat(10 * groupBuy.getFinalShippingFee()).isEqualTo(120_000);
     }
 
     @Test
