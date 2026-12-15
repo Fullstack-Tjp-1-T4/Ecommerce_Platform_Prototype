@@ -298,7 +298,7 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
         type="button"
         className="gb-order"
         disabled={!canJoin}
-        onClick={() => navigate(`/order?groupBuyId=${g.groupBuyId}&quantity=${qty}`)}
+        onClick={() => navigate(`/checkout?groupBuyId=${g.groupBuyId}&quantity=${qty}`)}
       >
         {canJoin ? `주문하기 · ₩${(g.itemPrice * qty + g.perPersonShippingFee).toLocaleString()}` : joinDisabledText[joinState]}
       </button>
