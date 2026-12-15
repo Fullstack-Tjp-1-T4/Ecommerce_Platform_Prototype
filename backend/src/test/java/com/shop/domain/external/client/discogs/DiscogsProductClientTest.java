@@ -18,6 +18,7 @@ import com.shop.domain.external.dto.ExternalProductDetail;
 import com.shop.domain.external.dto.ExternalProductSearchResult;
 import com.shop.domain.external.dto.ExternalProductSummary;
 import com.shop.domain.external.exception.ExternalProductErrorCode;
+import com.shop.domain.product.entity.ReleaseFormat;
 import com.shop.global.exception.CommonErrorCode;
 import com.shop.global.exception.CustomException;
 import com.shop.global.exception.ErrorCode;
@@ -25,6 +26,7 @@ import java.math.BigDecimal;
 import java.net.SocketTimeoutException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -296,6 +298,78 @@ class DiscogsProductClientTest {
                 Duration.ofSeconds(3), Duration.ofSeconds(5), 20, perMinute);
         return new DiscogsProductClient(builder, properties,
                 new RequestRateLimiter(perMinute, Duration.ofMinutes(1), Clock.systemUTC()));
+    }
+
+    @Test
+    @DisplayName("상세: 형식 목록에 이름·장수(qty)·설명·자유 입력 설명(text)을 담는다. qty가 없거나 숫자가 아니면 1")
+    void detailFormats() {
+        DiscogsProductClient client = client(TOKEN, 60);
+        server.expect(requestTo(BASE_URL + "/releases/55"))
+                .andRespond(json("""
+                        {"id":55,"title":"T","artists":[{"name":"A"}],
+                         "formats":[{"name":"Vinyl","qty":"2","descriptions":["LP","Limited Edition"],"text":"Red Marbled"},
+                                    {"name":"CD","qty":"x"},{"name":"Cassette"}],
+                         "images":[{"type":"primary","uri":"https://i.discogs.com/a.jpg"}]}
+                        """));
+
+        ExternalProductDetail detail = client.getDetail("55");
+
+        assertThat(detail.formats()).containsExactly(
+                new ReleaseFormat("Vinyl", 2, List.of("LP", "Limited Edition"), "Red Marbled"),
+                new ReleaseFormat("CD", 1, List.of(), null),
+                new ReleaseFormat("Cassette", 1, List.of(), null));
+        assertThat(detail.format()).isEqualTo("Vinyl, LP, Limited Edition, Red Marbled, CD, Cassette");
+    }
+
+    @Test
+    @DisplayName("상세: Box Set은 Vinyl·CD·Cassette와 함께 있을 때만 통과. Box Set만 있거나 DVD·File이 섞이면 EXTERNAL_001")
+    void detailBoxSetRule() {
+        DiscogsProductClient client = client(TOKEN, 60);
+        String image = "\"images\":[{\"type\":\"primary\",\"uri\":\"https://i.discogs.com/a.jpg\"}]";
+        server.expect(requestTo(BASE_URL + "/releases/61")).andRespond(json("""
+                {"id":61,"title":"T","formats":[{"name":"Box Set","qty":"1","descriptions":["Limited Edition"]},
+                 {"name":"Vinyl","qty":"4","descriptions":["LP"]}],%s}
+                """.formatted(image)));
+        server.expect(requestTo(BASE_URL + "/releases/62")).andRespond(json("""
+                {"id":62,"title":"T","formats":[{"name":"Box Set"}],%s}
+                """.formatted(image)));
+        server.expect(requestTo(BASE_URL + "/releases/63")).andRespond(json("""
+                {"id":63,"title":"T","formats":[{"name":"Box Set"},{"name":"CD"},{"name":"DVD"}],%s}
+                """.formatted(image)));
+        server.expect(requestTo(BASE_URL + "/releases/64")).andRespond(json("""
+                {"id":64,"title":"T","formats":[{"name":"Box Set"},{"name":"Vinyl"},{"name":"File"}],%s}
+                """.formatted(image)));
+
+        ExternalProductDetail box = client.getDetail("61");
+        assertThat(box.formats()).extracting(ReleaseFormat::name).containsExactly("Box Set", "Vinyl");
+        assertThat(box.formats().get(1).quantity()).isEqualTo(4);
+
+        assertError(() -> client.getDetail("62"), ExternalProductErrorCode.NOT_FOUND);
+        assertError(() -> client.getDetail("63"), ExternalProductErrorCode.NOT_FOUND);
+        assertError(() -> client.getDetail("64"), ExternalProductErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("검색: Box Set + Vinyl·CD·Cassette는 통과, Box Set만·Box Set + DVD·Box Set + File은 뺀다 (formats[]·평평한 format[] 모두)")
+    void searchBoxSetRule() {
+        DiscogsProductClient client = client(TOKEN, 60);
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(BASE_URL + "/database/search")))
+                .andRespond(json(searchBody(
+                        item(1, "A - Box + Vinyl", "UK", IMG, "[\"Box Set\",\"Vinyl\",\"LP\"]",
+                                "[{\"name\":\"Box Set\"},{\"name\":\"Vinyl\"}]"),
+                        item(2, "B - Box only", "UK", IMG, "[\"Box Set\"]", "[{\"name\":\"Box Set\"}]"),
+                        item(3, "C - Box + DVD", "UK", IMG, "[\"Box Set\",\"CD\",\"DVD\"]",
+                                "[{\"name\":\"Box Set\"},{\"name\":\"CD\"},{\"name\":\"DVD\"}]"),
+                        item(4, "D - Box + File", "UK", IMG, "[\"Box Set\",\"Vinyl\",\"File\"]",
+                                "[{\"name\":\"Box Set\"},{\"name\":\"Vinyl\"},{\"name\":\"File\"}]"),
+                        item(5, "E - Flat Box + CD", "UK", IMG, "[\"Box Set\",\"Compilation\",\"CD\",\"Album\"]",
+                                "[]"),
+                        item(6, "F - Flat Box only", "UK", IMG, "[\"Box Set\",\"Compilation\"]", "[]"), 1)));
+
+        ExternalProductSearchResult result = client.search("x", PhysicalFormat.VINYL, 0);
+
+        assertThat(result.content()).extracting(ExternalProductSummary::externalId).containsExactly("1", "5");
+        assertThat(result.excludedCount()).isEqualTo(4);
     }
 
     private static org.springframework.test.web.client.ResponseCreator json(String body) {

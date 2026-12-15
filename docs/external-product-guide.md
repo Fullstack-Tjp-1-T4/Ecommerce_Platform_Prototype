@@ -21,7 +21,7 @@
 - 같은 외부 상품을 또 가져오면 409 `EXTERNAL_005`, 응답 `data.productId`에 기존 상품 ID.
 - 상품 상세(`GET /api/products/{productId}`)에 `externalSource`·`externalUrl`이 있다. 값이 있으면 화면에 5장의 출처 표시를 넣는다. 직접 등록한 상품은 null.
 
-- 실물만: `formats[].name`이 전부 Vinyl·CD·Cassette인 것만 돌려준다. `File`(디지털)이 하나라도 있거나 DVD·Box Set 등이 섞이면 뺀다.
+- 실물만: `formats[].name`이 전부 Vinyl·CD·Cassette인 것만 돌려준다. `File`(디지털)이 하나라도 있거나 DVD 등이 섞이면 뺀다. `Box Set`은 Vinyl·CD·Cassette와 함께 있을 때만 통과한다(Box Set만 있으면 뺀다).
 - 이미지가 비었거나 Discogs 자리표시 이미지(`spacer.gif`)면 뺀다. (목록의 `excludedCount`, 서버 로그에 이유별 개수)
 - 상품명은 "아티스트 - 앨범". Discogs의 동명이인 꼬리표 "(2)"는 아티스트 부분에서만 뗀다.
 - `originCountry`: 자주 나오는 국가는 한글(US→미국, Japan→일본, UK→영국, Germany→독일, France→프랑스, Europe→유럽 등), 매핑에 없으면 원문. 원문은 `country`에 그대로 있다.
