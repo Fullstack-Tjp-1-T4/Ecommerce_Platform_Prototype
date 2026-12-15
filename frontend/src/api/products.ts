@@ -40,8 +40,10 @@ export type ShippingFeeTier = {
 //   perPersonShippingFee: 확정 배송비가 있으면 그 값, 아니면 "지금 새로 참여하면" 내는 구간 배송비 (참여 인원 + 1명 기준)
 export type ShippingTierInfo = {
     shippingFeeTiers?: ShippingFeeTier[];
-    nextTierParticipantsNeeded?: number | null; // 다음 구간까지 더 필요한 인원 (마지막 구간이거나 모집 중이 아니면 null)
-    nextTierShippingFee?: number | null;        // 다음 구간의 1인 배송비
+    // 배송비가 실제로 내려가는 다음 구간까지 더 필요한 인원 (지금과 같은 배송비 구간은 건너뜀,
+    // 예: 12,000/12,000/9,000에 0~19명이면 20명까지 남은 인원. 더 내려갈 구간이 없거나 모집 중이 아니면 null)
+    nextTierParticipantsNeeded?: number | null;
+    nextTierShippingFee?: number | null;        // 그 구간의 1인 배송비
     finalShippingFee?: number | null;           // 확정 1인 배송비 (목표 달성 마감 때 확정, 그 전·실패면 null)
 };
 
@@ -395,7 +397,6 @@ export const PRODUCT_CREATE_ERRORS: Record<string, string> = {
 // 400 COMMON_001 입력값 오류("필드: 이유") / GROUP_BUY_002 기간 / GROUP_BUY_003 목표 인원 > 한정 수량
 //     GROUP_BUY_006 1인당 최대 수량이 floor(한정 수량 ÷ 목표 인원) 초과 / GROUP_BUY_008 구간 배송비 순서
 // 403 AUTH_004 관리자만 / 404 PRODUCT_001 상품 없음 / 409 GROUP_BUY_005 이미 모집 중인 공동구매
-// ※ 구간 배송비(shippingFeeTier1~3)는 백엔드 subin-shipping-tier 브랜치에서 추가 → 아직 없는 백엔드는 무시하고 등록됨
 export const GROUP_BUY_CREATE_PATH = "/api/admin/group-buys";
 
 export type GroupBuyCreateRequest = {
@@ -417,6 +418,51 @@ export type GroupBuyCreateRequest = {
 // 1인당 최대 구매 수량의 상한 (백엔드 GroupBuy.maxAllowedPerMember와 같은 계산)
 export function maxAllowedPerMember(maxCount: number, targetCount: number): number {
     return targetCount > 0 ? Math.floor(maxCount / targetCount) : 0;
+}
+
+// ---------------- 공동구매 등록 추천값 (관리자) ----------------
+// GET /api/admin/group-buys/suggestion?productId=&tier= → 200, data = GroupBuySuggestion (저장은 안 함)
+//   구간(= 목표 인원 10·20·30)을 고르면 상품 형식·장수·한정·박스세트로 가격·배송비·인원·수량·기간을 계산
+//   등록 화면을 미리 채우는 용도 → 그대로 또는 고쳐서 createGroupBuy로 보냄
+//   구간 배송비(#41 방식): tier1(10명 미만) = 10명 총액÷10, tier2(10~19명) = 10명 총액÷10, tier3(20명 이상) = 20명 총액÷20
+//   (고른 구간과 상관없이 같은 세 값, 예: LP 12,000 / 12,000 / 9,000). 형식 정보가 없는 상품은 그 외(OTHER) 1장으로 계산
+// 400 COMMON_001 구간이 10·20·30이 아님 / 403 AUTH_004 관리자만 / 404 PRODUCT_001 상품 없음
+export const GROUP_BUY_SUGGESTION_TIERS = [10, 20, 30] as const;
+export type GroupBuySuggestionTier = (typeof GROUP_BUY_SUGGESTION_TIERS)[number];
+
+// 백엔드 MediaFormat enum
+export type MediaFormat = "VINYL" | "CD" | "CASSETTE" | "OTHER";
+export const MEDIA_FORMAT_LABEL: Record<MediaFormat, string> = { VINYL: "LP", CD: "CD", CASSETTE: "카세트", OTHER: "그 외" };
+
+export type GroupBuySuggestion = {
+    productId: number;
+    mediaFormat: MediaFormat;  // 가격 계산에 쓴 형식 (형식 정보가 없으면 OTHER)
+    mediaQuantity: number;     // 장수
+    limited: boolean;          // 한정판·컬러 (+10%)
+    boxSet: boolean;           // 박스세트 (기본가 x 2.5)
+    tier: number;              // 고른 구간 (= 목표 인원)
+    itemPrice: number;         // 추천 가격 (100원 단위 반올림)
+    totalShippingFee: number;  // 고른 구간의 공동 배송 총액 (안내용)
+    soloShippingFee: number;   // 개별 배송비
+    shippingFeeTier1: number;  // 10명 미만 1인 배송비
+    shippingFeeTier2: number;  // 10~19명
+    shippingFeeTier3: number;  // 20명 이상
+    targetCount: number;       // 목표 인원
+    maxCount: number;          // 한정 수량 (목표 x 3)
+    maxPerMember: number;      // 1인당 최대 구매 수량
+    startAt: string;           // 시작 일시 (지금), "2026-12-15T10:00:00"
+    endAt: string;             // 종료 일시 (지금 + 14일)
+};
+
+export const GROUP_BUY_SUGGESTION_PATH = "/api/admin/group-buys/suggestion";
+
+export async function fetchGroupBuySuggestion(
+    productId: number,
+    tier: GroupBuySuggestionTier,
+    signal?: AbortSignal
+): Promise<GroupBuySuggestion> {
+    if (USE_MOCK) return mockGroupBuySuggestion(productId, tier);
+    return apiGet<GroupBuySuggestion>(GROUP_BUY_SUGGESTION_PATH, { productId, tier }, signal, { auth: true }); // 관리자 전용 → 토큰 필요
 }
 
 export async function createGroupBuy(body: GroupBuyCreateRequest, signal?: AbortSignal): Promise<number> {
@@ -527,6 +573,10 @@ export type ProductDetail = {
     updatedAt: string;
     groupBuy: GroupBuy | null;            // 카드와 같은 형식 (대표 공동구매 1건), 없으면 null
     ratingDistribution: RatingBucket[];   // 5점 → 1점
+    // 외부 상품(Discogs)에서 가져온 상품이면 "discogs"와 출처 링크, 직접 등록한 상품은 null
+    // 값이 있으면 상품 정보 옆에 "Data provided by Discogs." 출처 링크(externalUrl)를 보여 줌
+    externalSource?: string | null;
+    externalUrl?: string | null;
 };
 
 // 배송비 비교 문구: "개별 ₩38,000 → 공동 ₩9,500, 75% 절감"
@@ -565,7 +615,11 @@ export function toCardProps(p: ProductSummary) {
     const status = [conditionLabel[p.itemCondition] ?? p.itemCondition, p.discontinued ? "단종" : ""]
         .filter(Boolean)
         .join(" · ");
-    const base = { image: resolveImageUrl(p.thumbnailUrl), name: p.name, category: p.categoryName, status };
+    const base = {
+        image: resolveImageUrl(p.thumbnailUrl), name: p.name, category: p.categoryName, status,
+        // 평점·리뷰 수: 공동구매 여부와 상관없이 표시 (평점순 정렬 결과를 카드에서 확인할 수 있게)
+        rating: Number(p.avgRating) || 0, reviewCount: p.reviewCount ?? 0,
+    };
     const g = p.groupBuy;
     // 공동구매가 없으면(null) 공동구매 정보 영역은 숨김
     if (!g) return { ...base, hasGroupBuy: false };
@@ -800,6 +854,29 @@ function saveMockProducts() {
         // 저장 공간이 없으면 이번 화면에서만 보임
     }
 }
+
+// 추천값 예시: 예시 상품에는 형식 정보가 없어서 백엔드처럼 그 외(OTHER) 1장으로 계산
+// (백엔드 GroupBuyPricingPolicy 표의 OTHER 줄: 기본가 30,000 · 개별 배송비 20,000 · 총액 10명 100,000 / 20명 150,000 / 30명 180,000)
+async function mockGroupBuySuggestion(productId: number, tier: GroupBuySuggestionTier): Promise<GroupBuySuggestion> {
+    await new Promise((r) => setTimeout(r, 200));
+    if (!mockProducts.some((m) => m.productId === productId)) {
+        throw new ApiError(404, ERROR_CODE.PRODUCT_NOT_FOUND, "상품을 찾을 수 없습니다.");
+    }
+    const totals: Record<GroupBuySuggestionTier, number> = { 10: 100_000, 20: 150_000, 30: 180_000 };
+    const toLocal = (d: Date) => {
+        const local = new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
+        return local.toISOString().slice(0, 19);
+    };
+    const now = new Date();
+    return {
+        productId, mediaFormat: "OTHER", mediaQuantity: 1, limited: false, boxSet: false, tier,
+        itemPrice: 30_000, totalShippingFee: totals[tier], soloShippingFee: 20_000,
+        shippingFeeTier1: totals[10] / 10, shippingFeeTier2: totals[10] / 10, shippingFeeTier3: totals[20] / 20,
+        targetCount: tier, maxCount: tier * 3, maxPerMember: 3,
+        startAt: toLocal(now), endAt: toLocal(new Date(now.getTime() + 14 * 86_400_000)),
+    };
+}
+
 // 예시 데이터 공동구매 등록: 백엔드와 같은 순서로 확인하고 그 상품의 최근 공동구매로 넣음
 async function mockCreateGroupBuy(body: GroupBuyCreateRequest): Promise<number> {
     await new Promise((r) => setTimeout(r, 300));
@@ -833,7 +910,13 @@ async function mockCreateGroupBuy(body: GroupBuyCreateRequest): Promise<number> 
             { minParticipants: 10, maxParticipants: 19, shippingFee: body.shippingFeeTier2 },
             { minParticipants: 20, maxParticipants: null, shippingFee: body.shippingFeeTier3 },
         ],
-        nextTierParticipantsNeeded: 10, nextTierShippingFee: body.shippingFeeTier2, finalShippingFee: null,
+        // 다음 구간 안내: 배송비가 실제로 내려가는 구간 (백엔드 GroupBuy.getNextTierParticipantsNeeded와 같은 규칙)
+        ...(body.shippingFeeTier2 < body.shippingFeeTier1
+            ? { nextTierParticipantsNeeded: 10, nextTierShippingFee: body.shippingFeeTier2 }
+            : body.shippingFeeTier3 < body.shippingFeeTier1
+              ? { nextTierParticipantsNeeded: 20, nextTierShippingFee: body.shippingFeeTier3 }
+              : { nextTierParticipantsNeeded: null, nextTierShippingFee: null }),
+        finalShippingFee: null,
     };
     saveMockProducts();
     return groupBuyId;

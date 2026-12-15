@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import ProductForm, { AdminPageLayout } from "../components/ProductForm";
 import { createProduct, IMAGE_UPLOAD_FAILED_NOTICE, PRODUCT_CREATE_ERRORS } from "../api/products";
 
@@ -11,6 +11,14 @@ export default function ProductCreate() {
     const navigate = useNavigate();
     return (
         <AdminPageLayout title="상품 등록">
+            {/* 음반은 외부 상품(Discogs)에서 찾아 우리 상품으로 가져올 수 있음 (자동 가져오기와 별개로 관리자가 골라서) */}
+            <Link
+                to="/admin/external-products"
+                className="flex items-center justify-between gap-3 mb-6 px-4 py-3 rounded-lg bg-[#fffaeb] border border-[#fedf89] text-sm text-[#7a2e0e] hover:bg-[#fef0c7]"
+            >
+                <span>💿 음반이라면 외부 상품(Discogs)에서 찾아 가져올 수 있어요.</span>
+                <span className="shrink-0 font-bold text-[#b54708] underline underline-offset-2">외부 상품 가져오기 →</span>
+            </Link>
             <ProductForm
                 showDiscontinuedHint
                 maxPhotos={5}

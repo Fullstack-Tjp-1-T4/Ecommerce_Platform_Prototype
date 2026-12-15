@@ -6,6 +6,7 @@ import MyPage from "./pages/MyPage";
 import ProductCreate from "./pages/ProductCreate";
 import ProductEdit from "./pages/ProductEdit";
 import GroupBuyCreate from "./pages/GroupBuyCreate";
+import ExternalProducts from "./pages/ExternalProducts";
 import ComingSoon from "./pages/ComingSoon";
 import Signup from "./pages/Signup";
 import Cart from "./pages/Cart";
@@ -43,6 +44,7 @@ function App() {
           <Route path="/admin/products" element={<ProductCreate />} />
           <Route path="/admin/products/:productId" element={<ProductEdit />} />
           <Route path="/admin/group-buys" element={<GroupBuyCreate />} />
+          <Route path="/admin/external-products" element={<ExternalProducts />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/order" element={<Order />} />

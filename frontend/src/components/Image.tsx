@@ -20,6 +20,8 @@ type ImageProps = {
     dDay?: number;       // 마감까지 남은 일수
     dDayText?: string;  // 마감 표시 문구 (있으면 dDay 대신 사용, 예: 마감 시각이 지났으면 "마감")
     country?: string;  // 원산지 (예: 일본, 없으면 숨김)
+    rating?: number;      // 평균 평점 0~5 (백엔드 avgRating)
+    reviewCount?: number; // 리뷰 수 (0이면 평점 줄을 숨김)
 };
 
 
@@ -55,6 +57,8 @@ export default function Image({
     dDay,
     dDayText,
     country,
+    rating = 0,
+    reviewCount = 0,
 }: ImageProps) {
     // 카드 폭에 맞춰 정사각형 (목록에서는 부모 그리드 폭을 따름)
     const imgClass = "aspect-square w-[300px] object-cover rounded-xl mt-8";
@@ -111,6 +115,16 @@ export default function Image({
                     </p>
                 </div>
             )}
+            {/* 평균 평점: 카드 맨 아래에 항상 표시 (평점순 정렬 결과를 카드끼리 비교할 수 있게)
+                리뷰가 없으면 0.0 (별은 회색) */}
+            <p
+                className="mt-2 flex items-center gap-1 text-sm text-ink"
+                aria-label={`평균 평점 ${(reviewCount > 0 ? rating : 0).toFixed(1)}점, 리뷰 ${reviewCount}개`}
+            >
+                <span className={reviewCount > 0 ? "text-[#f5b301]" : "text-gray-300"}>★</span>
+                <span className="font-semibold">{(reviewCount > 0 ? rating : 0).toFixed(1)}</span>
+                <span className="text-xs text-gray-500">(리뷰 {reviewCount.toLocaleString()})</span>
+            </p>
         </>
     );
 }
