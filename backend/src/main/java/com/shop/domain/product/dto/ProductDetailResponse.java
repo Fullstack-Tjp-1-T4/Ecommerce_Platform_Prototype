@@ -26,7 +26,12 @@ public record ProductDetailResponse(
         @Schema(description = "평점 분포: 5점부터 1점까지 항상 5칸")
         List<RatingCountResponse> ratingDistribution,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        @Schema(description = "외부 상품 출처 (예: discogs). 직접 등록한 상품은 null. "
+                + "값이 있으면 화면에 \"Data provided by Discogs.\" 출처 링크(externalUrl)를 보여 준다", nullable = true)
+        String externalSource,
+        @Schema(description = "외부 상품 페이지 주소 (출처 링크, nofollow 없이). 직접 등록한 상품은 null", nullable = true)
+        String externalUrl
 ) {
     public static ProductDetailResponse of(Product product, List<ProductImage> images,
                                            ProductGroupBuySummary groupBuy,
@@ -46,7 +51,9 @@ public record ProductDetailResponse(
                 product.getReviewCount(),
                 ratingDistribution,
                 product.getCreatedAt(),
-                product.getUpdatedAt()
+                product.getUpdatedAt(),
+                product.getExternalSource(),
+                product.getExternalUrl()
         );
     }
 }

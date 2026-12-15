@@ -22,12 +22,12 @@ import {
 } from "../api/products";
 import { getErrorMessage, isAbortError } from "../api/client";
 import SafeImage from "../components/SafeImage";
+import ShippingTierTable from "../components/ShippingTierTable";
 
 // 공동구매 상세 = "이 상품의 N차 공동구매" 한 회차
 //   GET /api/group-buys/{groupBuyId} (비회원 가능): 회차 정보·배송 단계 / 404 GROUP_BUY_001
 //   GET /api/group-buys?productId= (비회원 가능): 같은 상품의 회차 목록 → 회차 번호와 다른 회차 링크
 // 배송 뱃지는 목표 달성(SUCCESS)한 공동구매만, 누구나 볼 수 있음 (구매 확정 버튼은 주문 내역에서)
-// 주문하기 → /order?groupBuyId=&quantity= (주문 화면이 이 값을 쓰는 연동은 주문 화면 담당)
 export default function GroupBuyDetail() {
   const { groupBuyId } = useParams();
   const id = Number(groupBuyId);
@@ -65,7 +65,7 @@ function useLoad<T>(key: string | null, load: (signal: AbortSignal) => Promise<T
 const monthDay = (iso: string | null) => (iso ? iso.slice(5, 10).replace("-", ".") : "");
 
 // 진행 단계: 모집 → (성공 | 실패) → 배송중 → 배송완료
-// READY·SHIPPING은 둘 다 "배송중", "배송중"이 된 날짜는 백엔드에 없어서 비워 둠
+// READY·SHIPPING은 둘 다 "배송중"
 type StepState = "done" | "current" | "todo" | "failed";
 type Step = { label: string; date: string; state: StepState };
 
@@ -234,9 +234,18 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
           </p>
           <dl className="gb-rows">
             <div><dt>해외 배송비 총액</dt><dd>₩{g.totalShippingFee.toLocaleString()}</dd></div>
-            <div><dt>혼자 살 때</dt><dd>₩{g.soloShippingFee.toLocaleString()}</dd></div>
-            <div className="strong"><dt>1인당 배송비</dt><dd>₩{g.perPersonShippingFee.toLocaleString()}</dd></div>
+            <div><dt>개별 배송비</dt><dd>₩{g.soloShippingFee.toLocaleString()}</dd></div>
+            <div className="strong">
+              <dt>{g.finalShippingFee != null ? "확정 배송비" : "1인당 배송비"}</dt>
+              <dd>₩{g.perPersonShippingFee.toLocaleString()}</dd>
+            </div>
           </dl>
+          {/* 인원 구간별 배송비 표: 현재 구간 강조 · N명 더 모이면 · 확정 배송비 */}
+          {g.shippingFeeTiers && g.shippingFeeTiers.length > 0 && (
+            <div className="gb-tier">
+              <ShippingTierTable g={g} compact={isMobile} />
+            </div>
+          )}
         </div>
       </section>
 

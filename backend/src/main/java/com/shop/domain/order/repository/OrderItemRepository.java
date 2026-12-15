@@ -43,6 +43,20 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
             + " order by i.id")
     List<Long> findRefundTargetIds();
 
+    /**
+     * 배송비 차액 환불 대상: 목표 달성(SUCCESS)한 공동구매에 들어 있는 결제 완료·구매 확정 주문의 취소되지 않은 상품 중
+     * 확정 배송비보다 1인 배송비를 더 냈고 아직 차액을 돌려받지 않은 것 (스케줄러)
+     */
+    @Query("select i.id from OrderItem i"
+            + " where i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"
+            + " and i.order.status in (com.shop.domain.order.entity.OrderStatus.PAID,"
+            + " com.shop.domain.order.entity.OrderStatus.CONFIRMED)"
+            + " and i.groupBuy.status = com.shop.domain.groupbuy.entity.GroupBuyStatus.SUCCESS"
+            + " and i.groupBuy.finalShippingFee is not null and i.shippingFee > i.groupBuy.finalShippingFee"
+            + " and i.shippingRefundAmount = 0"
+            + " order by i.id")
+    List<Long> findShippingRefundTargetIds();
+
     /** 주문 상품이 속한 주문 ID (주문 행을 먼저 잠근 뒤 상품을 다시 읽기 위해 ID만 가져온다) */
     @Query("select i.order.id from OrderItem i where i.id = :orderItemId")
     Optional<Long> findOrderIdById(@Param("orderItemId") Long orderItemId);

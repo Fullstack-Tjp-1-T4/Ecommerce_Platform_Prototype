@@ -44,4 +44,9 @@ public class ApiResponse<T> {
     public static ApiResponse<Void> fail(ErrorCode errorCode, String message) {
         return new ApiResponse<>(false, errorCode.getCode(), message, null);
     }
+
+    /** 실패 응답에 다음 동작에 필요한 값을 같이 줄 때 (예: 이미 가져온 외부 상품의 기존 productId) */
+    public static <T> ApiResponse<T> fail(ErrorCode errorCode, String message, T data) {
+        return new ApiResponse<>(false, errorCode.getCode(), message, data);
+    }
 }

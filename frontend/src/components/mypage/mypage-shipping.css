@@ -1,0 +1,233 @@
+/* 마이페이지 > 배송 조회 (ShippingLookup.tsx) */
+
+/* ---------- 배송지 관리: 조회할 물품 선택 ---------- */
+.ship-lookup-title {
+  margin: 20px 0 28px;
+  font-size: 20px;
+  font-weight: bold;
+  text-align: center;
+  color: #0B4C9A;
+}
+
+.ship-lookup-box {
+  border: 1px solid #4FA3F0;
+  background-color: white;
+}
+
+.ship-lookup-bar {
+  height: 28px;
+  background-color: #5AB0F5;
+  border-bottom: 1px solid #4FA3F0;
+}
+
+.ship-lookup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ship-lookup-item {
+  display: flex;
+  gap: 16px;
+  padding: 20px 16px 14px;
+}
+
+.ship-lookup-item + .ship-lookup-item {
+  border-top: 1px solid #DCE6F0;
+}
+
+.ship-lookup-photo {
+  width: 70px;
+  height: 70px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border: 1px solid #8CC4F5;
+  border-radius: 2px;
+}
+
+.ship-lookup-photo.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6D6880;
+}
+
+.ship-lookup-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ship-lookup-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.ship-lookup-name {
+  font-size: 14px;
+  color: #1f1b2e;
+}
+
+.ship-lookup-btn {
+  flex-shrink: 0;
+  padding: 4px 14px;
+  font-size: 11px;
+  color: white;
+  background-color: #2196F3;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.ship-lookup-date {
+  margin-top: auto;
+  padding-top: 20px;
+  font-size: 13px;
+  text-align: right;
+  color: #1f1b2e;
+}
+
+
+.ship-lookup-empty {
+  padding: 46px 16px;
+  font-size: 14px;
+  text-align: center;
+  color: #1f1b2e;
+}
+
+/* ---------- 배송지 관리: 배송 조회 ---------- */
+.ship-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 20px;
+}
+
+.ship-steps {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 동그라미를 잇는 선 (동그라미 가운데 높이) */
+.ship-steps::before {
+  content: "";
+  position: absolute;
+  top: 32px;
+  left: 10%;
+  right: 10%;
+  height: 3px;
+  background-color: #90CAF9;
+}
+
+.ship-step {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.ship-step-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  color: #9aa3b2;
+  background-color: #E3EEF8;
+}
+
+.ship-step.done .ship-step-circle {
+  color: #0d1b2a;
+  background-color: #90CAF9;
+}
+
+.ship-step.current .ship-step-circle {
+  box-shadow: 0 0 0 3px #1E4C9A;
+}
+
+.ship-step-label {
+  font-size: 13px;
+  color: #8a86a0;
+}
+
+.ship-step.done .ship-step-label {
+  color: #1f1b2e;
+}
+
+.ship-step.current .ship-step-label {
+  font-weight: bold;
+}
+
+.ship-table {
+  width: 100%;
+  margin-top: 44px;
+  border-collapse: collapse;
+  font-size: 13px;
+  table-layout: fixed;
+}
+
+.ship-table th,
+.ship-table td {
+  height: 25px;
+  padding: 2px 8px;
+  border: 1px solid #1E4C9A;
+  text-align: center;
+  color: #1f1b2e;
+  word-break: break-all;
+}
+
+.ship-table th {
+  font-weight: normal;
+  background-color: #90CAF9;
+}
+
+.ship-table td {
+  background-color: #E3F2FD;
+}
+
+.ship-again-btn {
+  margin-top: 48px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: #1f1b2e;
+  background-color: #90CAF9;
+  border: 1px solid #1E4C9A;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .ship-step-circle {
+    width: 48px;
+    height: 48px;
+  }
+
+  .ship-step-circle svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .ship-steps::before {
+    top: 23px;
+  }
+
+  .ship-step-label {
+    font-size: 11px;
+  }
+
+  .ship-table {
+    font-size: 12px;
+  }
+}

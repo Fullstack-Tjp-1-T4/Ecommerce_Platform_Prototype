@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.product.entity.ItemCondition;
@@ -62,6 +63,7 @@ class GroupBuyDetailIntegrationTest {
         Product product = productRepository.save(Product.create(category, "건담", "설명", null, ItemCondition.NEW));
         LocalDateTime now = LocalDateTime.now(clock);
         groupBuy = groupBuyRepository.save(GroupBuy.create(product, "일본", 45000, 285000, 38000,
+                ShippingFeeTiers.flat(28500),
                 10, 30, 3, now.minusDays(10), now.minusDays(1)));
     }
 

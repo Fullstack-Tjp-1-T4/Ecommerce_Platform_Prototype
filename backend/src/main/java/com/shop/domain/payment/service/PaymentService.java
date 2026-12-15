@@ -29,6 +29,7 @@ import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -58,6 +59,8 @@ public class PaymentService {
 
     /** 보상 취소 요청이 실패함 (payment_log 결과 코드. 토스 에러 코드는 메시지에 남긴다) */
     public static final String COMPENSATION_CANCEL_FAILED = "COMPENSATION_CANCEL_FAILED";
+    /** 배송비 차액 환불 성공 (payment_log 결과 코드, 주문 상품 ID와 함께 남는다) */
+    public static final String SHIPPING_REFUND = "SHIPPING_REFUND";
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
@@ -168,6 +171,12 @@ public class PaymentService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void refund(Order order, int cancelAmount, String reason, String idempotencyKey, LocalDateTime now) {
+        refund(order, null, cancelAmount, reason, idempotencyKey, now);
+    }
+
+    /** 토스 환불. orderItemId가 있으면 결과 로그(CANCEL)에 주문 상품 ID를 함께 남긴다 */
+    private void refund(Order order, Long orderItemId, int cancelAmount, String reason, String idempotencyKey,
+                        LocalDateTime now) {
         Payment payment = paymentRepository.findByOrderId(order.getId())
                 .orElseThrow(() -> new IllegalStateException("결제 정보가 없는 주문입니다: orderId=" + order.getId()));
         payment.cancel(order.getActiveAmount(), now);
@@ -177,8 +186,12 @@ public class PaymentService {
             throw new RefundFailedException(order.getId(), e.getCode(),
                     "환불 실패 " + cancelAmount + "원 (" + reason + "): " + e.getMessage(), e.getMessage());
         }
-        paymentLogService.record(order, PaymentEvent.CANCEL, payment.getStatus().name(),
-                reason + " (" + cancelAmount + "원 환불)");
+        String message = reason + " (" + cancelAmount + "원 환불)";
+        if (orderItemId == null) {
+            paymentLogService.record(order, PaymentEvent.CANCEL, payment.getStatus().name(), message);
+        } else {
+            paymentLogRepository.save(PaymentLog.ofItem(order, orderItemId, PaymentEvent.CANCEL, SHIPPING_REFUND, message));
+        }
     }
 
     /** 환불 실패 기록. 환불하려던 트랜잭션이 롤백된 뒤에 부른다. */
@@ -192,7 +205,20 @@ public class PaymentService {
      */
     @Transactional(readOnly = true)
     public List<Long> findRefundTargetIds() {
-        List<Long> targets = orderItemRepository.findRefundTargetIds();
+        return withoutGivenUp(orderItemRepository.findRefundTargetIds());
+    }
+
+    /**
+     * 배송비 차액 환불 대상 주문 상품 ID: 목표 달성(SUCCESS)한 공동구매의 결제 완료·구매 확정 주문 상품 중
+     * 확정 배송비보다 더 냈고 아직 차액을 돌려받지 않은 것. 최대 횟수만큼 실패한 상품은 뺀다. (자동 환불과 같은 기준)
+     */
+    @Transactional(readOnly = true)
+    public List<Long> findShippingRefundTargetIds() {
+        return withoutGivenUp(orderItemRepository.findShippingRefundTargetIds());
+    }
+
+    /** 환불이 최대 횟수(app.order.refund.max-attempts)만큼 실패한 주문 상품을 뺀다 (사람이 처리) */
+    private List<Long> withoutGivenUp(List<Long> targets) {
         if (targets.isEmpty()) {
             return targets;
         }
@@ -213,9 +239,25 @@ public class PaymentService {
      * @return 이번에 환불했으면 true (이미 처리됐거나 재시도 대기 중·횟수 초과면 false)
      */
     public boolean refundFailedGroupBuyItem(Long orderItemId, LocalDateTime now) {
+        return runItemRefund(orderItemId, () -> refundFailedGroupBuyItemInTransaction(orderItemId, now));
+    }
+
+    /**
+     * 목표 달성 공동구매의 배송비 차액 환불 1건 (스케줄러가 상품마다 따로 부른다).
+     * 확정 배송비보다 더 낸 만큼만 토스 부분 취소로 돌려준다. 주문 상품은 취소하지 않고 주문은 PAID(·CONFIRMED) 그대로,
+     * 결제는 PARTIAL_CANCELED가 된다. 멱등키는 "shipping-refund-item-{주문 상품 ID}"라 다시 시도해도 두 번 환불되지 않는다.
+     * 실패 기록·재시도 간격·최대 횟수는 refundFailedGroupBuyItem(자동 환불)과 같다.
+     *
+     * @return 이번에 환불했으면 true (대상이 아니게 됐거나 재시도 대기 중·횟수 초과면 false)
+     */
+    public boolean refundShippingDifference(Long orderItemId, LocalDateTime now) {
+        return runItemRefund(orderItemId, () -> refundShippingDifferenceInTransaction(orderItemId, now));
+    }
+
+    /** 주문 상품 1건 환불을 새 트랜잭션에서 하고, 실패하면 롤백 뒤 그 주문 상품 ID로 FAIL 로그를 남기고 다시 던진다 */
+    private boolean runItemRefund(Long orderItemId, Supplier<Boolean> refundInTransaction) {
         try {
-            return Boolean.TRUE.equals(
-                    transactionRunner.inTransaction(() -> refundFailedGroupBuyItemInTransaction(orderItemId, now)));
+            return Boolean.TRUE.equals(transactionRunner.inTransaction(refundInTransaction));
         } catch (RefundFailedException e) {
             recordAutoRefundFailure(orderItemId, e.getTossCode(), e.getDetail());
             throw e;
@@ -244,20 +286,58 @@ public class PaymentService {
         if (item == null || !item.isActive() || item.getGroupBuy().getStatus() != GroupBuyStatus.FAILED) {
             return false;
         }
-        if (paymentLogRepository.existsByOrderItemIdAndEventAndCreatedAtAfter(orderItemId, PaymentEvent.FAIL,
-                now.minus(refundRetryProperties.retryInterval()))) {
-            return false; // 재시도 대기 중
-        }
-        if (paymentLogRepository.countByOrderItemIdAndEvent(orderItemId, PaymentEvent.FAIL)
-                >= refundRetryProperties.maxAttempts()) {
-            return false; // 최대 횟수를 넘겨 사람이 처리할 상품
+        if (isWaitingOrGivenUp(orderItemId, now)) {
+            return false;
         }
 
-        int amount = item.getAmount();
+        int amount = item.getRefundableAmount();
         order.cancelItem(item);
         refund(order, amount, "공동구매 목표 인원 미달로 자동 환불", "refund-item-" + orderItemId, now);
         log.info("자동 환불 완료: orderNumber={}, orderItemId={}, amount={}", order.getOrderNumber(), orderItemId, amount);
         return true;
+    }
+
+    private boolean refundShippingDifferenceInTransaction(Long orderItemId, LocalDateTime now) {
+        Long orderId = orderItemRepository.findOrderIdById(orderItemId).orElse(null);
+        if (orderId == null) {
+            return false;
+        }
+        Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+        if (order == null
+                || (order.getStatus() != OrderStatus.PAID && order.getStatus() != OrderStatus.CONFIRMED)) {
+            return false;
+        }
+        OrderItem item = order.getOrderItems().stream()
+                .filter(orderItem -> orderItem.getId().equals(orderItemId))
+                .findFirst()
+                .orElse(null);
+        // 잠근 뒤 다시 확인: 목표 달성 마감, 취소되지 않음, 확정 배송비보다 더 냈고 아직 돌려받지 않음
+        if (item == null || !item.isActive() || item.getGroupBuy().getStatus() != GroupBuyStatus.SUCCESS
+                || item.getShippingRefundAmount() != 0 || item.getShippingOverpaid() <= 0) {
+            return false;
+        }
+        if (isWaitingOrGivenUp(orderItemId, now)) {
+            return false;
+        }
+
+        int amount = item.getShippingOverpaid();
+        order.refundItemShipping(item, amount);
+        refund(order, orderItemId, amount, "공동구매 인원 구간 확정 배송비 차액 환불",
+                "shipping-refund-item-" + orderItemId, now);
+        log.info("배송비 차액 환불 완료: orderNumber={}, orderItemId={}, 낸 배송비={}, 확정 배송비={}, amount={}",
+                order.getOrderNumber(), orderItemId, item.getShippingFee(), item.getGroupBuy().getFinalShippingFee(),
+                amount);
+        return true;
+    }
+
+    /** 이 주문 상품의 마지막 환불 실패에서 재시도 간격이 지나지 않았거나, 최대 횟수만큼 실패했는지 */
+    private boolean isWaitingOrGivenUp(Long orderItemId, LocalDateTime now) {
+        if (paymentLogRepository.existsByOrderItemIdAndEventAndCreatedAtAfter(orderItemId, PaymentEvent.FAIL,
+                now.minus(refundRetryProperties.retryInterval()))) {
+            return true; // 재시도 대기 중
+        }
+        return paymentLogRepository.countByOrderItemIdAndEvent(orderItemId, PaymentEvent.FAIL)
+                >= refundRetryProperties.maxAttempts(); // 최대 횟수를 넘겨 사람이 처리할 상품
     }
 
     /**
