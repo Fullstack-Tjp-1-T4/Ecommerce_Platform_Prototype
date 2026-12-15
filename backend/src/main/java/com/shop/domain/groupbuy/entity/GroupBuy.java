@@ -207,10 +207,16 @@ public class GroupBuy {
         return finalShippingFee != null ? finalShippingFee : joinShippingFee(false);
     }
 
-    /** 다음 구간까지 더 필요한 참여 인원 (이미 마지막 구간이거나 모집 중이 아니면 null) */
+    /**
+     * 다음 구간까지 더 필요한 참여 인원 (이미 마지막 구간이거나 모집 중이 아니면 null).
+     * 1인 배송비가 고정(세 구간이 같음)이면 인원이 늘어도 배송비가 그대로라 null.
+     */
     public Integer getNextTierParticipantsNeeded() {
         Integer next = ShippingFeeTiers.nextTierMinParticipants(participantCount);
-        return status != GroupBuyStatus.OPEN || next == null ? null : next - participantCount;
+        if (status != GroupBuyStatus.OPEN || next == null || getShippingFeeTiers().isFlat()) {
+            return null;
+        }
+        return next - participantCount;
     }
 
     /** 다음 구간의 1인 배송비 (다음 구간이 없으면 null) */

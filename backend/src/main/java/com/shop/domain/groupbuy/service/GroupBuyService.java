@@ -3,17 +3,23 @@ package com.shop.domain.groupbuy.service;
 import com.shop.domain.groupbuy.dto.GroupBuyCreateRequest;
 import com.shop.domain.groupbuy.dto.GroupBuyDetailResponse;
 import com.shop.domain.groupbuy.dto.GroupBuyListResponse;
+import com.shop.domain.groupbuy.dto.GroupBuySuggestionResponse;
 import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
 import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.exception.GroupBuyErrorCode;
+import com.shop.domain.groupbuy.policy.GroupBuyPricingPolicy;
+import com.shop.domain.groupbuy.policy.GroupBuyPricingPolicy.Terms;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
+import com.shop.domain.product.entity.MediaInfo;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.service.ProductService;
+import com.shop.global.exception.CommonErrorCode;
 import com.shop.global.exception.CustomException;
 import com.shop.global.response.PageResponse;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -70,6 +76,42 @@ public class GroupBuyService {
                 request.totalShippingFee(), request.soloShippingFee(), tiers, request.targetCount(),
                 request.maxCount(), request.maxPerMember(), request.startAt(), request.endAt());
         return groupBuyRepository.save(groupBuy).getId();
+    }
+
+    /**
+     * 공동구매 자동 오픈 (GroupBuyAutoOpenService가 상품마다 부른다).
+     * 상품 행을 잠근 뒤 단종이거나 이미 OPEN 공동구매가 있으면 열지 않고 empty.
+     * 조건은 GroupBuyPricingPolicy 기본 구간(10명)이고, 1인 배송비는 세 구간을 같은 값으로 저장해 고정한다(차액 환불 없음).
+     * 저장은 관리자 등록과 같은 createGroupBuy로 해서 같은 검증을 거친다.
+     */
+    @Transactional
+    public Optional<Long> openAuto(Long productId, String originCountry) {
+        Product product = productService.findProductForUpdate(productId);
+        if (product.isDiscontinued()
+                || groupBuyRepository.existsByProductIdAndStatus(productId, GroupBuyStatus.OPEN)) {
+            return Optional.empty();
+        }
+        Terms terms = GroupBuyPricingPolicy.terms(product.getMediaInfo(), GroupBuyPricingPolicy.DEFAULT_TIER);
+        LocalDateTime now = LocalDateTime.now(clock);
+        int per = terms.perPersonShippingFee();
+        return Optional.of(createGroupBuy(new GroupBuyCreateRequest(productId, originCountry, terms.itemPrice(),
+                terms.totalShippingFee(), terms.soloShippingFee(), per, per, per, terms.targetCount(),
+                terms.maxCount(), terms.maxPerMember(), now, now.plus(GroupBuyPricingPolicy.DURATION))));
+    }
+
+    /**
+     * 공동구매 등록 추천값 (관리자). 구간(10·20·30)을 고르면 상품 형식 정보와 GroupBuyPricingPolicy 표로 값을 채운다.
+     * 구간이 10·20·30이 아니면 COMMON_001, 상품이 없으면 PRODUCT_001. 형식 정보가 없는 상품은 그 외 형식 1장으로 계산한다.
+     */
+    public GroupBuySuggestionResponse suggest(Long productId, int tier) {
+        if (!GroupBuyPricingPolicy.isValidTier(tier)) {
+            throw new CustomException(CommonErrorCode.INVALID_INPUT,
+                    "tier: 구간은 " + GroupBuyPricingPolicy.TIERS + " 중 하나여야 합니다.");
+        }
+        MediaInfo media = productService.findProduct(productId).getMediaInfo();
+        LocalDateTime now = LocalDateTime.now(clock);
+        return GroupBuySuggestionResponse.of(productId, media, GroupBuyPricingPolicy.terms(media, tier), now,
+                now.plus(GroupBuyPricingPolicy.DURATION));
     }
 
     /** 공동구매 목록 (status, productId는 선택) */
