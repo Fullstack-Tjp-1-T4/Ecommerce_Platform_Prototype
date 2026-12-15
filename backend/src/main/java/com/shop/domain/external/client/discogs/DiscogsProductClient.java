@@ -16,6 +16,8 @@ import com.shop.domain.external.dto.ExternalProductSearchResult;
 import com.shop.domain.external.dto.ExternalProductSummary;
 import com.shop.domain.external.exception.ExternalProductErrorCode;
 import com.shop.domain.external.exception.ExternalProductGoneException;
+import com.shop.domain.product.entity.MediaInfo;
+import com.shop.domain.product.entity.ReleaseFormat;
 import com.shop.global.exception.CommonErrorCode;
 import com.shop.global.exception.CustomException;
 import java.util.ArrayList;
@@ -41,7 +43,8 @@ import org.springframework.web.client.RestClientException;
  * <ul>
  *   <li>인증: {@code Authorization: Discogs token=...}, Discogs 규칙대로 User-Agent를 붙인다.</li>
  *   <li>검색은 format 조건을 걸어 보내고, 응답의 formats[].name으로 한 번 더 거른다.
- *       File(디지털)이 하나라도 있으면 빼고, 이름이 Vinyl·CD·Cassette 밖이면(DVD·Box Set 등) 뺀다.</li>
+ *       File(디지털)이 하나라도 있으면 빼고, 이름이 Vinyl·CD·Cassette 밖이면(DVD 등) 뺀다.
+ *       Box Set은 Vinyl·CD·Cassette와 함께 있을 때만 통과한다 (Box Set만 있거나 DVD 등이 섞이면 뺀다).</li>
  *   <li>이미지가 비었거나 Discogs 자리표시 이미지(spacer.gif)면 뺀다.</li>
  *   <li>보내기 전에 분당 요청 수를 확인하고, 넘으면 Discogs를 부르지 않고 EXTERNAL_002(429)로 끝낸다.</li>
  * </ul>
@@ -166,17 +169,39 @@ public class DiscogsProductClient implements ExternalProductClient {
                 release.country(), OriginCountries.toKorean(release.country()), formatText(release.formats()),
                 release.lowestPrice(), release.numForSale(), release.estimatedWeight(),
                 release.year() == null || release.year() <= 0 ? null : release.year(),
-                labels, release.uri(), false, null);
+                labels, release.uri(), false, null, releaseFormats(release.formats()));
+    }
+
+    /** 형식 목록 (이름·장수·설명·자유 입력 설명). 장수가 숫자가 아니거나 비면 1 */
+    static List<ReleaseFormat> releaseFormats(List<Format> formats) {
+        if (formats == null) {
+            return List.of();
+        }
+        return formats.stream().filter(f -> f != null && f.name() != null)
+                .map(f -> new ReleaseFormat(f.name(), parseQuantity(f.qty()), f.descriptions(),
+                        f.text() == null || f.text().isBlank() ? null : f.text().trim()))
+                .toList();
+    }
+
+    private static int parseQuantity(String qty) {
+        if (qty == null || !qty.trim().matches("\\d{1,6}")) {
+            return 1;
+        }
+        return Math.max(1, Integer.parseInt(qty.trim()));
     }
 
     // ---------------- 거르기 ----------------
 
-    /** 걸러야 하면 이유, 아니면 null. 순서: 디지털 → 지원하지 않는 형식 → 이미지 없음 */
+    /**
+     * 걸러야 하면 이유, 아니면 null. 순서: 디지털 → 지원하지 않는 형식 → 이미지 없음.
+     * Box Set은 빼고 본 나머지가 하나 이상이고 모두 Vinyl·CD·Cassette여야 한다 (Box Set만 있으면 지원하지 않는 형식).
+     */
     static Exclusion exclusionOf(Collection<String> formatNames, String imageUrl) {
         if (formatNames.stream().anyMatch(PhysicalFormat.DIGITAL::equalsIgnoreCase)) {
             return Exclusion.DIGITAL;
         }
-        if (formatNames.isEmpty() || !formatNames.stream().allMatch(PhysicalFormat::isAllowedName)) {
+        List<String> media = formatNames.stream().filter(name -> !MediaInfo.isBoxSet(name)).toList();
+        if (media.isEmpty() || !media.stream().allMatch(PhysicalFormat::isAllowedName)) {
             return Exclusion.UNSUPPORTED_FORMAT;
         }
         if (!isUsableImage(imageUrl)) {
@@ -189,7 +214,10 @@ public class DiscogsProductClient implements ExternalProductClient {
         return url != null && !url.isBlank() && !url.contains(PLACEHOLDER_IMAGE);
     }
 
-    /** 검색 결과의 형식 이름. formats[]가 없으면 평평한 format[]의 첫 값(형식 이름)과 File 여부로 판단 */
+    /**
+     * 검색 결과의 형식 이름. formats[]가 없으면 평평한 format[]의 첫 값(형식 이름)과 File 여부로 판단.
+     * 첫 값이 Box Set이면 평평한 목록에 있는 Vinyl·CD·Cassette 이름도 넣는다 (박스 안의 형식. 정확한 판단은 상세에서 한다)
+     */
     private static Set<String> formatNames(SearchItem item) {
         if (item.formats() != null && !item.formats().isEmpty()) {
             return namesOf(item.formats());
@@ -197,6 +225,9 @@ public class DiscogsProductClient implements ExternalProductClient {
         Set<String> names = new LinkedHashSet<>();
         if (item.format() != null && !item.format().isEmpty()) {
             names.add(item.format().get(0));
+            if (MediaInfo.isBoxSet(item.format().get(0))) {
+                item.format().stream().filter(PhysicalFormat::isAllowedName).forEach(names::add);
+            }
             item.format().stream().filter(PhysicalFormat.DIGITAL::equalsIgnoreCase).forEach(names::add);
         }
         return names;

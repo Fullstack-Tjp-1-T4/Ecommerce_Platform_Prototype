@@ -8,16 +8,19 @@ import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
 import { fetchMyInfo } from "../api/members";
 import { useMyOrders, type OrderStatus } from "../components/mypage/useMyOrders";
+import ParticipationList from "../components/mypage/ParticipationList";
 import MyReviewList from "../components/mypage/MyReviewList";
 import ReviewWrite from "../components/mypage/ReviewWrite";
 import AccountSettings from "../components/mypage/AccountSettings";
-import AddressSettings from "../components/mypage/AddressSettings";
+import ShippingLookup from "../components/mypage/ShippingLookup";
+import Logout from "../components/mypage/Logout";
 
 // 마이페이지 기본 구성: 페이지 틀(PC 왼쪽 메뉴 / 모바일 목록), 프로필 카드, 절감액·건수 요약, 안내 문구
 // 메뉴별 내용은 components/mypage/ 컴포넌트로 나눠 작성
-//   작성한 리뷰 MyReviewList · 리뷰 작성 ReviewWrite · 계정 설정 AccountSettings · 배송지 관리 AddressSettings
-//   참여 내역 · 로그아웃: 다른 팀원 담당 컴포넌트 자리 (아래 participation / 로그아웃 자리에 넣음)
-//     참여 내역 컴포넌트는 [리뷰 작성]을 누르면 openReview(주문 상품 id)를 불러 주면 리뷰 작성 화면이 열림
+//   작성한 리뷰 MyReviewList · 리뷰 작성 ReviewWrite · 계정 설정 AccountSettings · 배송지 관리 ShippingLookup(배송 조회) · 로그아웃 Logout
+//   ※ 배송지 주소 관리용 AddressSettings는 파일만 남겨 둠 (아직 메뉴에 연결 안 함)
+//   참여 내역 ParticipationList
+//     [리뷰 작성]을 누르면 openReview(주문 상품 id)를 불러 주면 리뷰 작성 화면이 열림
 //   참여 내역·리뷰가 같이 쓰는 상태는 useMyOrders
 
 const user = {
@@ -154,15 +157,15 @@ export default function MyPage() {
     <MyReviewList orders={reviewedOrders} onChanged={changeReview} onDeleted={unmarkReviewed} onNotice={setNotice} />
   );
 
-  // 참여한 공동구매 내역: 제목·탭(전체/참여중/구매확정)은 기본 구성, 목록은 다른 팀원 담당 컴포넌트 자리
-  //   목록 컴포넌트에 visibleOrders(탭으로 거른 주문)와 onWriteReview={openReview}를 넘기면 됨
-  //   예: <ParticipationList orders={visibleOrders} onWriteReview={openReview} />
+  // 참여한 공동구매 내역: 제목·탭(전체/참여중/구매확정)은 여기, 목록은 ParticipationList
   const visibleOrders = tab === "전체" ? orders : orders.filter((o) => o.status === tab);
-  void openReview; // 목록 컴포넌트가 들어오면 onWriteReview로 넘김
   const participationList = (
-    <p className="order-empty">
-      {visibleOrders.length > 0 ? "참여한 공동구매 목록은 준비 중이에요." : "해당하는 내역이 없어요."}
-    </p>
+    <ParticipationList
+      orders={visibleOrders}
+      filtered={tab !== "전체"}
+      onWriteReview={openReview}
+      onTrackShipping={() => setMenu("배송지 관리")}
+    />
   );
 
   const tabButtons = tabs.map((t) => (
@@ -195,10 +198,9 @@ export default function MyPage() {
     menu === "계정 설정" ? (
       <AccountSettings onProfileChange={(me) => setProfile((p) => ({ ...p, nickname: me.nickname, email: me.email }))} />
     ) : menu === "배송지 관리" ? (
-      <AddressSettings />
+      <ShippingLookup orders={orders} />
     ) : menu === "로그아웃" ? (
-      // 로그아웃: 다른 팀원 담당 컴포넌트 자리
-      <p className="mypage-empty">로그아웃 화면은 준비 중이에요.</p>
+      <Logout />
     ) : null;
 
   // ---------------- 모바일 (M5) ----------------

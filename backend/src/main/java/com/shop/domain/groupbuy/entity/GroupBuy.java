@@ -207,13 +207,26 @@ public class GroupBuy {
         return finalShippingFee != null ? finalShippingFee : joinShippingFee(false);
     }
 
-    /** 다음 구간까지 더 필요한 참여 인원 (이미 마지막 구간이거나 모집 중이 아니면 null) */
+    /**
+     * 배송비가 실제로 내려가는 다음 구간까지 더 필요한 참여 인원 (모집 중이 아니거나 더 내려갈 구간이 없으면 null).
+     * 지금 인원 구간과 배송비가 같은 구간은 건너뛴다. 예: 12,000 / 12,000 / 9,000에 0~19명이면 20명까지 남은 인원.
+     * 세 구간이 모두 같으면(고정 배송비) 늘 null.
+     */
     public Integer getNextTierParticipantsNeeded() {
-        Integer next = ShippingFeeTiers.nextTierMinParticipants(participantCount);
-        return status != GroupBuyStatus.OPEN || next == null ? null : next - participantCount;
+        if (status != GroupBuyStatus.OPEN) {
+            return null;
+        }
+        int currentFee = shippingFeeFor(participantCount);
+        for (Integer next = ShippingFeeTiers.nextTierMinParticipants(participantCount); next != null;
+                next = ShippingFeeTiers.nextTierMinParticipants(next)) {
+            if (shippingFeeFor(next) < currentFee) {
+                return next - participantCount;
+            }
+        }
+        return null;
     }
 
-    /** 다음 구간의 1인 배송비 (다음 구간이 없으면 null) */
+    /** 배송비가 내려가는 다음 구간의 1인 배송비 (그런 구간이 없으면 null) */
     public Integer getNextTierShippingFee() {
         Integer needed = getNextTierParticipantsNeeded();
         return needed == null ? null : shippingFeeFor(participantCount + needed);
@@ -275,6 +288,18 @@ public class GroupBuy {
             // 최종 인원으로 구간을 확정한다. 마감은 OPEN에서 한 번만 일어나므로 이후 바뀌지 않는다
             this.finalShippingFee = shippingFeeFor(participantCount);
         }
+    }
+
+    /**
+     * 판매 중단(외부에서 없어진 상품)으로 모집을 끝낸다. OPEN일 때만 FAILED로 바꾸고(확정 배송비 없음) true,
+     * 이미 끝났으면(SUCCESS·배송 중·FAILED) 그대로 두고 false. 참여자 환불은 기존 실패 환불 스케줄러가 한다.
+     */
+    public boolean failForDiscontinued() {
+        if (status != GroupBuyStatus.OPEN) {
+            return false;
+        }
+        this.status = GroupBuyStatus.FAILED;
+        return true;
     }
 
     /** 배송 단계를 next로 바꿀 수 있는지: 목표 달성(SUCCESS)한 공동구매만, 바로 다음 단계로만 (건너뛰기·되돌리기 불가) */

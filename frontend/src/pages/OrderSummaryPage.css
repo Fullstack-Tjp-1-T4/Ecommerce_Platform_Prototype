@@ -1,0 +1,180 @@
+/* ===== 주문 요약 (결제 확인) 페이지 ===== */
+
+/* 모든 규칙을 .order-summary-screen 안으로 한정해서 다른 페이지와 섞이지 않게 함 */
+.order-summary-screen {
+  --card-border: #1e5bc6;
+  --bg: #f7fafb;
+  --text: #111;
+  min-height: 100vh;
+  background: var(--bg);
+  font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  color: var(--text);
+}
+
+.order-summary-screen * {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.order-summary-screen .order-summary-main {
+  width: 1357px;
+  max-width: calc(100% - 48px);
+  margin: 0 auto;
+  padding: 66px 0 80px;
+}
+
+/* 바깥 큰 박스 */
+.order-summary-screen .order-card {
+  min-height: 764px;
+  padding: 30px 37px 40px 30px;
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  background: #fff;
+}
+
+.order-summary-screen .order-title {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-bottom: 30px;
+}
+
+/* 안쪽 박스 (상품 + 금액 요약) */
+.order-summary-screen .order-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  margin-left: 9px;
+  padding: 16px 18px 16px 32px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+}
+
+/* 주문 상품 목록 */
+.order-summary-screen .order-items {
+  list-style: none;
+  flex: 1;
+  min-width: 0;
+  padding: 23px 0 25px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.order-summary-screen .order-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 45px;
+}
+
+.order-summary-screen .order-item-image {
+  flex: 0 0 203px;
+  height: 203px;
+  border: 1px solid #64b5f6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+}
+
+.order-summary-screen .order-item-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.order-summary-screen .order-item-image span {
+  color: #999;
+  font-size: 14px;
+}
+
+/* 상품명·가격: 이미지 위쪽 선에 맞춤 */
+.order-summary-screen .order-item-info {
+  padding-top: 0;
+}
+
+.order-summary-screen .order-item-name {
+  font-size: 22px;
+}
+
+.order-summary-screen .order-item-detail {
+  font-size: 16px;
+  margin-top: 18px;
+  padding-left: 4px;
+}
+
+/* 금액 요약 박스 */
+.order-summary-screen .order-price-box {
+  flex: 0 0 316px;
+  min-height: 250px;
+  padding: 26px 18px 30px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+}
+
+.order-summary-screen .order-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 22px;
+  line-height: 1.55;
+}
+
+.order-summary-screen .order-row:first-child {
+  margin-bottom: 6px;
+}
+
+.order-summary-screen .order-row.payment-row {
+  justify-content: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* 결제하기 버튼 */
+.order-summary-screen .order-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 59px;
+}
+
+.order-summary-screen .pay-btn {
+  width: 316px;
+  height: 62px;
+  border: 1px solid #1565c0;
+  border-radius: 8px;
+  background: #90caf9;
+  color: #111;
+  font-size: 22px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.order-summary-screen .pay-btn:hover {
+  background: #6fb8f5;
+}
+
+/* 화면이 좁을 때: 금액 요약을 상품 아래로 */
+@media (max-width: 900px) {
+  .order-summary-screen .order-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .order-summary-screen .order-price-box {
+    flex: none;
+  }
+}
+
+/* 결제 오류 안내 (주문 생성 실패, 결제창 실패 등) */
+.order-summary-screen .order-error {
+  margin-top: 24px;
+  color: #e53935;
+  font-size: 16px;
+  text-align: center;
+}
+
+.order-summary-screen .pay-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

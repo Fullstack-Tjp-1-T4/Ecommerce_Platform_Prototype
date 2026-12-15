@@ -257,7 +257,7 @@ class ExternalProductRefreshIntegrationTest {
     }
 
     @Test
-    @DisplayName("실제 404 1번은 그대로 두고, 2번 연속이면 GONE + 판매 중단. OPEN 공동구매는 그대로 두고 목록 API에 보인다")
+    @DisplayName("실제 404 1번은 그대로 두고, 2번 연속이면 GONE + 판매 중단 + OPEN 공동구매 FAILED. 목록 API에 보인다(OPEN 0개)")
     void goneAfterTwoNotFound() throws Exception {
         long productId = importProduct(1, null);
         Long groupBuyId = openGroupBuy(productId);
@@ -270,6 +270,8 @@ class ExternalProductRefreshIntegrationTest {
         assertThat(syncRow(productId).get("status")).isEqualTo("ACTIVE");
         assertThat(syncRow(productId).get("not_found_count")).isEqualTo(1);
         assertThat(product(productId).get("is_discontinued")).isEqualTo(false);
+        assertThat(jdbcTemplate.queryForObject("select status from group_buy where group_buy_id = ?", String.class,
+                groupBuyId)).isEqualTo("OPEN"); // 1번이면 아무것도 안 함
 
         RefreshRunResult second = refreshService.runOnce(); // 갱신 시각이 안 바뀌었으므로 다시 차례
 
@@ -278,7 +280,7 @@ class ExternalProductRefreshIntegrationTest {
         assertThat(syncRow(productId).get("gone_at")).isNotNull();
         assertThat(product(productId).get("is_discontinued")).isEqualTo(true);
         assertThat(jdbcTemplate.queryForObject("select status from group_buy where group_buy_id = ?", String.class,
-                groupBuyId)).isEqualTo("OPEN");
+                groupBuyId)).isEqualTo("FAILED");
 
         // GONE은 더 이상 갱신하지 않는다
         int before = detailRequests.get();
@@ -293,7 +295,7 @@ class ExternalProductRefreshIntegrationTest {
                 .andExpect(jsonPath("$.data.content[0].productId").value(productId))
                 .andExpect(jsonPath("$.data.content[0].externalId").value(String.valueOf(base + 1)))
                 .andExpect(jsonPath("$.data.content[0].discontinued").value(true))
-                .andExpect(jsonPath("$.data.content[0].openGroupBuyCount").value(1))
+                .andExpect(jsonPath("$.data.content[0].openGroupBuyCount").value(0))
                 .andExpect(jsonPath("$.data.content[0].goneAt").exists());
     }
 

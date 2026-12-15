@@ -90,6 +90,7 @@ app:
       token: ${DISCOGS_TOKEN:}
   external-auto-import:
     # 외부 상품 자동 가져오기 (ExternalAutoImportScheduler, 상품·커버 이미지 저장까지). 기본 꺼짐, 운영 서버 .env에서만 true로 켠다
+    # 공동구매는 여기서 열지 않고 group-buy-auto-open이 연다
     enabled: ${EXTERNAL_AUTO_IMPORT_ENABLED:false}
     # 서버 시작 5분 뒤 1번, 그 뒤 6시간마다 (ISO-8601 기간)
     initial-delay: PT5M
@@ -113,8 +114,17 @@ app:
     refresh-after: PT5H
     # 6시간 넘게 갱신 안 된 상품이 있으면 경고 로그
     stale-warning-after: PT6H
-    # 실제 HTTP 404가 2번 연속이면 판매 중단 (공동구매는 건드리지 않음)
+    # 실제 HTTP 404가 2번 연속이면 판매 중단 + 같은 트랜잭션에서 OPEN 공동구매만 FAILED (환불은 실패 환불 스케줄러). 1번이면 그대로
     gone-after-not-found: 2
+  group-buy-auto-open:
+    # 공동구매 자동 오픈 (GroupBuyAutoOpenScheduler, 백엔드B). 자동 가져온 외부 상품에 OPEN 공동구매가 없으면 기본값으로 연다
+    # (목표 10명·한정 30개, 배송비는 #41 인원 구간 방식, 표는 GroupBuyPricingPolicy). 외부 API는 부르지 않는다. 기본 꺼짐, .env에서 true로 켠다
+    # 형식 정보가 없는 상품(이 기능 전에 가져온 상품)은 건너뛰고, external-product-refresh가 형식 정보를 채우면 그다음 실행에서 연다
+    enabled: ${GROUP_BUY_AUTO_OPEN_ENABLED:false}
+    # 서버 시작 7분 뒤 1번(자동 가져오기 5분 뒤 첫 실행 다음), 그 뒤 10분마다. 한 번에 최대 20개 상품
+    initial-delay: ${GROUP_BUY_AUTO_OPEN_INITIAL_DELAY:PT7M}
+    interval: PT10M
+    max-per-run: 20
   file:
     # 업로드 파일 저장 폴더 (서버 실행 폴더 기준, 기본 ./uploads → backend/uploads, .gitignore에 있음).
     # 저장한 파일은 GET /uploads/** 로 열린다 (FileStorageConfig). 배포 때 S3로 바꾸면 이 값은 안 쓴다 (C21)
