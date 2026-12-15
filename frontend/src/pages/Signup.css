@@ -103,6 +103,21 @@
   background: rgba(33, 150, 243, 0.06);
 }
 
+/* 소셜 로그인 오류 안내 */
+.signup-page .social-error {
+  margin: 20px 3px 0;
+  font-size: 16px;
+  color: #b42318;
+}
+
+.signup-page .social-retry {
+  display: inline-block;
+  margin: 20px 3px 0;
+  font-size: 18px;
+  color: var(--blue);
+  text-decoration: underline;
+}
+
 /* 하단 문구 */
 .signup-page .signup-bottom {
   text-align: center;

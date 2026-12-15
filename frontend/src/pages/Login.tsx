@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { SocialLoginError, startSocialLogin, type SocialProvider } from '../api/socialAuth';
 import './Login.css';
 
 const SAVED_ID_KEY = 'savedId';
@@ -35,6 +36,16 @@ export default function Login() {
     alert(`${id}님, 로그인 요청을 보냈습니다.`);
   };
 
+  // 카카오·구글 로그인 화면으로 이동 → 끝나면 /oauth/{provider}/callback (SocialCallback)으로 돌아옴
+  const handleSocialLogin = (provider: SocialProvider) => {
+    setError('');
+    try {
+      startSocialLogin(provider);
+    } catch (e) {
+      setError(e instanceof SocialLoginError ? e.message : '로그인 화면을 열 수 없어요. 다시 시도해 주세요.');
+    }
+  };
+
   return (
     <div className="login-page">
       <main className="login-wrap">
@@ -58,6 +69,12 @@ export default function Login() {
               value={userPw}
               onChange={(e) => setUserPw(e.target.value)}
             />
+            <button type="button" className="social-btn kakao" onClick={() => handleSocialLogin('kakao')}>
+              카카오로 로그인
+            </button>
+            <button type="button" className="social-btn google" onClick={() => handleSocialLogin('google')}>
+              구글로 로그인
+            </button>
           </div>
 
           <label className="keep-login">

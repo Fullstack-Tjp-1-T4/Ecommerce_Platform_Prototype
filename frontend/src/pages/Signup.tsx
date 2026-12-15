@@ -1,12 +1,19 @@
+import { useState } from 'react';
 import './Signup.css';
 import { Link } from 'react-router-dom';
-
-type Provider = '카카오' | '구글';
+import { SocialLoginError, startSocialLogin, type SocialProvider } from '../api/socialAuth';
 
 export default function Signup() {
-  const handleSocialSignup = (provider: Provider) => {
-    // TODO: 실제 소셜 로그인(OAuth) 연동
-    alert(`${provider}로 회원가입을 진행합니다.`);
+  const [error, setError] = useState('');
+
+  // 카카오·구글 로그인 화면으로 이동 → 끝나면 /oauth/{provider}/callback (SocialCallback)으로 돌아옴
+  const handleSocialSignup = (provider: SocialProvider) => {
+    setError('');
+    try {
+      startSocialLogin(provider);
+    } catch (e) {
+      setError(e instanceof SocialLoginError ? e.message : '로그인 화면을 열 수 없어요. 다시 시도해 주세요.');
+    }
   };
 
   return (
@@ -24,18 +31,24 @@ export default function Signup() {
             <button
               type="button"
               className="social-btn kakao"
-              onClick={() => handleSocialSignup('카카오')}
+              onClick={() => handleSocialSignup('kakao')}
             >
               카카오로 시작하기
             </button>
             <button
               type="button"
               className="social-btn google"
-              onClick={() => handleSocialSignup('구글')}
+              onClick={() => handleSocialSignup('google')}
             >
               구글로 시작하기
             </button>
           </div>
+
+          {error && (
+            <p className="social-error" role="alert">
+              {error}
+            </p>
+          )}
 
           <p className="signup-bottom">방법을 선택해주세요</p>
         </section>
