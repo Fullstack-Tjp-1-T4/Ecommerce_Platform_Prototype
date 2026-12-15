@@ -3,11 +3,12 @@
 /* 모든 규칙을 .find-id-page 안으로 한정해서 다른 페이지와 섞이지 않게 함 */
 .find-id-page {
   --blue: #2196f3;
-  --border: #5b8fe0;
-  --bg: #f7fafb;
+  --border: #6f95cf;
+  --bg: #f8fcfd;
   --text: #111;
-  --muted: #666;
+  --muted: #6b6363;
   min-height: 100vh;
+  padding-bottom: 60px;
   background: var(--bg);
   font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
   color: var(--text);
@@ -20,10 +21,10 @@
 }
 
 .find-id-page .login-wrap {
-  width: 600px;
+  width: 450px;
   max-width: calc(100% - 32px);
   margin: 0 auto;
-  padding-top: 40px;
+  padding-top: 47px;
 }
 
 /* 로고 */
@@ -32,7 +33,7 @@
   font-size: 44px;
   font-weight: 400;
   line-height: 1;
-  margin-bottom: 26px;
+  margin-bottom: 20px;
 }
 
 .find-id-page .logo a {
@@ -43,45 +44,43 @@
 /* 파란 테두리 박스 */
 .find-id-page .login-box {
   border: 1px solid var(--blue);
-  border-radius: 20px;
-  padding: 146px 14px 92px 18px;
+  border-radius: 24px;
+  padding: 76px 51px 48px 50px;
 }
 
 /* 이 페이지 박스 (로그인 페이지 CSS와 섞여도 이 값이 적용되도록 .login-box.find-box로 지정) */
 .find-id-page .login-box.find-box {
-  padding-top: 101px;
-  min-height: 570px;
+  padding: 76px 51px 48px 50px;
+  min-height: 450px;
 }
 
 /* 제목, 안내 문구 */
 .find-id-page .find-title {
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 700;
   color: #6b5d5a;
-  padding-left: 3px;
 }
 
 .find-id-page .find-desc {
-  font-size: 22px;
-  margin: 26px 0 24px 3px;
+  font-size: 16px;
+  margin: 19px 0;
 }
 
 /* 입력칸 */
 .find-id-page .fields {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-right: 6px;
+  gap: 19px;
 }
 
 .find-id-page .fields input {
   width: 100%;
-  height: 70px;
-  padding: 0 12px;
+  height: 48px;
+  padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: transparent;
-  font-size: 22px;
+  font-size: 16px;
   font-family: inherit;
   color: var(--text);
   outline: none;
@@ -92,11 +91,6 @@
   color: var(--muted);
 }
 
-/* 안내 글씨가 길어서 조금 작게 */
-.find-id-page .fields input.small-placeholder::placeholder {
-  font-size: 20px;
-}
-
 .find-id-page .fields input:focus {
   border-color: var(--blue);
   box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.15);
@@ -105,8 +99,8 @@
 /* 에러 메시지 */
 .find-id-page .error {
   color: #e53935;
-  font-size: 15px;
-  margin-top: 8px;
+  font-size: 14px;
+  margin-top: 10px;
 }
 
 .find-id-page .error:empty {
@@ -117,22 +111,21 @@
 .find-id-page .find-actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 21px;
-  padding-right: 6px;
+  margin-top: 19px;
 }
 
 .find-id-page .btn {
-  height: 60px;
+  height: 43px;
   border: none;
-  border-radius: 8px;
-  font-size: 30px;
+  border-radius: 10px;
+  font-size: 20px;
   font-family: inherit;
   cursor: pointer;
   transition: background 0.2s;
 }
 
 .find-id-page .btn.btn-next {
-  width: 144px;
+  width: 110px;
   background: #90caf9;
   color: #111;
 }
@@ -144,12 +137,7 @@
 /* 모바일 대응 */
 @media (max-width: 520px) {
   .find-id-page .login-box.find-box {
-    padding: 60px 14px 50px;
-  }
-  .find-id-page .fields input {
-    font-size: 18px;
-  }
-  .find-id-page .btn {
-    font-size: 24px;
+    min-height: 0;
+    padding: 40px 20px;
   }
 }

@@ -198,6 +198,8 @@ export function isAbortError(error: unknown) {
 type QueryParams = Record<string, string | number | boolean | undefined | null>;
 
 // 로그아웃·비밀번호 변경·탈퇴 뒤: 두 토큰 모두 삭제 (frontend-auth-guide 5장)
+// 지운 뒤 AUTH_CHANGED_EVENT를 보내 상단 메뉴의 로그인 표시(useIsLoggedIn)를 바로 바꿈
+export const AUTH_CHANGED_EVENT = "auth-changed";
 export function clearTokens() {
     try {
         localStorage.removeItem(TOKEN_KEY);
@@ -205,6 +207,7 @@ export function clearTokens() {
     } catch {
         // 저장소를 못 쓰는 환경이면 지울 것도 없음
     }
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }
 
 // GET 요청: 값이 비어 있는 파라미터는 보내지 않고, 응답 { success, code, message, data } 에서 data만 돌려줌
