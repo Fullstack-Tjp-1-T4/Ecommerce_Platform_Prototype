@@ -17,19 +17,19 @@
 }
 
 .purchase-screen .purchase-page {
-  width: 1244px;
+  width: 995px;
   max-width: calc(100% - 48px);
   margin: 0 auto;
-  padding: 52px 0 80px;
+  padding: 42px 0 64px;
 }
 
 /* 제목 */
 .purchase-screen .purchase-title {
-  font-size: 46px;
+  font-size: 37px;
   font-weight: 700;
   color: #0b2545;
   line-height: 1.2;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 /* 목록 전체 박스 */
@@ -40,15 +40,15 @@
 
 /* 파란 띠 (머리글, 상품 사이 구분선) */
 .purchase-screen .purchase-bar {
-  height: 79px;
+  height: 63px;
   background: #5ab0f6;
 }
 
 .purchase-screen .purchase-header {
   display: flex;
   align-items: center;
-  padding: 0 11px 6px;
-  font-size: 30px;
+  padding: 0 9px 5px;
+  font-size: 24px;
 }
 
 /* 상품 한 줄 */
@@ -56,14 +56,14 @@
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 44px;
-  min-height: 310px;
-  padding: 50px 24px 50px 57px;
+  gap: 35px;
+  min-height: 248px;
+  padding: 40px 19px 40px 46px;
 }
 
 .purchase-screen .purchase-item-image {
-  flex: 0 0 203px;
-  height: 203px;
+  flex: 0 0 162px;
+  height: 162px;
   border: 1px solid #64b5f6;
   display: flex;
   align-items: center;
@@ -77,30 +77,32 @@
 }
 
 .purchase-screen .purchase-item-image span {
+  width: 100%;
+  height: 100%;
   color: #999;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .purchase-screen .purchase-item-info {
-  padding-top: 40px;
+  padding-top: 32px;
 }
 
 .purchase-screen .purchase-item-name {
-  font-size: 22px;
+  font-size: 18px;
 }
 
 .purchase-screen .purchase-item-detail {
-  font-size: 16px;
-  margin-top: 18px;
-  padding-left: 4px;
+  font-size: 13px;
+  margin-top: 14px;
+  padding-left: 3px;
 }
 
 /* 구매 완료 날짜 (오른쪽 아래) */
 .purchase-screen .purchase-item-date {
   position: absolute;
-  right: 24px;
-  bottom: 18px;
-  font-size: 22px;
+  right: 19px;
+  bottom: 14px;
+  font-size: 18px;
 }
 
 /* 화면이 좁을 때 */
@@ -110,6 +112,9 @@
     gap: 16px;
     padding: 24px 16px 56px;
   }
+  .purchase-screen .purchase-item-image {
+    width: 162px;
+  }
   .purchase-screen .purchase-item-info {
     padding-top: 0;
   }
@@ -118,25 +123,47 @@
   }
 }
 
+/* 메인으로 돌아가기 (주문 요약의 결제하기 버튼과 같은 모양) */
+.purchase-screen .purchase-home {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 253px;
+  max-width: 100%;
+  height: 50px;
+  margin: 32px auto 0;
+  border: 1px solid #1565c0;
+  border-radius: 6px;
+  background: #90caf9;
+  color: #111;
+  font-size: 18px;
+  text-decoration: none;
+  transition: background 0.2s;
+}
+
+.purchase-screen .purchase-home:hover {
+  background: #6fb8f5;
+}
+
 /* 결제 결과 (결제 승인 뒤 PaymentSuccess에서 넘어왔을 때) */
 .purchase-screen .purchase-result {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 16px 0 24px;
-  padding: 20px 24px;
+  gap: 6px;
+  margin: 13px 0 19px;
+  padding: 16px 19px;
   border: 1px solid #5ab0f6;
-  border-radius: 12px;
+  border-radius: 10px;
   background: #fff;
-  font-size: 18px;
+  font-size: 14px;
 }
 
 .purchase-screen .purchase-result div {
   display: flex;
-  gap: 16px;
+  gap: 13px;
 }
 
 .purchase-screen .purchase-result dt {
-  width: 100px;
+  width: 80px;
   color: #666;
 }

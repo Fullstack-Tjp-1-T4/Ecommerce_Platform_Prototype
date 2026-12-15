@@ -21,6 +21,7 @@ import {
   type Page,
 } from "../api/products";
 import { getErrorMessage, isAbortError } from "../api/client";
+import { putInCart } from "./cartStorage";
 import SafeImage from "../components/SafeImage";
 import ShippingTierTable from "../components/ShippingTierTable";
 
@@ -298,7 +299,11 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
         type="button"
         className="gb-order"
         disabled={!canJoin}
-        onClick={() => navigate(`/checkout?groupBuyId=${g.groupBuyId}&quantity=${qty}`)}
+        onClick={() => {
+          // 장바구니에 담고, 주문 화면에는 이 상품만 보여줌
+          putInCart(g, qty);
+          navigate(`/checkout?groupBuyId=${g.groupBuyId}`);
+        }}
       >
         {canJoin ? `주문하기 · ₩${(g.itemPrice * qty + g.perPersonShippingFee).toLocaleString()}` : joinDisabledText[joinState]}
       </button>

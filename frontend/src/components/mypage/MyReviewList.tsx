@@ -49,7 +49,7 @@ export default function MyReviewList({ orders, onChanged, onDeleted, onNotice }:
     setCardError(null);
     const req = { rating: draft.rating, content: draft.content.trim() };
     try {
-      await updateReview(reviewId, req);
+      await updateReview(reviewId, req, "myPage");
       onChanged(orderId, req);
       setEditingId(null);
       onNotice({ kind: "success", text: "리뷰가 수정됐어요." });
@@ -66,7 +66,7 @@ export default function MyReviewList({ orders, onChanged, onDeleted, onNotice }:
     setCardError(null);
     onNotice(null);
     try {
-      await deleteReview(reviewId);
+      await deleteReview(reviewId, "myPage");
       onDeleted(orderId);
       onNotice({ kind: "success", text: "리뷰가 삭제됐어요." });
     } catch (e) {

@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
+import { DISCOGS_DISCLAIMER } from "../api/external";
 
 // PC 하단 푸터 (모든 PC 화면 맨 아래)
 // ※ 회사 정보는 시연용 예시 값 → 실제 사업자 정보가 정해지면 바꿔야 함
@@ -26,6 +27,8 @@ export default function SiteFooter() {
                 <p className="site-footer-note">
                     공동구매 상품은 목표 인원이 모이지 않으면 결제 금액 전액이 환불됩니다. 상품·배송에 관한 자세한 내용은 각 상품 페이지에서 확인해 주세요.
                 </p>
+                {/* Discogs API 비제휴 고지 (외부 상품 데이터 이용 약관, docs/external-product-guide.md 5장) */}
+                <p className="site-footer-note">{DISCOGS_DISCLAIMER}</p>
                 <nav className="site-footer-links" aria-label="약관 및 정책">
                     {policyLinks.map((l, i) => (
                         <Fragment key={l.to}>

@@ -25,7 +25,7 @@ export default function ReviewWrite({ order, onCancel, onDone }: Props) {
     setSubmitting(true);
     setError("");
     try {
-      const reviewId = await createReview({ orderItemId: order.id, productId: order.productId, rating: review.rating, content: review.content });
+      const reviewId = await createReview({ orderItemId: order.id, productId: order.productId, rating: review.rating, content: review.content }, "myPage");
       onDone(
         order.id,
         { reviewId, rating: review.rating, content: review.content, writtenAt: new Date().toISOString() },

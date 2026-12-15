@@ -4,6 +4,7 @@ import PageHeader from "../components/PageHeader";
 import { getErrorMessage } from "../api/client";
 import { confirmPayment, type PaymentConfirmResponse } from "../api/orders";
 import { clearPendingPayment, markPurchased, readPendingPayment, won, type PendingPayment } from "./paymentStorage";
+import { removeFromCart } from "./cartStorage";
 import "./Payment.css";
 
 // 결제 승인 화면 (토스 successUrl). docs/frontend-payment-guide.md 4장·6장
@@ -55,6 +56,7 @@ export default function PaymentSuccess() {
         markPurchased();
         // 주문 요약에서 결제했으면 승인 결과를 들고 구매 완료 화면으로 (뒤로 가기로 다시 승인 화면에 오지 않게 replace)
         if (pending?.items?.length) {
+          removeFromCart(pending.items.map((item) => item.id));
           const state: PurchaseCompleteState = {
             orderNumber: res.orderNumber,
             amount: res.amount,

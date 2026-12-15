@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import "./ProductDetail.css";
-import { Image as ImageIcon } from "lucide-react";
+import { Image as ImageIcon, Settings } from "lucide-react";
 import PcHeader from "../components/PcHeader";
 import ComingSoon from "./ComingSoon";
 import { MobileHeader } from "../components/MobileLayout";
@@ -9,6 +9,8 @@ import useIsMobile from "../hooks/useIsMobile";
 import ReviewList from "../components/ReviewList";
 import SafeImage from "../components/SafeImage";
 import ShippingTierTable from "../components/ShippingTierTable";
+import DiscogsAttribution from "../components/DiscogsAttribution";
+import { DISCOGS_DISCLAIMER } from "../api/external";
 import {
   conditionText,
   ddayText,
@@ -18,7 +20,7 @@ import {
   type ProductDetail as ProductDetailData,
   type RatingBucket,
 } from "../api/products";
-import { getErrorMessage, isAbortError, resolveImageUrl } from "../api/client";
+import { getErrorMessage, isAbortError, isAdminSession, resolveImageUrl } from "../api/client";
 
 const placeholderColors = ["gray"];
 
@@ -152,6 +154,8 @@ function ProductDetailView({ productId }: { productId: number }) {
   if (images.length === 0) images.push(resolveImageUrl(product.thumbnailUrl));
 
   const status = conditionText(product);
+  // 외부 상품(Discogs)에서 가져온 상품: 상품명 바로 옆에 출처 표시 (직접 등록한 상품은 없음)
+  const source = product.externalSource && product.externalUrl ? <DiscogsAttribution url={product.externalUrl} className="inline-block mb-2" /> : null;
   const recruit = g ? recruitText(g) : null;
   const canJoin = recruit === "모집 중";
   const percent = g ? Math.min(Math.round(g.achievementRate), 100) : 0;
@@ -214,6 +218,17 @@ function ProductDetailView({ productId }: { productId: number }) {
 
   const ratingBars = <RatingBars buckets={product.ratingDistribution} />;
 
+  // 관리자에게만: 상품명 오른쪽에 이 상품의 수정 화면(정보·대표 사진·판매 상태·공동구매 등록)으로 가는 버튼
+  const adminLink = isAdminSession() && (
+    <Link
+      to={`/admin/products/${product.productId}`}
+      className="inline-flex items-center gap-1 shrink-0 h-9 px-3.5 rounded-lg bg-primary text-white text-sm font-bold hover:opacity-90"
+    >
+      <Settings size={15} aria-hidden="true" />
+      상품 관리
+    </Link>
+  );
+
   const actions = (
     <>
       <button
@@ -249,7 +264,11 @@ function ProductDetailView({ productId }: { productId: number }) {
 
         <main className="m-detail-body">
           {badges}
-          <h1 className="m-detail-name">{product.name}</h1>
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="m-detail-name min-w-0 break-words">{product.name}</h1>
+            {adminLink}
+          </div>
+          {source}
 
           {g && (
             <div>
@@ -283,6 +302,9 @@ function ProductDetailView({ productId }: { productId: number }) {
           </section>
 
           <ReviewList productId={product.productId} titleClassName="m-detail-title" photoClassName="m-review-photo" />
+
+          {/* 모바일은 푸터가 없어서 외부 상품(Discogs)이면 맨 아래에 비제휴 고지 */}
+          {product.externalSource && <p className="text-[11px] leading-relaxed text-muted">{DISCOGS_DISCLAIMER}</p>}
         </main>
 
         {/* 하단 고정 버튼 */}
@@ -313,7 +335,11 @@ function ProductDetailView({ productId }: { productId: number }) {
 
           <div className="detail-info">
             {badges}
-            <h1 className="detail-name">{product.name}</h1>
+            <div className="flex items-start justify-between gap-3 mt-[18px]">
+              <h1 className="detail-name !mt-0 min-w-0 break-words">{product.name}</h1>
+              {adminLink}
+            </div>
+            {source}
             {g && <p className="detail-price">₩{g.itemPrice.toLocaleString()}</p>}
 
             {progress && <div className="detail-progress">{progress}</div>}

@@ -41,7 +41,6 @@ export default function FindId() {
           <div className="fields">
             <input
               type="text"
-              className="small-placeholder"
               placeholder="전화번호 또는 본인 확인 이메일"
               autoComplete="email"
               value={contact}
