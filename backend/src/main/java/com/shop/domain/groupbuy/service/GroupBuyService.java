@@ -19,12 +19,16 @@ import com.shop.global.exception.CustomException;
 import com.shop.global.response.PageResponse;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -112,6 +116,26 @@ public class GroupBuyService {
         LocalDateTime now = LocalDateTime.now(clock);
         return GroupBuySuggestionResponse.of(productId, media, GroupBuyPricingPolicy.terms(media, tier), now,
                 now.plus(GroupBuyPricingPolicy.DURATION));
+    }
+
+    /**
+     * 판매 중단한 상품의 OPEN 공동구매를 FAILED로 바꾼다 (외부 상품 갱신의 판매 중단 처리와 같은 트랜잭션에서만 부른다).
+     * 공동구매 행을 잠그고 OPEN일 때만 바꾼다. SUCCESS·배송 중·이미 FAILED는 그대로 둔다.
+     * 토스는 여기서 부르지 않는다: 결제 완료 참여자는 기존 실패 환불 스케줄러(재시도 포함)가 환불하고, 참여자가 없으면 환불 없이 닫힌다.
+     *
+     * @return FAILED로 바꾼 공동구매 ID
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Long> failOpenGroupBuys(Long productId) {
+        List<Long> failed = groupBuyRepository.findOpenByProductIdForUpdate(productId).stream()
+                .filter(GroupBuy::failForDiscontinued)
+                .map(GroupBuy::getId)
+                .toList();
+        if (!failed.isEmpty()) {
+            log.info("[공동구매] 판매 중단으로 OPEN 공동구매를 FAILED로 바꿈 (환불은 실패 환불 스케줄러): productId={}, groupBuyIds={}",
+                    productId, failed);
+        }
+        return failed;
     }
 
     /** 공동구매 목록 (status, productId는 선택) */

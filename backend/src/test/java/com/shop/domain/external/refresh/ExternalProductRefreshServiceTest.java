@@ -9,7 +9,7 @@ import com.shop.domain.external.dto.ExternalProductDetail;
 import com.shop.domain.external.refresh.ExternalProductRefreshService.Decision;
 import com.shop.domain.external.refresh.RefreshRunResult.Status;
 import com.shop.domain.external.service.ExternalProductService;
-import com.shop.domain.groupbuy.repository.GroupBuyRepository;
+import com.shop.domain.groupbuy.service.GroupBuyService;
 import com.shop.domain.product.service.ProductService;
 import java.time.Clock;
 import java.time.Duration;
@@ -31,15 +31,15 @@ class ExternalProductRefreshServiceTest {
         ProductService productService = mock(ProductService.class);
         ExternalProductSyncRepository syncRepository = mock(ExternalProductSyncRepository.class);
         ExternalAutoImportRepository autoImportRepository = mock(ExternalAutoImportRepository.class);
-        GroupBuyRepository groupBuyRepository = mock(GroupBuyRepository.class);
+        GroupBuyService groupBuyService = mock(GroupBuyService.class);
         ExternalProductRefreshService service = new ExternalProductRefreshService(
                 new ExternalProductRefreshProperties(false, Duration.ofMinutes(10), Duration.ofHours(1), 10, 10,
                         Duration.ofHours(5), Duration.ofHours(6), 2, 100),
-                external, productService, syncRepository, autoImportRepository, groupBuyRepository,
+                external, productService, syncRepository, autoImportRepository, groupBuyService,
                 mock(PlatformTransactionManager.class), Clock.systemUTC());
 
         assertThat(service.runOnce().status()).isEqualTo(Status.DISABLED);
-        verifyNoInteractions(external, productService, syncRepository, autoImportRepository, groupBuyRepository);
+        verifyNoInteractions(external, productService, syncRepository, autoImportRepository, groupBuyService);
     }
 
     @Test

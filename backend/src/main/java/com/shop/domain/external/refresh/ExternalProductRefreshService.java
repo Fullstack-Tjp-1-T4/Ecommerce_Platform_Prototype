@@ -11,7 +11,7 @@ import com.shop.domain.external.refresh.RefreshRunResult.StopReason;
 import com.shop.domain.external.service.ExternalProductImportService;
 import com.shop.domain.external.service.ExternalProductService;
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
-import com.shop.domain.groupbuy.repository.GroupBuyRepository;
+import com.shop.domain.groupbuy.service.GroupBuyService;
 import com.shop.domain.product.dto.ProductUpdateRequest;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.service.ProductService;
@@ -42,7 +42,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>상품마다 외부 상세를 다시 읽고(트랜잭션 밖), 바뀐 경우에만 이름·설명을 ProductService.updateProduct(백엔드B)로 바꾼다.
  *       관리자가 고친 이름·직접 쓴 설명은 덮어쓰지 않는다. 이름이 바뀌어도 커버 이미지는 그대로 두고 로그만 남긴다.</li>
  *   <li>실제 HTTP 404가 2번 연속이면 GONE으로 바꾸고 updateProduct로 판매 중단(discontinued=true)한다.
- *       공동구매는 건드리지 않고, OPEN 공동구매가 있으면 경고 로그를 남긴다 (처리는 백엔드B, 목록은 GET /gone).</li>
+ *       같은 트랜잭션에서 OPEN 공동구매만 FAILED로 바꾼다(GroupBuyService.failOpenGroupBuys, 백엔드B).
+ *       SUCCESS·배송 중 공동구매는 그대로 둔다. 토스는 부르지 않고, 환불은 기존 실패 환불 스케줄러(재시도 포함)가 한다.
+ *       1번만 404면 아무것도 하지 않는다.</li>
  * </ol>
  * 외부 호출은 한 번에 maxCallsPerRun(10)회까지. 429·토큰 오류면 그 실행은 멈추고, 다른 실패는 그 상품만 건너뛰어
  * 다음 실행(1시간 뒤)에 다시 시도한다.
@@ -60,7 +62,7 @@ public class ExternalProductRefreshService {
     private final ProductService productService;
     private final ExternalProductSyncRepository syncRepository;
     private final ExternalAutoImportRepository autoImportRepository;
-    private final GroupBuyRepository groupBuyRepository;
+    private final GroupBuyService groupBuyService;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -70,7 +72,7 @@ public class ExternalProductRefreshService {
                                          ProductService productService,
                                          ExternalProductSyncRepository syncRepository,
                                          ExternalAutoImportRepository autoImportRepository,
-                                         GroupBuyRepository groupBuyRepository,
+                                         GroupBuyService groupBuyService,
                                          PlatformTransactionManager transactionManager,
                                          Clock clock) {
         this.properties = properties;
@@ -78,7 +80,7 @@ public class ExternalProductRefreshService {
         this.productService = productService;
         this.syncRepository = syncRepository;
         this.autoImportRepository = autoImportRepository;
-        this.groupBuyRepository = groupBuyRepository;
+        this.groupBuyService = groupBuyService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -270,28 +272,28 @@ public class ExternalProductRefreshService {
         }
     }
 
-    /** HTTP 404. goneAfterNotFound번 연속이면 GONE + 판매 중단. 공동구매는 건드리지 않는다 */
+    /**
+     * HTTP 404. goneAfterNotFound번 연속이면 GONE + 판매 중단 + OPEN 공동구매 FAILED를 한 트랜잭션으로 한다
+     * (하나라도 실패하면 모두 되돌리고 다음 실행에 다시 시도). 토스는 부르지 않는다.
+     */
     private void handleNotFound(ExternalProductSync sync, Run run) {
         LocalDateTime now = LocalDateTime.now(clock);
-        Boolean gone = transactionTemplate.execute(status -> {
+        List<Long> failedGroupBuys = transactionTemplate.execute(status -> {
             ExternalProductSync row = syncRepository.findById(sync.getId()).orElseThrow();
             int count = row.notFound();
             if (count < properties.goneAfterNotFound()) {
-                return false;
+                return null;
             }
             row.gone(now);
             productService.updateProduct(row.getProductId(),
                     new ProductUpdateRequest(null, null, null, null, null, true));
-            return true;
+            return groupBuyService.failOpenGroupBuys(row.getProductId());
         });
-        if (Boolean.TRUE.equals(gone)) {
+        if (failedGroupBuys != null) {
             run.gone++;
-            log.warn("[외부 상품 갱신] 외부에서 없어진 상품을 판매 중단했습니다: productId={}, externalId={}",
-                    sync.getProductId(), sync.getExternalId());
-            if (groupBuyRepository.existsByProductIdAndStatus(sync.getProductId(), GroupBuyStatus.OPEN)) {
-                log.warn("[외부 상품 갱신] 판매 중단한 외부 상품에 OPEN 공동구매가 있습니다 (공동구매는 그대로 둠, 관리자 확인 필요):"
-                        + " productId={}", sync.getProductId());
-            }
+            log.warn("[외부 상품 갱신] 외부에서 없어진 상품을 판매 중단했습니다: productId={}, externalId={}, "
+                            + "FAILED로 바꾼 공동구매 {} (환불은 실패 환불 스케줄러)",
+                    sync.getProductId(), sync.getExternalId(), failedGroupBuys);
         } else {
             run.notFound++;
             log.info("[외부 상품 갱신] 외부 404 (연속 {}번 되면 판매 중단): productId={}, externalId={}",

@@ -51,6 +51,22 @@ class GroupBuyFixedShippingTest {
         assertThat(item.getShippingOverpaid()).isZero();
     }
 
+    @Test
+    @DisplayName("판매 중단: OPEN이면 FAILED(확정 배송비 없음)로 바꾸고 true, SUCCESS·FAILED는 그대로 false")
+    void failForDiscontinued() {
+        GroupBuy open = groupBuy(ShippingFeeTiers.flat(FEE), 12); // 목표 이상이어도 판매 중단이면 FAILED
+        assertThat(open.failForDiscontinued()).isTrue();
+        assertThat(open.getStatus()).isEqualTo(GroupBuyStatus.FAILED);
+        assertThat(open.getFinalShippingFee()).isNull();
+        assertThat(open.failForDiscontinued()).isFalse();
+
+        GroupBuy success = groupBuy(ShippingFeeTiers.flat(FEE), 12);
+        success.close();
+        assertThat(success.failForDiscontinued()).isFalse();
+        assertThat(success.getStatus()).isEqualTo(GroupBuyStatus.SUCCESS);
+        assertThat(success.getFinalShippingFee()).isEqualTo(FEE);
+    }
+
     static GroupBuy groupBuy(ShippingFeeTiers tiers, int participants) {
         LocalDateTime now = LocalDateTime.of(2026, 12, 15, 12, 0);
         GroupBuy groupBuy = GroupBuy.create(null, "일본", 42_400, 120_000, 25_000, tiers, 10, 30, 3,

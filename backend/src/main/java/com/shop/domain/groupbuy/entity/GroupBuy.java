@@ -283,6 +283,18 @@ public class GroupBuy {
         }
     }
 
+    /**
+     * 판매 중단(외부에서 없어진 상품)으로 모집을 끝낸다. OPEN일 때만 FAILED로 바꾸고(확정 배송비 없음) true,
+     * 이미 끝났으면(SUCCESS·배송 중·FAILED) 그대로 두고 false. 참여자 환불은 기존 실패 환불 스케줄러가 한다.
+     */
+    public boolean failForDiscontinued() {
+        if (status != GroupBuyStatus.OPEN) {
+            return false;
+        }
+        this.status = GroupBuyStatus.FAILED;
+        return true;
+    }
+
     /** 배송 단계를 next로 바꿀 수 있는지: 목표 달성(SUCCESS)한 공동구매만, 바로 다음 단계로만 (건너뛰기·되돌리기 불가) */
     public boolean canChangeShippingStatusTo(ShippingStatus next) {
         return status == GroupBuyStatus.SUCCESS && next != null && next.isNextOf(shippingStatus);

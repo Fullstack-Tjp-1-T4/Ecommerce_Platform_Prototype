@@ -3,11 +3,13 @@ package com.shop.domain.groupbuy.repository;
 import com.shop.domain.groupbuy.autoopen.AutoOpenCandidate;
 import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -34,6 +36,12 @@ public interface GroupBuyRepository extends JpaRepository<GroupBuy, Long> {
 
     @Query("select g from GroupBuy g join fetch g.product where g.id = :groupBuyId")
     Optional<GroupBuy> findWithProductById(@Param("groupBuyId") Long groupBuyId);
+
+    /** 상품의 OPEN 공동구매를 잠그고 가져온다 (판매 중단 때 FAILED로 바꾸기 위해. 보통 0~1개) */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from GroupBuy g where g.product.id = :productId"
+            + " and g.status = com.shop.domain.groupbuy.entity.GroupBuyStatus.OPEN order by g.id")
+    List<GroupBuy> findOpenByProductIdForUpdate(@Param("productId") Long productId);
 
     /**
      * 공동구매 자동 오픈 대상: 자동 가져온 외부 상품(external_auto_import) 중 단종이 아니고 OPEN 공동구매가 없는 상품
