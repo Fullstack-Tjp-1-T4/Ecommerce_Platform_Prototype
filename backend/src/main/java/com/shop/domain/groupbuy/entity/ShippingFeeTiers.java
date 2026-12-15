@@ -16,7 +16,7 @@ public record ShippingFeeTiers(int tier1, int tier2, int tier3) {
         return new ShippingFeeTiers(fee, fee, fee);
     }
 
-    /** 세 구간 배송비가 모두 같은지 (열 때 고정한 배송비: 자동 오픈·추천값) */
+    /** 세 구간 배송비가 모두 같은지 (관리자가 한 가지 배송비로 등록한 경우) */
     public boolean isFlat() {
         return tier1 == tier2 && tier2 == tier3;
     }

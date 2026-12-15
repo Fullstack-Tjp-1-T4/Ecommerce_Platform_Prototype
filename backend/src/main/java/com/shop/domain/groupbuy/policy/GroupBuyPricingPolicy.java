@@ -1,5 +1,6 @@
 package com.shop.domain.groupbuy.policy;
 
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.product.entity.MediaFormat;
 import com.shop.domain.product.entity.MediaInfo;
 import java.math.BigDecimal;
@@ -14,9 +15,11 @@ import java.util.List;
  * 가격: 형식별 기본가 + (장수 - 1) x 1장당 가산. 박스세트면 장수 가산 없이 기본가 x 2.5.
  * 한정판·컬러면 그다음 x 1.1, 마지막에 100원 단위 반올림.
  * <p>
- * 배송비: 공동구매를 열 때 구간(목표 인원 10·20·30명)을 고르면 그 구간의 공동 배송 총액 ÷ 목표 인원이 1인 배송비다.
- * 1인 배송비는 열 때 고정(세 구간 배송비를 같은 값으로 저장)이라 마감 때 차액 환불이 생기지 않는다.
- * 관리자가 직접 입력하는 인원 구간별 배송비(#41)는 이 표와 상관없이 그대로 쓸 수 있다.
+ * 배송비: #41 인원 구간 방식으로 저장한다. 구간1 = 10명 총액 ÷ 10, 구간2 = 20명 총액 ÷ 20, 구간3 = 30명 총액 ÷ 30
+ * (예: LP 12,000 / 9,000 / 7,000). 참여할 때는 그때 인원 구간의 배송비를 내고, 목표 달성 마감 때 최종 인원 구간으로
+ * 확정 배송비가 정해져 더 낸 참여자는 차액을 환불받는다 (ShippingFeeTiers·GroupBuy·결제 쪽 기존 #41 동작 그대로).
+ * 구간 경계는 #41과 같다: 구간1 = 10명 미만, 구간2 = 10~19명, 구간3 = 20명 이상.
+ * 목표 인원·한정 수량은 고른 구간(10·20·30)으로 정한다. 관리자가 구간별 배송비를 직접 입력하는 등록도 그대로 쓸 수 있다.
  */
 public final class GroupBuyPricingPolicy {
 
@@ -93,16 +96,25 @@ public final class GroupBuyPricingPolicy {
         return Rate.of(format).totalShippingFees[tierIndex(tier)];
     }
 
-    /** 1인 배송비 = 구간 총액 ÷ 목표 인원 (표의 값은 모두 나누어떨어진다) */
+    /** 구간 총액 ÷ 그 구간 인원 (표의 값은 모두 나누어떨어진다) */
     public static int perPersonShippingFee(MediaFormat format, int tier) {
         return totalShippingFee(format, tier) / tier;
     }
 
-    /** 구간을 골랐을 때 공동구매 조건 전체 */
+    /**
+     * 형식의 인원 구간별 1인 배송비 (#41 방식으로 저장할 값).
+     * 구간1(10명 미만) = 10명 총액 ÷ 10, 구간2(10~19명) = 20명 총액 ÷ 20, 구간3(20명 이상) = 30명 총액 ÷ 30
+     */
+    public static ShippingFeeTiers shippingFeeTiers(MediaFormat format) {
+        return new ShippingFeeTiers(perPersonShippingFee(format, TIERS.get(0)),
+                perPersonShippingFee(format, TIERS.get(1)), perPersonShippingFee(format, TIERS.get(2)));
+    }
+
+    /** 구간을 골랐을 때 공동구매 조건 전체. 인원 구간별 배송비는 고른 구간과 상관없이 표의 세 값 */
     public static Terms terms(MediaInfo info, int tier) {
         MediaInfo media = info == null ? MediaInfo.UNKNOWN : info;
         return new Terms(itemPrice(media), soloShippingFee(media.format()), totalShippingFee(media.format(), tier),
-                perPersonShippingFee(media.format(), tier), tier, tier * MAX_COUNT_PER_TARGET, MAX_PER_MEMBER);
+                shippingFeeTiers(media.format()), tier, tier * MAX_COUNT_PER_TARGET, MAX_PER_MEMBER);
     }
 
     private static int tierIndex(int tier) {
@@ -118,13 +130,13 @@ public final class GroupBuyPricingPolicy {
      *
      * @param itemPrice            공동구매 가격
      * @param soloShippingFee      개별 배송비
-     * @param totalShippingFee     공동 배송 총액
-     * @param perPersonShippingFee 1인 배송비 (열 때 고정)
+     * @param totalShippingFee     고른 구간의 공동 배송 총액 (안내용)
+     * @param shippingFeeTiers     인원 구간별 1인 배송비 (#41 방식)
      * @param targetCount          목표 인원 (= 구간)
      * @param maxCount             한정 수량 (= 목표 x 3)
      * @param maxPerMember         1인당 최대 구매 수량
      */
-    public record Terms(int itemPrice, int soloShippingFee, int totalShippingFee, int perPersonShippingFee,
+    public record Terms(int itemPrice, int soloShippingFee, int totalShippingFee, ShippingFeeTiers shippingFeeTiers,
                         int targetCount, int maxCount, int maxPerMember) {
     }
 }

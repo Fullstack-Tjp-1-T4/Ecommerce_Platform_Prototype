@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.policy.GroupBuyPricingPolicy.Terms;
 import com.shop.domain.product.entity.MediaFormat;
 import com.shop.domain.product.entity.MediaInfo;
@@ -120,7 +121,20 @@ class GroupBuyPricingPolicyTest {
         }
         Terms twenty = GroupBuyPricingPolicy.terms(new MediaInfo(MediaFormat.CD, 1, false, false), 20);
         assertThat(twenty.totalShippingFee()).isEqualTo(90_000);
-        assertThat(twenty.perPersonShippingFee()).isEqualTo(4_500);
+        // 인원 구간별 배송비는 고른 구간과 상관없이 표의 세 값 (#41 방식)
+        assertThat(twenty.shippingFeeTiers()).isEqualTo(new ShippingFeeTiers(6_000, 4_500, 3_500));
+    }
+
+    @ParameterizedTest(name = "{0}: {1} / {2} / {3}")
+    @CsvSource({"VINYL, 12000, 9000, 7000", "CD, 6000, 4500, 3500", "CASSETTE, 5000, 3500, 3000",
+            "OTHER, 10000, 7500, 6000"})
+    @DisplayName("#41 구간 방식 세 값: 구간1 = 10명 총액÷10, 구간2 = 20명 총액÷20, 구간3 = 30명 총액÷30 (순서 검증 통과)")
+    void shippingFeeTiers(MediaFormat format, int tier1, int tier2, int tier3) {
+        ShippingFeeTiers tiers = GroupBuyPricingPolicy.shippingFeeTiers(format);
+
+        assertThat(tiers).isEqualTo(new ShippingFeeTiers(tier1, tier2, tier3));
+        assertThat(tiers.isValid()).isTrue();
+        assertThat(tiers.isFlat()).isFalse();
     }
 
     @Test

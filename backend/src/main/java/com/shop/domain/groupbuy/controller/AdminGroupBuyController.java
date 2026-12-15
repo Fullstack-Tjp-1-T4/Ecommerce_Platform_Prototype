@@ -60,7 +60,9 @@ public class AdminGroupBuyController {
             description = "구간(목표 인원 10·20·30명)을 고르면 상품 형식(LP·CD·카세트·그 외)·장수·한정·박스세트로 "
                     + "가격·배송비·인원·수량·기간을 계산해 돌려줍니다. 등록 화면을 미리 채우는 용도이고, "
                     + "그대로 또는 고쳐서 공동구매 등록 API로 보내면 됩니다.<br>"
-                    + "1인 배송비는 구간 총액 ÷ 목표 인원으로 고정이라 shippingFeeTier1~3이 모두 같습니다 (마감 때 차액 환불 없음). "
+                    + "배송비는 #41 인원 구간 방식입니다: shippingFeeTier1(10명 미만) = 10명 총액÷10, "
+                    + "shippingFeeTier2(10~19명) = 20명 총액÷20, shippingFeeTier3(20명 이상) = 30명 총액÷30. "
+                    + "인원이 늘어 구간이 내려가면 목표 달성 마감 때 더 낸 배송비를 차액 환불합니다. "
                     + "형식 정보가 없는 상품(직접 등록 등)은 그 외 형식 1장으로 계산합니다. 저장은 하지 않습니다.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),

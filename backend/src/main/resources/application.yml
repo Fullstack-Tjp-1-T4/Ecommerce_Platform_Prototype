@@ -118,7 +118,7 @@ app:
     gone-after-not-found: 2
   group-buy-auto-open:
     # 공동구매 자동 오픈 (GroupBuyAutoOpenScheduler, 백엔드B). 자동 가져온 외부 상품에 OPEN 공동구매가 없으면 기본값으로 연다
-    # (10명 구간, 가격·배송비는 GroupBuyPricingPolicy). 외부 API는 부르지 않는다. 기본 꺼짐, .env에서 true로 켠다
+    # (목표 10명·한정 30개, 배송비는 #41 인원 구간 방식, 표는 GroupBuyPricingPolicy). 외부 API는 부르지 않는다. 기본 꺼짐, .env에서 true로 켠다
     # 형식 정보가 없는 상품(이 기능 전에 가져온 상품)은 건너뛰고, external-product-refresh가 형식 정보를 채우면 그다음 실행에서 연다
     enabled: ${GROUP_BUY_AUTO_OPEN_ENABLED:false}
     # 서버 시작 7분 뒤 1번(자동 가져오기 5분 뒤 첫 실행 다음), 그 뒤 10분마다. 한 번에 최대 20개 상품

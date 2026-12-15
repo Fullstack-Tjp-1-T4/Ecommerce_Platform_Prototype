@@ -132,11 +132,12 @@ class AutoOpenAfterRefreshIntegrationTest {
         assertThat(groupBuy.get("total_shipping_fee")).isEqualTo(120_000);
         assertThat(groupBuy.get("solo_shipping_fee")).isEqualTo(25_000);
         assertThat(groupBuy.get("shipping_fee_tier1")).isEqualTo(12_000);
-        assertThat(groupBuy.get("shipping_fee_tier3")).isEqualTo(12_000);
+        assertThat(groupBuy.get("shipping_fee_tier2")).isEqualTo(9_000);
+        assertThat(groupBuy.get("shipping_fee_tier3")).isEqualTo(7_000);
     }
 
     @Test
-    @DisplayName("갱신으로 채운 형식이 CD 박스세트(컬러)면 박스·한정 규칙대로: 29,900 x 2.5 x 1.1 = 82,225 → 82,200원, 1인 배송비 6,000원")
+    @DisplayName("갱신으로 채운 형식이 CD 박스세트(컬러)면 박스·한정 규칙대로: 29,900 x 2.5 x 1.1 = 82,225 → 82,200원, CD 배송비 6,000 / 4,500 / 3,500")
     void boxSetPriceAfterRefresh() {
         formats.put(base + 1, "[{\"name\":\"Box Set\",\"qty\":\"1\"},"
                 + "{\"name\":\"CD\",\"qty\":\"4\",\"descriptions\":[\"Album\"],\"text\":\"Clear\"}]");
@@ -150,6 +151,8 @@ class AutoOpenAfterRefreshIntegrationTest {
         assertThat(groupBuy.get("item_price")).isEqualTo(82_200);
         assertThat(groupBuy.get("total_shipping_fee")).isEqualTo(60_000);
         assertThat(groupBuy.get("shipping_fee_tier1")).isEqualTo(6_000);
+        assertThat(groupBuy.get("shipping_fee_tier2")).isEqualTo(4_500);
+        assertThat(groupBuy.get("shipping_fee_tier3")).isEqualTo(3_500);
     }
 
     @Test
