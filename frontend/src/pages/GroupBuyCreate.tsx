@@ -5,19 +5,26 @@ import useIsMobile from "../hooks/useIsMobile";
 import { ApiError, ERROR_CODE, getErrorMessage, isAbortError } from "../api/client";
 import {
     createGroupBuy,
+    fetchGroupBuySuggestion,
     fetchProductOptions,
     GROUP_BUY_CREATE_ERRORS,
+    GROUP_BUY_SUGGESTION_TIERS,
     maxAllowedPerMember,
+    MEDIA_FORMAT_LABEL,
     type GroupBuyCreateRequest,
+    type GroupBuySuggestion,
+    type GroupBuySuggestionTier,
     type ProductSummary,
 } from "../api/products";
 
-// 관리자 공동구매 등록 화면 (/admin/group-buys, ?productId=로 상품을 미리 고를 수 있음)
+// 관리자 공동구매 등록 화면 (/admin/group-buys, ?productId=로 상품을, ?originCountry=로 원산지를 미리 채울 수 있음)
 // POST /api/admin/group-buys → 201, data = groupBuyId → 그 공동구매 상세(/group-buys/{id})로 이동
 // 화면에서 먼저 확인하는 것 (최종 확인은 백엔드):
 //   목표 인원 ≤ 한정 수량(GROUP_BUY_003) · 1 ≤ 1인당 최대 ≤ floor(한정 수량 ÷ 목표 인원)(GROUP_BUY_006)
 //   구간 배송비 10명 미만 ≥ 10~19명 ≥ 20명 이상(GROUP_BUY_008) · 종료 > 시작, 종료 > 지금(GROUP_BUY_002)
 // 같은 상품에 모집 중인 공동구매가 있으면 409 GROUP_BUY_005 (위쪽 안내)
+// 추천값: 상품과 구간(목표 인원 10·20·30명)을 고르고 [추천값으로 채우기]
+//   → GET /api/admin/group-buys/suggestion 결과로 원산지 외 모든 칸을 채움 (저장 안 함, 고쳐서 등록 가능)
 
 type FieldKey =
     | "productId" | "originCountry" | "itemPrice" | "totalShippingFee" | "soloShippingFee"
@@ -38,6 +45,36 @@ const inputClass =
 const isInt = (v: string) => /^\d+$/.test(v.trim());
 // datetime-local 값 "2026-12-10T09:00" → 백엔드 LocalDateTime "2026-12-10T09:00:00"
 const toLocalDateTime = (v: string) => (v.length === 16 ? `${v}:00` : v);
+// 백엔드 LocalDateTime "2026-12-15T10:00:00(.123)" → datetime-local 값 "2026-12-15T10:00"
+const toInputDateTime = (v: string) => v.slice(0, 16);
+
+// 추천값 → 입력칸 (원산지는 추천값에 없어서 그대로 둠)
+function suggestionToForm(s: GroupBuySuggestion): Omit<Form, "productId" | "originCountry"> {
+    return {
+        itemPrice: String(s.itemPrice),
+        totalShippingFee: String(s.totalShippingFee),
+        soloShippingFee: String(s.soloShippingFee),
+        shippingFeeTier1: String(s.shippingFeeTier1),
+        shippingFeeTier2: String(s.shippingFeeTier2),
+        shippingFeeTier3: String(s.shippingFeeTier3),
+        targetCount: String(s.targetCount),
+        maxCount: String(s.maxCount),
+        maxPerMember: String(s.maxPerMember),
+        startAt: toInputDateTime(s.startAt),
+        endAt: toInputDateTime(s.endAt),
+    };
+}
+
+// "LP 2장 · 한정 · 박스세트"
+function suggestionBasis(s: GroupBuySuggestion) {
+    return [
+        `${MEDIA_FORMAT_LABEL[s.mediaFormat] ?? s.mediaFormat} ${s.mediaQuantity}장`,
+        s.limited ? "한정" : "",
+        s.boxSet ? "박스세트" : "",
+    ]
+        .filter(Boolean)
+        .join(" · ");
+}
 
 // COMMON_001 message "itemPrice: 상품 가격을 입력해 주세요. / targetCount: …" → 칸별 이유
 function parseFieldErrors(message: string): FieldErrors {
@@ -53,7 +90,12 @@ export default function GroupBuyCreate() {
     const isMobile = useIsMobile();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
-    const [form, setForm] = useState<Form>({ ...EMPTY, productId: searchParams.get("productId") ?? "" });
+    const [form, setForm] = useState<Form>({
+        ...EMPTY,
+        productId: searchParams.get("productId") ?? "",
+        // 외부 상품 가져오기 화면에서 넘어오면 가져오기 응답의 originCountry로 미리 채움
+        originCountry: searchParams.get("originCountry") ?? "",
+    });
     const [errors, setErrors] = useState<FieldErrors>({});
     const [formError, setFormError] = useState("");
     const [submitting, setSubmitting] = useState(false);
@@ -81,6 +123,38 @@ export default function GroupBuyCreate() {
 
     const selected = products.find((p) => String(p.productId) === form.productId);
     const hasOpen = selected?.groupBuy?.status === "OPEN";
+
+    // ---------------- 추천값 ----------------
+    const [tier, setTier] = useState<GroupBuySuggestionTier>(10);
+    const [suggesting, setSuggesting] = useState(false);
+    const [suggestion, setSuggestion] = useState<GroupBuySuggestion | null>(null);
+    const [suggestionError, setSuggestionError] = useState("");
+
+    const changeProduct = (productId: string) => {
+        set("productId")(productId);
+        // 다른 상품의 추천 근거가 남지 않게
+        setSuggestion(null);
+        setSuggestionError("");
+    };
+
+    const applySuggestion = async () => {
+        if (!form.productId || suggesting) return;
+        setSuggesting(true);
+        setSuggestionError("");
+        try {
+            const s = await fetchGroupBuySuggestion(Number(form.productId), tier);
+            // 응답이 오기 전에 상품을 바꿨으면 버림
+            setForm((f) => (f.productId === String(s.productId) ? { ...f, ...suggestionToForm(s) } : f));
+            setSuggestion(s);
+            // 채운 칸의 이전 오류는 지움 (원산지·상품 오류는 그대로)
+            setErrors((e) => ({ productId: e.productId, originCountry: e.originCountry }));
+        } catch (err) {
+            setSuggestion(null);
+            setSuggestionError(getErrorMessage(err, GROUP_BUY_CREATE_ERRORS));
+        } finally {
+            setSuggesting(false);
+        }
+    };
 
     const validate = (): FieldErrors => {
         const e: FieldErrors = {};
@@ -212,7 +286,7 @@ export default function GroupBuyCreate() {
                 )}
 
                 <Field label="상품" htmlFor="gbc-productId" required error={errors.productId}>
-                    <select id="gbc-productId" className={inputClass} value={form.productId} onChange={(e) => set("productId")(e.target.value)}>
+                    <select id="gbc-productId" className={inputClass} value={form.productId} onChange={(e) => changeProduct(e.target.value)}>
                         <option value="">상품 선택</option>
                         {/* ?productId=로 왔는데 목록(최신 100개)에 없는 상품도 고른 상태로 보이게 */}
                         {form.productId && !selected && <option value={form.productId}>상품 #{form.productId}</option>}
@@ -230,6 +304,54 @@ export default function GroupBuyCreate() {
                         </p>
                     )}
                 </Field>
+
+                {/* 추천값: 구간(= 목표 인원)을 고르면 상품 형식·장수·한정·박스세트로 계산한 값으로 아래 칸을 채움 */}
+                <section className="rounded-lg border border-line bg-surface p-4" aria-labelledby="gbc-suggestion-title">
+                    <p id="gbc-suggestion-title" className="text-sm font-bold">
+                        추천값으로 채우기
+                    </p>
+                    <p className="mt-1 text-xs text-muted">
+                        목표 인원 구간을 고르면 가격·배송비·인원·수량·기간을 계산해 채워요. 원산지는 직접 입력하고, 채운 값은 고쳐서 등록할 수 있어요.
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <div role="radiogroup" aria-label="목표 인원 구간" className="flex gap-2">
+                            {GROUP_BUY_SUGGESTION_TIERS.map((t) => (
+                                <button
+                                    key={t}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={tier === t}
+                                    onClick={() => setTier(t)}
+                                    className={`h-9 px-4 rounded-full border text-sm cursor-pointer ${
+                                        tier === t ? "border-primary bg-primary text-white font-bold" : "border-line bg-white text-ink"
+                                    }`}
+                                >
+                                    {t}명
+                                </button>
+                            ))}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={applySuggestion}
+                            disabled={!form.productId || suggesting}
+                            className="h-9 px-4 rounded-lg border border-primary text-primary text-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                        >
+                            {suggesting ? "불러오는 중..." : "추천값으로 채우기"}
+                        </button>
+                    </div>
+                    {!form.productId && <p className="mt-2 text-xs text-muted">먼저 상품을 골라 주세요.</p>}
+                    {suggestionError && (
+                        <p role="alert" className="mt-2 text-xs text-[#b42318]">
+                            {suggestionError}
+                        </p>
+                    )}
+                    {suggestion && !suggestionError && (
+                        <p role="status" className="mt-2 text-xs text-ink">
+                            {suggestionBasis(suggestion)} 기준, 목표 {suggestion.tier}명으로 채웠어요.
+                            {suggestion.mediaFormat === "OTHER" && " (형식 정보가 없는 상품은 그 외 형식 1장으로 계산돼요.)"}
+                        </p>
+                    )}
+                </section>
 
                 <Field label="원산지 (구매 국가)" htmlFor="gbc-originCountry" required error={errors.originCountry}>
                     <input
@@ -268,8 +390,8 @@ export default function GroupBuyCreate() {
                         {(
                             [
                                 { key: "shippingFeeTier1", label: "10명 미만", placeholder: "12000" },
-                                { key: "shippingFeeTier2", label: "10~19명", placeholder: "9000" },
-                                { key: "shippingFeeTier3", label: "20명 이상", placeholder: "6000" },
+                                { key: "shippingFeeTier2", label: "10~19명", placeholder: "12000" },
+                                { key: "shippingFeeTier3", label: "20명 이상", placeholder: "9000" },
                             ] as const
                         ).map((t) => (
                             <div key={t.key}>

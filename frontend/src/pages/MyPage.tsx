@@ -14,6 +14,8 @@ import ReviewWrite from "../components/mypage/ReviewWrite";
 import AccountSettings from "../components/mypage/AccountSettings";
 import ShippingLookup from "../components/mypage/ShippingLookup";
 import Logout from "../components/mypage/Logout";
+import AdminMenu from "../components/mypage/AdminMenu";
+import { DISCOGS_DISCLAIMER } from "../api/external";
 
 // 마이페이지 기본 구성: 페이지 틀(PC 왼쪽 메뉴 / 모바일 목록), 프로필 카드, 절감액·건수 요약, 안내 문구
 // 메뉴별 내용은 components/mypage/ 컴포넌트로 나눠 작성
@@ -22,11 +24,13 @@ import Logout from "../components/mypage/Logout";
 //   참여 내역 ParticipationList
 //     [리뷰 작성]을 누르면 openReview(주문 상품 id)를 불러 주면 리뷰 작성 화면이 열림
 //   참여 내역·리뷰가 같이 쓰는 상태는 useMyOrders
+//   관리자 메뉴 AdminMenu: 내 정보 role이 ADMIN일 때만 (PC 왼쪽 메뉴 아래 / 모바일 "계정" 위)
 
 const user = {
   nickname: "사용자 닉네임",
   email: "user@example.com",
   address: "제주특별자치도",
+  role: "USER" as string, // 내 정보를 불러오면 USER / ADMIN
 };
 
 const menus = ["참여 내역", "계정 설정", "배송지 관리", "로그아웃"];
@@ -76,12 +80,14 @@ export default function MyPage() {
   useEffect(() => {
     const controller = new AbortController();
     fetchMyInfo(controller.signal)
-      .then((me) => setProfile((p) => ({ ...p, nickname: me.nickname, email: me.email })))
+      .then((me) => setProfile((p) => ({ ...p, nickname: me.nickname, email: me.email, role: me.role })))
       .catch(() => {
         // 계정 설정 화면에서 오류를 안내하므로 여기서는 무시
       });
     return () => controller.abort();
   }, []);
+
+  const isAdmin = profile.role === "ADMIN";
 
   // 요약 카드(참여한 공동구매·구매 확정): 리뷰 목록을 닫고 참여 내역을 해당 탭으로 보여줌
   const showParticipation = (t: (typeof tabs)[number]) => {
@@ -260,6 +266,8 @@ export default function MyPage() {
 
           {participation}
 
+          {isAdmin && <AdminMenu mobile />}
+
           <h2 className="m-mypage-title">계정</h2>
           <ul className="m-account">
             {mobileAccountMenus.map((m) => (
@@ -271,6 +279,9 @@ export default function MyPage() {
               </li>
             ))}
           </ul>
+
+          {/* 모바일은 푸터가 없어서 비제휴 고지를 마이페이지 맨 아래에 둠 (PC는 SiteFooter) */}
+          <p className="text-[11px] leading-relaxed text-muted">{DISCOGS_DISCLAIMER}</p>
         </main>
         <MobileTabBar active="my" />
       </div>
@@ -311,6 +322,7 @@ export default function MyPage() {
                 </button>
               ))}
             </nav>
+            {isAdmin && <AdminMenu />}
           </aside>
 
           <section className="mypage-main">

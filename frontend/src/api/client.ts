@@ -18,11 +18,13 @@ export function resolveImageUrl(url: string | null | undefined): string {
 export class ApiError extends Error {
     status: number;
     code: string;
-    constructor(status: number, code: string, message: string) {
+    data?: unknown; // 실패 응답의 data (예: 409 EXTERNAL_005 → { productId: 기존 상품 ID }), 없으면 undefined
+    constructor(status: number, code: string, message: string, data?: unknown) {
         super(message);
         this.name = "ApiError";
         this.status = status;
         this.code = code;
+        this.data = data;
     }
 }
 
@@ -55,6 +57,11 @@ export const ERROR_CODE = {
     NICKNAME_DUPLICATED: "MEMBER_003",             // 409 이미 사용 중인 닉네임
     PASSWORD_MISMATCH: "MEMBER_004",               // 400 현재 비밀번호 불일치
     ADMIN_CANNOT_WITHDRAW: "MEMBER_005",           // 400 관리자 계정은 탈퇴 불가
+    EXTERNAL_NOT_FOUND: "EXTERNAL_001",            // 404 외부 상품 없음·미리보기(가져오기) 대상 아님 (실물 형식·이미지가 있는 상품만)
+    EXTERNAL_TOO_MANY_REQUESTS: "EXTERNAL_002",    // 429 외부 API 요청 한도 초과 (분당 60회, 서버 전체 공유)
+    EXTERNAL_UPSTREAM_ERROR: "EXTERNAL_003",       // 502 외부 API 오류·응답 시간 초과
+    EXTERNAL_NOT_CONFIGURED: "EXTERNAL_004",       // 503 외부 API 설정 오류 (토큰 없음·잘못된 토큰·지원하지 않는 소스)
+    EXTERNAL_ALREADY_IMPORTED: "EXTERNAL_005",     // 409 이미 가져온 외부 상품 (data.productId = 기존 상품 ID)
 } as const;
 
 // 화면에 보여줄 안내 문구 (없는 코드는 백엔드 message를 그대로 사용)
@@ -85,6 +92,11 @@ const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.NICKNAME_DUPLICATED]: "이미 사용 중인 닉네임이에요.",
     [ERROR_CODE.PASSWORD_MISMATCH]: "현재 비밀번호가 일치하지 않아요.",
     [ERROR_CODE.ADMIN_CANNOT_WITHDRAW]: "관리자 계정은 탈퇴할 수 없어요.",
+    [ERROR_CODE.EXTERNAL_NOT_FOUND]: "외부 상품을 찾을 수 없거나 가져올 수 없는 상품이에요. (실물 음반·이미지가 있는 상품만)",
+    [ERROR_CODE.EXTERNAL_TOO_MANY_REQUESTS]: "외부 상품 검색 요청이 너무 많아요. 1분 뒤 다시 시도해 주세요.",
+    [ERROR_CODE.EXTERNAL_UPSTREAM_ERROR]: "외부 상품 서비스와 통신하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    [ERROR_CODE.EXTERNAL_NOT_CONFIGURED]: "외부 상품 서비스 설정 오류로 조회할 수 없어요. (서버 DISCOGS_TOKEN 확인)",
+    [ERROR_CODE.EXTERNAL_ALREADY_IMPORTED]: "이미 가져온 외부 상품이에요.",
     // COMMON_001은 백엔드 message에 "필드: 이유"가 담겨 오므로 그대로 보여줌
 };
 
@@ -164,6 +176,21 @@ export function getMyMemberId(): number | null {
     }
 }
 
+// 관리자 토큰인지: 토큰(JWT)의 role이 ADMIN이고 아직 만료 전이면 true
+// 관리자 전용 버튼(상품 관리 등)을 보여 줄지만 정함 (실제 권한 확인은 백엔드가 함, 만료면 버튼을 숨김)
+// mock 모드에서 토큰이 없으면 관리자 화면을 둘러볼 수 있게 true
+export function isAdminSession(): boolean {
+    const token = getAccessToken();
+    if (!token) return USE_MOCK;
+    try {
+        const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const { role, exp } = JSON.parse(atob(payload)) as { role?: string; exp?: number };
+        return role === "ADMIN" && (exp === undefined || exp * 1000 > Date.now());
+    } catch {
+        return false;
+    }
+}
+
 export function isAbortError(error: unknown) {
     return error instanceof DOMException && error.name === "AbortError";
 }
@@ -199,7 +226,7 @@ export async function apiGet<T>(path: string, params: QueryParams = {}, signal?:
 
     // HTTP 에러이거나, 200이어도 success=false 면 실패로 처리
     if (!res.ok || !body || body.success === false) {
-        throw new ApiError(res.status, body?.code ?? "", body?.message ?? `요청에 실패했어요. (${res.status})`);
+        throw new ApiError(res.status, body?.code ?? "", body?.message ?? `요청에 실패했어요. (${res.status})`, body?.data ?? undefined);
     }
     return body.data as T;
 }
@@ -219,7 +246,7 @@ async function apiSend<T>(method: "POST" | "PATCH" | "DELETE", path: string, bod
     });
     const json = (await res.json().catch(() => null)) as Partial<ApiResponse<T>> | null;
     if (!res.ok || !json || json.success === false) {
-        throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`);
+        throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`, json?.data ?? undefined);
     }
     return json.data as T;
 }
@@ -235,7 +262,7 @@ export async function apiPostForm<T>(path: string, form: FormData, signal?: Abor
     });
     const json = (await res.json().catch(() => null)) as Partial<ApiResponse<T>> | null;
     if (!res.ok || !json || json.success === false) {
-        throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`);
+        throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`, json?.data ?? undefined);
     }
     return json.data as T;
 }
