@@ -44,10 +44,12 @@ export const ERROR_CODE = {
     REVIEW_DUPLICATED: "REVIEW_002",               // 409 같은 주문 상품으로 이미 리뷰를 씀
     REVIEW_NOT_ALLOWED: "REVIEW_003",              // 400 구매 확정한 본인 주문 상품이 아님
     INVALID_INPUT: "COMMON_001",                   // 400 입력값 오류 (message에 이유가 옴)
+    LOGIN_FAILED: "AUTH_001",                      // 401 이메일·비밀번호 불일치 (없는 계정·탈퇴 회원도 같은 코드)
     TOKEN_EXPIRED: "AUTH_002",                     // 401 토큰 만료
     TOKEN_INVALID: "AUTH_003",                     // 401 유효하지 않은 토큰
     ACCESS_DENIED: "AUTH_004",                     // 403 권한 없음 (리뷰는 일반 회원만, 상품 등록은 관리자만)
     LOGIN_REQUIRED: "AUTH_005",                    // 401 토큰 없음
+    TOO_MANY_LOGIN_ATTEMPTS: "AUTH_006",           // 429 같은 이메일로 5번 연속 실패 → 10분 동안 로그인 차단
     PRODUCT_NOT_FOUND: "PRODUCT_001",              // 404 상품 없음
     UNSUPPORTED_IMAGE_TYPE: "PRODUCT_002",         // 400 지원하지 않는 이미지 형식 (jpg·jpeg·png·webp만)
     IMAGE_SIZE_EXCEEDED: "PRODUCT_003",            // 400 이미지 크기 초과 (장당 5MB)
@@ -81,6 +83,8 @@ const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.TOKEN_EXPIRED]: "로그인이 만료됐어요. 다시 로그인해 주세요.",
     [ERROR_CODE.TOKEN_INVALID]: "로그인 정보가 올바르지 않아요. 다시 로그인해 주세요.",
     [ERROR_CODE.LOGIN_REQUIRED]: "로그인이 필요해요.",
+    [ERROR_CODE.LOGIN_FAILED]: "이메일 또는 비밀번호가 맞지 않아요.",
+    [ERROR_CODE.TOO_MANY_LOGIN_ATTEMPTS]: "로그인을 5번 연속 실패해 10분 동안 로그인할 수 없어요. 잠시 후 다시 시도해 주세요.",
     // 화면마다 뜻이 달라서 기본은 일반 문구 (리뷰: REVIEW_ERRORS, 상품 등록·수정: PRODUCT_CREATE/UPDATED_ERRORS)
     [ERROR_CODE.ACCESS_DENIED]: "권한이 없어요.",
     [ERROR_CODE.PRODUCT_NOT_FOUND]: "상품을 찾을 수 없어요.",
@@ -107,6 +111,7 @@ const STATUS_MESSAGES: Record<number, string> = {
     403: "권한이 없어요.",
     404: "대상을 찾을 수 없어요.",
     409: "이미 처리된 요청이에요.",
+    429: "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.",
 };
 
 // COMMON_001 message: 칸마다 "필드: 이유"를 " / "로 이어 붙임 (백엔드 GlobalExceptionHandler.FIELD_ERROR_DELIMITER)
@@ -147,7 +152,7 @@ export function getErrorMessage(error: unknown, overrides: Record<string, string
 }
 
 // 로그인 토큰 (Authorization: Bearer xxx)
-// ※ 로그인 화면이 아직 없어서, 로그인 기능을 만들 때 localStorage "accessToken"에 저장하면 자동으로 붙음
+// 로그인(Login 화면)·소셜 로그인 뒤 localStorage "accessToken"·"refreshToken"에 저장하면 요청에 자동으로 붙음
 const TOKEN_KEY = "accessToken";
 export function getAccessToken(): string | null {
     try {
@@ -200,6 +205,18 @@ type QueryParams = Record<string, string | number | boolean | undefined | null>;
 // 로그아웃·비밀번호 변경·탈퇴 뒤: 두 토큰 모두 삭제 (frontend-auth-guide 5장)
 // 지운 뒤 AUTH_CHANGED_EVENT를 보내 상단 메뉴의 로그인 표시(useIsLoggedIn)를 바로 바꿈
 export const AUTH_CHANGED_EVENT = "auth-changed";
+// 로그인 성공 뒤: 두 토큰 저장 + AUTH_CHANGED_EVENT로 상단 메뉴의 로그인 표시를 바로 바꿈
+export function saveTokens(accessToken: string, refreshToken: string) {
+    localStorage.setItem(TOKEN_KEY, accessToken);
+    localStorage.setItem("refreshToken", refreshToken);
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+}
+
+// 로그인이 필요하다는 응답인지 (토큰 없음·만료·잘못된 토큰 → 로그인 화면으로 보냄)
+export function isLoginRequiredError(error: unknown): boolean {
+    return error instanceof ApiError && error.status === 401;
+}
+
 export function clearTokens() {
     try {
         localStorage.removeItem(TOKEN_KEY);
