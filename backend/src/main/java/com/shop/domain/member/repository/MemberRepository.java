@@ -1,5 +1,6 @@
 package com.shop.domain.member.repository;
 
+import com.shop.domain.member.entity.AuthProvider;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.entity.Role;
 import java.util.Optional;
@@ -12,6 +13,9 @@ import org.springframework.data.repository.query.Param;
 public interface MemberRepository extends JpaRepository<Member, Long> {
 
     Optional<Member> findByEmail(String email);
+
+    /** 소셜 회원 찾기 (provider + 소셜 계정 고유 ID) */
+    Optional<Member> findByProviderAndProviderId(AuthProvider provider, String providerId);
 
     boolean existsByEmail(String email);
 

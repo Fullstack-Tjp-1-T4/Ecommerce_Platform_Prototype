@@ -1,4 +1,5 @@
-import { apiPost, clearTokens, USE_MOCK } from "./client";
+import { apiPost, clearTokens, saveTokens, USE_MOCK } from "./client";
+import { safeRedirectPath } from "./auth";
 
 // 카카오·구글로 시작하기 (OAuth 인가 코드 방식)
 //   1) startSocialLogin: 카카오/구글 로그인 화면으로 이동
@@ -39,14 +40,26 @@ export function redirectUri(provider: SocialProvider) {
 
 // state: 내가 시작한 로그인이 맞는지 돌아왔을 때 확인하는 임의 값 (CSRF 방지)
 const stateKey = (provider: SocialProvider) => `oauthState:${provider}`;
+// 로그인 뒤 돌아갈 우리 사이트 주소 (구글을 다녀오면 화면 state가 사라지므로 sessionStorage에 보관)
+const redirectKey = (provider: SocialProvider) => `oauthRedirect:${provider}`;
 
-export function startSocialLogin(provider: SocialProvider) {
+// 콜백 화면에서 한 번만 꺼내 씀. 사이트 안 주소가 아니면 null
+export function takeSocialRedirect(provider: SocialProvider): string | null {
+    const saved = sessionStorage.getItem(redirectKey(provider));
+    sessionStorage.removeItem(redirectKey(provider));
+    return safeRedirectPath(saved);
+}
+
+export function startSocialLogin(provider: SocialProvider, redirect?: string | null) {
     const clientId = clientIds[provider];
     if (!clientId) {
         throw new SocialLoginError(`${providerLabel[provider]} 로그인은 아직 준비 중이에요.`);
     }
     const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
     sessionStorage.setItem(stateKey(provider), state);
+    const safeRedirect = safeRedirectPath(redirect);
+    if (safeRedirect) sessionStorage.setItem(redirectKey(provider), safeRedirect);
+    else sessionStorage.removeItem(redirectKey(provider));
 
     const params = new URLSearchParams({
         client_id: clientId,
@@ -78,8 +91,7 @@ async function exchange(provider: SocialProvider, query: URLSearchParams): Promi
     }
     clearTokens(); // 예전(만료된) 토큰이 요청에 같이 붙지 않게
     const tokens = await apiPost<TokenResponse>(`/api/auth/social/${provider}`, { code, redirectUri: redirectUri(provider) });
-    localStorage.setItem("accessToken", tokens.accessToken);
-    localStorage.setItem("refreshToken", tokens.refreshToken);
+    saveTokens(tokens.accessToken, tokens.refreshToken); // 저장 + 상단 메뉴 로그인 표시 바로 바꿈
 }
 
 // code·state는 한 번만 쓸 수 있음 → 같은 주소로 두 번 불려도(StrictMode) 요청은 한 번만

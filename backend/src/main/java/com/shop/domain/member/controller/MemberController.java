@@ -105,7 +105,7 @@ public class MemberController {
     })
     @DeleteMapping("/me")
     public ApiResponse<Void> withdraw(@AuthenticationPrincipal Long memberId,
-                                      @Valid @RequestBody WithdrawRequest request,
+                                      @Valid @RequestBody(required = false) WithdrawRequest request,
                                       HttpServletRequest httpRequest) {
         memberService.withdraw(memberId, request, JwtProvider.resolveToken(httpRequest));
         return ApiResponse.success();

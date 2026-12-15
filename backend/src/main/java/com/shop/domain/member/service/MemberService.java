@@ -61,13 +61,16 @@ public class MemberService {
     }
 
     /**
-     * 비밀번호 변경. 현재 비밀번호가 틀리면 MEMBER_004.
+     * 비밀번호 변경. 소셜 로그인 회원은 MEMBER_006, 현재 비밀번호가 틀리면 MEMBER_004.
      * 바꾼 뒤 Refresh Token을 지워서 다른 기기에서는 다시 로그인하게 한다.
      * (지금 쓰는 Access Token은 만료될 때까지 그대로 쓸 수 있다)
      */
     @Transactional
     public void changePassword(Long memberId, PasswordChangeRequest request) {
         Member member = findMember(memberId);
+        if (member.isSocial()) {
+            throw new CustomException(MemberErrorCode.SOCIAL_PASSWORD_NOT_SUPPORTED);
+        }
         if (!passwordEncoder.matches(request.currentPassword(), member.getPassword())) {
             throw new CustomException(MemberErrorCode.PASSWORD_MISMATCH);
         }
@@ -77,7 +80,7 @@ public class MemberService {
 
     /**
      * 회원 탈퇴 (한 트랜잭션).
-     * 1. 비밀번호 확인 (틀리면 MEMBER_004), 관리자면 MEMBER_005
+     * 1. 비밀번호 확인 (없거나 틀리면 MEMBER_004, 소셜 로그인 회원은 확인하지 않음), 관리자면 MEMBER_005
      * 2. 다른 도메인의 탈퇴 전 검사(MemberWithdrawalValidator)를 모두 호출. 하나라도 예외를 던지면 중단
      * 3. soft delete + 개인정보 비우기 (Member.withdraw)
      * 4. 로그아웃과 같은 방식으로 Refresh Token 삭제 + 지금 Access Token 블랙리스트 등록
@@ -88,7 +91,9 @@ public class MemberService {
     @Transactional
     public void withdraw(Long memberId, WithdrawRequest request, String accessToken) {
         Member member = findMember(memberId);
-        if (!passwordEncoder.matches(request.password(), member.getPassword())) {
+        String password = request == null ? null : request.password();
+        if (!member.isSocial()
+                && (password == null || password.isBlank() || !passwordEncoder.matches(password, member.getPassword()))) {
             throw new CustomException(MemberErrorCode.PASSWORD_MISMATCH);
         }
         if (member.getRole() == Role.ADMIN) {

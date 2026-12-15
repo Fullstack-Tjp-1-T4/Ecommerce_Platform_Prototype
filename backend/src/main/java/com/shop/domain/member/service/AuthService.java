@@ -91,7 +91,8 @@ public class AuthService {
         }
     }
 
-    private TokenResponse issueTokens(Member member) {
+    /** Access·Refresh Token 발급 (일반 로그인·소셜 로그인 공통) */
+    public TokenResponse issueTokens(Member member) {
         String accessToken = jwtProvider.createAccessToken(member.getId(), member.getRole());
         String refreshToken = jwtProvider.createRefreshToken(member.getId());
         tokenStore.saveRefreshToken(member.getId(), refreshToken, jwtProvider.getRefreshTokenValidity());
