@@ -1,39 +1,36 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import OrderItemImage from '../components/OrderItemImage';
+import { readCart, saveCart, type CartItem } from './cartStorage';
 import './CartPage.css';
 
-type CartItem = {
-  id: number;
-  name: string;
-  price: number;
-  quantity: number;
-  image?: string;
-};
-
-// TODO: 실제 장바구니 API 데이터로 교체
-const initialItems: CartItem[] = [
-  { id: 1, name: '치이카와 ChiiPla 가르마와 자전거', price: 20000, quantity: 1, image: '/product.jpg' },
-  { id: 2, name: '치이카와 ChiiPla 가르마와 자전거', price: 20000, quantity: 1, image: '/product.jpg' },
-];
-
+// 한 번에 고를 수 있는 최대 수량 (상품의 1인 최대·남은 수량이 더 작으면 그 값)
 const MAX_QUANTITY = 10;
+
+// 이미 담은 수량이 최대보다 많으면 그 수량까지는 보여줌
+const quantityLimit = (item: CartItem) => Math.max(Math.min(item.maxQuantity, MAX_QUANTITY), item.quantity);
 
 const formatPrice = (value: number) => `${value.toLocaleString('ko-KR')}원`;
 
 export default function CartPage() {
   const navigate = useNavigate();
-  const [items, setItems] = useState<CartItem[]>(initialItems);
+  const [items, setItems] = useState<CartItem[]>(readCart);
+
+  // 화면과 저장된 장바구니를 같이 바꿈
+  const update = (next: CartItem[]) => {
+    setItems(next);
+    saveCart(next);
+  };
 
   const changeQuantity = (id: number, quantity: number) => {
-    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, quantity } : item)));
+    update(items.map((item) => (item.id === id ? { ...item, quantity } : item)));
   };
 
   const totalCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
   const handleCheckout = () => {
-    // 다음 단계: 주문 정보 입력 화면
-    // TODO: 장바구니 상품을 주문 화면에 넘기기 (지금은 주문 화면이 자기 샘플 데이터를 씀)
+    // 다음 단계: 주문 정보 입력 화면 (장바구니에 담긴 상품을 모두 주문)
     navigate('/checkout');
   };
 
@@ -58,25 +55,35 @@ export default function CartPage() {
 
                 <article className="cart-item">
                   <div className="cart-item-image">
-                    {item.image ? <img src={item.image} alt={item.name} /> : <span>이미지</span>}
+                    <OrderItemImage src={item.image} name={item.name} />
                   </div>
 
                   <div className="cart-item-info">
                     <p className="cart-item-name">{item.name}</p>
                     <p className="cart-item-price">{formatPrice(item.price * item.quantity)}</p>
-                    <label className="cart-item-qty">
-                      갯수
-                      <select
-                        value={item.quantity}
-                        onChange={(e) => changeQuantity(item.id, Number(e.target.value))}
+                    <div className="cart-item-actions">
+                      <label className="cart-item-qty">
+                        갯수
+                        <select
+                          value={item.quantity}
+                          onChange={(e) => changeQuantity(item.id, Number(e.target.value))}
+                        >
+                          {Array.from({ length: quantityLimit(item) }, (_, i) => i + 1).map((n) => (
+                            <option key={n} value={n}>
+                              {n}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        className="cart-item-remove"
+                        aria-label={`${item.name} 삭제`}
+                        onClick={() => update(items.filter((other) => other.id !== item.id))}
                       >
-                        {Array.from({ length: MAX_QUANTITY }, (_, i) => i + 1).map((n) => (
-                          <option key={n} value={n}>
-                            {n}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        삭제
+                      </button>
+                    </div>
                   </div>
                 </article>
               </div>

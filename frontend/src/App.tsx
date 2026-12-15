@@ -23,6 +23,7 @@ import CheckoutPage from "./pages/CheckoutPage";
 import OrderSummaryPage from "./pages/OrderSummaryPage";
 import PurchaseCompletePage from "./pages/PurchaseCompletePage";
 import GroupBuyDetail from "./pages/GroupBuyDetail";
+import SocialCallback from "./pages/SocialCallback";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SiteFooter from "./components/SiteFooter";
 import useIsMobile from "./hooks/useIsMobile";
@@ -55,6 +56,8 @@ function App() {
           <Route path="/payment/fail" element={<PaymentFail />} />
           {/* 새 화면 (로그인·아이디/비밀번호 찾기, 장바구니 → 주문 → 주문 요약 → 구매 완료) */}
           <Route path="/login-new" element={<Login />} />
+          {/* 카카오·구글 로그인 뒤 돌아오는 주소 */}
+          <Route path="/oauth/:provider/callback" element={<SocialCallback />} />
           <Route path="/find-id" element={<FindId />} />
           <Route path="/find-password" element={<FindPassword />} />
           <Route path="/cart-new" element={<CartPage />} />

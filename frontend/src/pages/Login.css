@@ -4,11 +4,12 @@
 .login-page {
   --blue: #2196f3;
   --blue-dark: #1a84d8;
-  --border: #5b8fe0;
-  --bg: #f7fafb;
+  --border: #6f95cf;
+  --bg: #f8fcfd;
   --text: #111;
-  --muted: #666;
+  --muted: #6b6363;
   min-height: 100vh;
+  padding-bottom: 60px;
   background: var(--bg);
   font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
   color: var(--text);
@@ -21,46 +22,55 @@
 }
 
 .login-page .login-wrap {
-  width: 600px;
+  width: 450px;
   max-width: calc(100% - 32px);
   margin: 0 auto;
-  padding-top: 40px;
+  padding-top: 47px;
 }
 
-/* 로고 */
+/* 로고 (누르면 메인 화면으로) */
 .login-page .logo {
   text-align: center;
   font-size: 44px;
   font-weight: 400;
   line-height: 1;
-  margin-bottom: 26px;
+  margin-bottom: 20px;
+}
+
+.login-page .logo a {
+  color: inherit;
+  text-decoration: none;
 }
 
 /* 파란 테두리 박스 */
 .login-page .login-box {
+  min-height: 450px;
+  padding: 36px 51px 48px 50px;
   border: 1px solid var(--blue);
-  border-radius: 20px;
-  padding: 146px 14px 92px 18px;
+  border-radius: 24px;
 }
 
-/* 입력칸 */
+/* 입력칸 + 카카오·구글 버튼 */
 .login-page .fields {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-right: 6px;
+  gap: 19px;
+}
+
+.login-page .fields input,
+.login-page .social-btn {
+  width: 100%;
+  height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 16px;
+  font-family: inherit;
+  color: var(--text);
 }
 
 .login-page .fields input {
-  width: 100%;
-  height: 70px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  padding: 0 10px;
   background: transparent;
-  font-size: 22px;
-  font-family: inherit;
-  color: var(--text);
   outline: none;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -74,12 +84,32 @@
   box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.15);
 }
 
-/* 로그인 상태 유지 */
+.login-page .social-btn {
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.2s;
+}
+
+.login-page .social-btn:hover {
+  filter: brightness(0.96);
+}
+
+.login-page .social-btn.kakao {
+  background: #ffe500;
+}
+
+.login-page .social-btn.google {
+  background: #e3f2fd;
+}
+
+/* 로그인 상태 유지 (켜면 파란 동그라미) */
 .login-page .keep-login {
-  display: inline-flex;
+  position: relative;
+  display: flex;
   align-items: center;
   gap: 13px;
-  margin-top: 40px;
+  width: fit-content;
+  margin-top: 18px;
   cursor: pointer;
   user-select: none;
 }
@@ -92,12 +122,11 @@
 }
 
 .login-page .keep-login .circle {
-  width: 49px;
-  height: 49px;
+  width: 21px;
+  height: 21px;
   border-radius: 50%;
   border: 2px solid var(--blue);
   background: transparent;
-  position: relative;
   transition: background 0.2s;
 }
 
@@ -105,52 +134,35 @@
   background: var(--blue);
 }
 
-.login-page .keep-login input:checked + .circle::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 45%;
-  width: 10px;
-  height: 18px;
-  border: solid #fff;
-  border-width: 0 3px 3px 0;
-  transform: translate(-50%, -50%) rotate(45deg);
-}
-
 .login-page .keep-login input:focus-visible + .circle {
   box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.3);
 }
 
 .login-page .keep-login .label-text {
-  font-size: 22px;
+  font-size: 16px;
 }
 
 /* 에러 메시지 */
 .login-page .error {
   color: #e53935;
-  font-size: 15px;
-  margin-top: 8px;
-}
-
-.login-page .error:empty {
-  display: none;
+  font-size: 14px;
+  margin-top: 10px;
 }
 
 /* 로그인 버튼 */
 .login-page .buttons {
   display: flex;
   justify-content: center;
-  padding-right: 4px;
   margin-top: 32px;
 }
 
 .login-page .btn {
-  height: 60px;
+  height: 43px;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--blue);
   color: #fff;
-  font-size: 30px;
+  font-size: 20px;
   font-family: inherit;
   cursor: pointer;
   transition: background 0.2s;
@@ -161,19 +173,19 @@
 }
 
 .login-page .btn-main {
-  width: 279px;
+  width: 200px;
 }
 
 /* 하단 링크 */
 .login-page .links {
   display: flex;
   justify-content: space-between;
-  padding: 8px 72px 0 70px;
+  margin-top: 25px;
 }
 
 .login-page .links a {
   color: var(--muted);
-  font-size: 16px;
+  font-size: 18px;
   text-decoration: none;
 }
 
@@ -185,22 +197,10 @@
 /* 모바일 대응 */
 @media (max-width: 520px) {
   .login-page .login-box {
-    padding: 60px 14px 50px;
+    min-height: 0;
+    padding: 32px 20px 40px;
   }
-  .login-page .fields input,
-  .login-page .keep-login .label-text {
-    font-size: 18px;
+  .login-page .links a {
+    font-size: 16px;
   }
-  .login-page .btn {
-    font-size: 24px;
-  }
-  .login-page .links {
-    padding: 8px 16px 0;
-  }
-}
-
-/* 로고 글자: 누르면 메인 화면으로 (글자 모양은 그대로) */
-.login-page .logo a {
-  color: inherit;
-  text-decoration: none;
 }
