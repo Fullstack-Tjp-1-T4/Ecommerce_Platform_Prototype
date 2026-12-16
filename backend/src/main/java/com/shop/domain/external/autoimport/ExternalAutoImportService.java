@@ -44,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 한 번 실행 흐름
  * <ol>
  *   <li>새로 저장할 수 = min(한 번 최대 5, 전체 상한 40 - 자동 가져온 상품 수). 0이면 외부 API를 부르지 않는다.</li>
- *   <li>"음반" 카테고리가 없으면 만든다.</li>
+ *   <li>"음반·미디어" 카테고리(EXTERNAL_AUTO_IMPORT_CATEGORY)가 없으면 만든다.</li>
  *   <li>키워드·형식·페이지를 돌려 가며 검색 → 이미 가져온 것은 빼고 → 상품 하나씩 저장한다.</li>
  *   <li>상품 하나 = 외부 상세 읽기(트랜잭션 밖) → [ExternalProductImportService 가져오기 + ProductImageService 커버 업로드
  *       + 자동 표시]를 한 트랜잭션으로. 중간에 실패하면 그 상품만 통째로 되돌리고 다음 상품으로 넘어간다.</li>

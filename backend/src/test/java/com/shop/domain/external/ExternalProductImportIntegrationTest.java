@@ -91,7 +91,7 @@ class ExternalProductImportIntegrationTest {
                 "홍길동", "구매자", "010-1234-5678"));
         adminToken = login("admin@test.com");
         userToken = login("user@test.com");
-        musicCategoryId = categoryRepository.save(Category.create("음반")).getId();
+        musicCategoryId = categoryRepository.save(Category.create("음반·미디어")).getId();
     }
 
     @AfterEach

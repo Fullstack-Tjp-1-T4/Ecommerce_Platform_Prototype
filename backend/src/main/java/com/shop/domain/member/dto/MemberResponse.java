@@ -1,5 +1,6 @@
 package com.shop.domain.member.dto;
 
+import com.shop.domain.member.entity.AuthProvider;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.entity.Role;
 import java.time.LocalDateTime;
@@ -11,6 +12,7 @@ public record MemberResponse(
         String nickname,
         String phone,
         Role role,
+        AuthProvider provider,
         boolean deleted,
         LocalDateTime createdAt
 ) {
@@ -22,6 +24,7 @@ public record MemberResponse(
                 member.getNickname(),
                 member.getPhone(),
                 member.getRole(),
+                member.getProvider(),
                 member.isDeleted(),
                 member.getCreatedAt()
         );

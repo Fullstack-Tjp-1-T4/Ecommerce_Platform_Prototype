@@ -31,3 +31,8 @@ app:
   external-product-refresh:
     # 테스트에서는 갱신을 끈다 (갱신 테스트만 필요한 곳에서 켠다)
     enabled: false
+  oauth:
+    google:
+      # 테스트에서는 .env의 실제 구글 키를 쓰지 않는다 (구글 로그인 테스트만 @TestPropertySource로 가짜 값을 넣고, 구글 API는 MockRestServiceServer로만 확인)
+      client-id: ""
+      client-secret: ""
