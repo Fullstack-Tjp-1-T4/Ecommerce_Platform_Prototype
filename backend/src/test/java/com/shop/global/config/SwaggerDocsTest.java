@@ -139,4 +139,29 @@ class SwaggerDocsTest {
                         .isNotNull()
                         .isNotEmpty()));
     }
+
+    @Test
+    @DisplayName("서버 주소는 상대 경로 \"/\" 하나 (운영 https 페이지에서 http://로 보내 막히지 않게)")
+    void serverUrlIsRelative() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode servers = objectMapper.readTree(body).get("servers");
+
+        assertThat(servers).hasSize(1);
+        assertThat(servers.get(0).get("url").asText()).isEqualTo("/");
+    }
+
+    @Test
+    @DisplayName("상품 이미지 삭제 API: DELETE, 관리자 자물쇠, 404에 PRODUCT_001·PRODUCT_004 설명")
+    void deleteImageDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode operation = objectMapper.readTree(body)
+                .at("/paths/~1api~1admin~1products~1{productId}~1images~1{imageId}/delete");
+
+        assertThat(operation.isMissingNode()).isFalse();
+        assertThat(operation.has("security")).as("전역 bearerAuth(자물쇠) 유지").isFalse();
+        assertThat(operation.at("/responses/404/description").asText()).contains("PRODUCT_001", "PRODUCT_004");
+        assertThat(operation.at("/responses/403/description").asText()).contains("AUTH_004");
+    }
 }

@@ -2,13 +2,16 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./Home.css";
 import "./ProductList.css"; // 상품 카드 그리드(product-grid) 스타일
+import "./shop.css";
 import PcHeader from "../components/PcHeader";
 import Step from "../components/Step";
 import Image from "../components/Image";
 import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
-import { fetchCategories, fetchProducts, toCardProps, type Category as CategoryItem, type ProductSummary } from "../api/products";
+import { ddayText, fetchCategories, fetchProducts, toCardProps, type Category as CategoryItem, type ProductSummary } from "../api/products";
 import { getErrorMessage } from "../api/client";
+import SafeImage from "../components/SafeImage";
+import { ArrowRight, Image as ImageIcon } from "lucide-react";
 
 // ---------------- 모바일 메인 (M1) ----------------
 const mobileSteps = [
@@ -50,7 +53,7 @@ function MobileHome() {
   }, []);
 
   return (
-    <div className="m-page">
+    <div className="m-page shop">
       <MobileHeader logo />
       <main className="m-home">
         <form
@@ -123,13 +126,50 @@ function MobileHome() {
   );
 }
 
+// PC 메인 히어로 오른쪽: 지금 모집률이 가장 높은 공동구매 1건 (실제 상품 사진·숫자)
+function FeaturedGroupBuy({ product }: { product: ProductSummary | undefined }) {
+  if (!product) return <div className="home-feature home-feature-empty" aria-hidden="true" />;
+  const card = toCardProps(product);
+  const g = product.groupBuy;
+  const percent = Math.min(Math.round(g?.achievementRate ?? 0), 100);
+  return (
+    <Link to={`/products/${product.productId}`} className="home-feature">
+      <div className="home-feature-media">
+        <SafeImage
+          src={card.image}
+          alt={product.name}
+          className="home-feature-img"
+          fallback={
+            <div className="home-feature-img home-feature-img-empty" role="img" aria-label="이미지 준비 중">
+              <ImageIcon size={40} strokeWidth={1.25} />
+            </div>
+          }
+        />
+      </div>
+      <div className="home-feature-body">
+        <p className="home-feature-label">모집률 1위</p>
+        <p className="home-feature-name">{product.name}</p>
+        {g && (
+          <>
+            <p className="home-feature-price">₩{g.itemPrice.toLocaleString()}</p>
+            <div className="home-feature-bar" aria-hidden="true">
+              <div style={{ width: `${percent}%` }} />
+            </div>
+            <p className="home-feature-meta">
+              <strong>{percent}%</strong> · {g.participantCount}/{g.targetCount}명 · {ddayText(g)}
+            </p>
+          </>
+        )}
+      </div>
+    </Link>
+  );
+}
 
-// PC 메인의 "모집 중인 공동구매" 목록
-function OpenGroupBuys() {
-  const { products, error } = useOpenProducts(10); // 한 줄 5개 × 2줄
+// PC 메인의 "모집 중인 공동구매" 목록 (히어로에 보여준 1건은 빼고)
+function OpenGroupBuys({ products, error }: { products: ProductSummary[] | null; error: unknown }) {
   if (error) return <p className="product-empty">{getErrorMessage(error)}</p>;
   if (products === null) return <p className="product-empty">불러오는 중이에요...</p>;
-  if (products.length === 0) return <p className="product-empty">상품이 없습니다</p>;
+  if (products.length === 0) return <p className="product-empty">지금 모집 중인 공동구매가 없어요.</p>;
   return (
     <ul className="product-grid">
       {products.map((p) => (
@@ -145,40 +185,69 @@ function OpenGroupBuys() {
 
 function Home() {
   const isMobile = useIsMobile();
-  const navigate = useNavigate();
   if (isMobile) return <MobileHome />;
+  return <PcHome />;
+}
+
+function PcHome() {
+  const navigate = useNavigate();
+  const { products, error } = useOpenProducts(11); // 히어로 1건 + 한 줄 5개 × 2줄
+  const featured = products?.[0];
+  const rest = products ? products.slice(1) : null;
   return (
-    <>
+    <div className="shop">
       <PcHeader />
 
-    {/* 헤더와 같은 가운데 폭(.site-container) 안에 모두 그림 → 세로선이 맞음 */}
-    <main className="site-container product-page">
-    <div className="banner-row">
-      <div className="main-box">
-        <div>
-          <h2 className="text-[26px] font-bold leading-snug">해외 한정판,</h2>
-          <h2 className="text-[26px] font-bold leading-snug">배송비는 함께 나눠요</h2>
-        </div>
-        <button type="button" className="main-btn" onClick={() => navigate("/products?groupBuyStatus=OPEN")}>공동구매 보기</button>
-      </div>
+      {/* 헤더와 같은 가운데 폭(.site-container) 안에 모두 그림 → 세로선이 맞음 */}
+      <main className="site-container product-page home">
+        <section className="home-hero" aria-labelledby="home-hero-title">
+          <div className="home-hero-text">
+            <h1 id="home-hero-title" className="home-hero-title">
+              해외 한정판,
+              <br />
+              배송비는 함께 나눠요
+            </h1>
+            <p className="home-hero-desc">
+              같은 상품을 원하는 사람이 모일수록 1인 배송비가 내려가요. 목표 인원이 모이지 않으면 결제 금액은 전액 환불돼요.
+            </p>
+            <div className="home-hero-actions">
+              <button type="button" className="shop-btn primary" onClick={() => navigate("/products?groupBuyStatus=OPEN")}>
+                공동구매 보기
+              </button>
+              <Link to="/products" className="shop-btn ghost">
+                전체 상품 보기
+              </Link>
+            </div>
+            <p className="home-hero-saved">
+              지금까지 참여자들이 아낀 배송비 <strong>₩1,480,000</strong>
+              <span aria-hidden="true">·</span>
+              평균 절감률 <strong>72%</strong>
+            </p>
+          </div>
+          <FeaturedGroupBuy product={featured} />
+        </section>
 
-      <div className="price-box">
-      <p className="text-xs text-gray-500">참여자들이 아낀 배송비</p>
-      <p className="text-[26px] font-bold text-green-700">￦1,480,000</p>
-      <p className="text-xs text-gray-500">평균 절감율 72%</p>
-      </div>
+        <section className="home-section" aria-labelledby="home-steps-title">
+          <h2 id="home-steps-title" className="home-section-title">
+            공동구매는 이렇게 진행돼요
+          </h2>
+          <Step />
+        </section>
+
+        <section className="home-section" aria-labelledby="home-open-title">
+          <div className="home-section-head">
+            <h2 id="home-open-title" className="home-section-title">
+              모집 중인 공동구매
+            </h2>
+            <Link to="/products?groupBuyStatus=OPEN" className="shop-link">
+              전체 보기
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+          <OpenGroupBuys products={rest} error={error} />
+        </section>
+      </main>
     </div>
-     
-     <div>
-      <Step />
-     </div>
-
-    <div className="mt-10">
-     <h2 className="mb-4 text-2xl font-extrabold text-ink">모집 중인 공동구매</h2>
-      <OpenGroupBuys />
-     </div>
-    </main>
-      </>
   );
 }
 

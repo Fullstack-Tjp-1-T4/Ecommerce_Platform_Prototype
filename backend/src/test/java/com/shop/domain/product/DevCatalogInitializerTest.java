@@ -20,6 +20,7 @@ import com.shop.domain.member.service.DevUserInitializer;
 import com.shop.domain.product.repository.ProductRepository;
 import com.shop.domain.product.service.DevCatalogInitializer;
 import com.shop.domain.product.service.ProductImageService;
+import com.shop.domain.product.support.ClassPathImageFile;
 import com.shop.global.file.FileStorageProperties;
 import com.shop.global.file.FileStorageService;
 import com.shop.support.MutableClock;
@@ -105,10 +106,7 @@ class DevCatalogInitializerTest {
         assertThat(count("product_image")).isEqualTo(33);
         assertThat(jdbcTemplate.queryForList("select thumbnail_url from product", String.class))
                 .hasSize(11)
-                .allSatisfy(url -> assertThat(url).matches("/uploads/products/\\d+/[0-9a-f-]{36}\\.(jpg|png)"));
-        // 썸네일(첫 장): 사진(jpg) 7개, 코드 생성 png 4개 (figure, game, shoes, sunscreen)
-        assertThat(jdbcTemplate.queryForList("select thumbnail_url from product", String.class))
-                .filteredOn(url -> url.endsWith(".png")).hasSize(4);
+                .allSatisfy(url -> assertThat(url).matches("/uploads/products/\\d+/[0-9a-f-]{36}\\.jpg"));
     }
 
     @Test
@@ -186,7 +184,7 @@ class DevCatalogInitializerTest {
     }
 
     @Test
-    @DisplayName("6. 예시 이미지: 상품 11개 모두 3장(순서 1~3), 썸네일은 첫 장, 파일 저장·GET 200(jpg는 image/jpeg, png는 image/png), 다시 실행해도 파일 그대로")
+    @DisplayName("6. 예시 이미지: 상품 11개 모두 3장(sort_order 1~3), 썸네일은 첫 장, 파일 저장·GET 200(image/jpeg), 다시 실행해도 파일 그대로")
     void sampleImages() throws Exception {
         seed();
 
@@ -205,13 +203,12 @@ class DevCatalogInitializerTest {
 
         List<String> urls = rows.stream().map(r -> (String) r.get("image_url")).toList();
         assertThat(urls).doesNotHaveDuplicates().allSatisfy(url -> assertThat(storedFile(url)).isRegularFile());
-        // 사진(jpg) 17장 + 코드 생성 이미지(png) 16장 (자리 목록은 SampleImageResourceTest.PNG_SLOTS)
-        assertThat(urls).filteredOn(url -> url.endsWith(".jpg")).hasSize(17);
-        assertThat(urls).filteredOn(url -> url.endsWith(".png")).hasSize(16);
+        // 33장 모두 AI 생성 사진(jpg)
+        assertThat(urls).hasSize(33).allSatisfy(url -> assertThat(url).endsWith(".jpg"));
         for (String url : urls) {
             mockMvc.perform(get(url))
                     .andExpect(status().isOk())
-                    .andExpect(header().string("Content-Type", url.endsWith(".jpg") ? "image/jpeg" : "image/png"))
+                    .andExpect(header().string("Content-Type", "image/jpeg"))
                     .andExpect(content().bytes(Files.readAllBytes(storedFile(url))));
         }
 
@@ -225,6 +222,53 @@ class DevCatalogInitializerTest {
         seed();
         assertThat(count("product_image")).isEqualTo(33);
         assertThat(countStoredFiles()).isEqualTo(filesBefore);
+    }
+
+    @Test
+    @DisplayName("6-1. 이미지 순서: 상품마다 ③ 사용 장면 → ① 대표 → ② 디테일, 썸네일(메인·목록 카드)은 ③ 사진, 상세 갤러리도 같은 순서")
+    void sampleImageOrderAndThumbnail() throws Exception {
+        seed();
+
+        assertThat(IMAGE_KEYS).hasSize(11);
+        IMAGE_KEYS.forEach((name, key) -> {
+            Long productId = jdbcTemplate.queryForObject(
+                    "select product_id from product where name = ?", Long.class, name);
+            List<String> urls = jdbcTemplate.queryForList(
+                    "select image_url from product_image where product_id = ? order by sort_order", String.class, productId);
+            String thumbnailUrl = jdbcTemplate.queryForObject(
+                    "select thumbnail_url from product where product_id = ?", String.class, productId);
+
+            assertThat(urls).as(name).hasSize(3);
+            assertThat(storedBytes(urls.get(0))).as(name + " 1번째 = ③ 사용 장면").isEqualTo(sampleBytes(key, 3));
+            assertThat(storedBytes(urls.get(1))).as(name + " 2번째 = ① 대표").isEqualTo(sampleBytes(key, 1));
+            assertThat(storedBytes(urls.get(2))).as(name + " 3번째 = ② 디테일").isEqualTo(sampleBytes(key, 2));
+            assertThat(storedBytes(thumbnailUrl)).as(name + " 썸네일 = ③ 사용 장면").isEqualTo(sampleBytes(key, 3));
+            assertThat(thumbnailUrl).isEqualTo(urls.get(0));
+        });
+
+        // 상품 목록 API(메인·목록 카드)의 thumbnailUrl이 ③ 사진
+        String json = mockMvc.perform(get("/api/products").param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(11))
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        List<Map<String, Object>> cards = com.jayway.jsonpath.JsonPath.read(json, "$.data.content[*]");
+        assertThat(cards).hasSize(11).allSatisfy(card -> {
+            String key = IMAGE_KEYS.get((String) card.get("name"));
+            assertThat(storedBytes((String) card.get("thumbnailUrl"))).as((String) card.get("name"))
+                    .isEqualTo(sampleBytes(key, 3));
+        });
+
+        // 상세 API 갤러리: ③ → ① → ②
+        Long potId = jdbcTemplate.queryForObject(
+                "select product_id from product where name = ?", Long.class, DevCatalogInitializer.DELIVERED_PRODUCT_NAME);
+        String detail = mockMvc.perform(get("/api/products/" + potId))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        List<String> gallery = com.jayway.jsonpath.JsonPath.read(detail, "$.data.images[*].imageUrl");
+        assertThat(gallery).hasSize(3);
+        assertThat(storedBytes(gallery.get(0))).isEqualTo(sampleBytes("pot", 3));
+        assertThat(storedBytes(gallery.get(1))).isEqualTo(sampleBytes("pot", 1));
+        assertThat(storedBytes(gallery.get(2))).isEqualTo(sampleBytes("pot", 2));
     }
 
     @Test
@@ -287,6 +331,27 @@ class DevCatalogInitializerTest {
         mockMvc.perform(request)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(expected));
+    }
+
+    /** 상품명 → 예시 이미지 키 (DevCatalogInitializer의 상품 목록과 같게) */
+    static final Map<String, String> IMAGE_KEYS = Map.ofEntries(
+            Map.entry("애니 캐릭터 한정 피규어", "figure"), Map.entry("레트로 휴대용 게임기", "game"),
+            Map.entry("한정판 러닝화", "shoes"), Map.entry("빈티지 데님 재킷", "denim"),
+            Map.entry("비건 선크림 세트", "sunscreen"), Map.entry("시카 진정 크림", "cream"),
+            Map.entry("무쇠 주물 냄비", "pot"), Map.entry("핸드드립 커피 세트", "coffee"),
+            Map.entry("구형 블루투스 스피커", "speaker"), Map.entry("단종 한정 아크릴 스탠드", "stand"),
+            Map.entry("스테인리스 텀블러", "tumbler"));
+
+    private byte[] storedBytes(String url) {
+        try {
+            return Files.readAllBytes(storedFile(url));
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static byte[] sampleBytes(String key, int number) {
+        return ClassPathImageFile.of(DevCatalogInitializer.sampleImagePath(key, number)).getBytes();
     }
 
     private Path storedFile(String url) {

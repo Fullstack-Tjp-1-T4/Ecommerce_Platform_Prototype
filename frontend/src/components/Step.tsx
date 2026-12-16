@@ -1,22 +1,21 @@
+// 메인 "공동구매는 이렇게 진행돼요": 순서가 의미 있는 4단계라 번호를 붙임
 const steps = [
-{ title:"1. 공동구매 모집", context:"원하는 상품에 참여" },
-{ title:"2. 해외 합배송", context:"여러 상품을 한번에" },
-{ title:"3. 절감액 계산", context:"개별 비용과 비교" },
-{ title:"4. 리뷰·평점", context:"경험으로 증명" },
-] 
+    { title: "공동구매 모집", context: "원하는 상품에 참여하고 목표 인원을 함께 채워요." },
+    { title: "해외 합배송", context: "모인 주문을 한 번에 들여와 배송비를 나눠요." },
+    { title: "절감액 계산", context: "개별 구매했을 때와 비교한 금액을 바로 보여줘요." },
+    { title: "리뷰·평점", context: "받아 본 사람들의 후기로 다음 구매를 고르세요." },
+];
 
 export default function Step() {
-return(
-     <div className="flex flex-row gap-3">
-        {steps.map((step) => (
-            <div
-              key={step.title}
-              className="flex-1 flex flex-col gap-1 bg-white border border-[#DCE6F0] rounded-xl px-4 py-4"
-            >
-            <p className="text-[14px] font-bold text-[#1E4C9A]">{step.title}</p>
-            <p className="text-xs text-gray-500">{step.context}</p>
-        </div>
-        ))}
-        </div>
-);
+    return (
+        <ol className="home-steps">
+            {steps.map((step, i) => (
+                <li key={step.title} className="home-step">
+                    <span className="home-step-no">{i + 1}</span>
+                    <p className="home-step-title">{step.title}</p>
+                    <p className="home-step-desc">{step.context}</p>
+                </li>
+            ))}
+        </ol>
+    );
 }
