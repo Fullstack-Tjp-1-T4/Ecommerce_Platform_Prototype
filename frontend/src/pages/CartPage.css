@@ -42,6 +42,8 @@
 .cart-screen .cart-list {
   flex: 0 1 638px;
   min-width: 0;
+  overflow: hidden; /* 안쪽 띠·상품도 둥근 모서리에 맞춰 잘림 */
+  border-radius: 16px; /* 오른쪽 합계 박스와 같게 */
 }
 
 /* 네이비 띠 (머리글) */
@@ -56,7 +58,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0 8px 0 5px;
+  padding: 0 16px;
   font-size: 24px;
 }
 
