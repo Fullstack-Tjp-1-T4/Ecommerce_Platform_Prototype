@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Star } from "lucide-react";
 import ProductForm, { AdminPageLayout } from "../components/ProductForm";
 import DetailPhotoUploader from "../components/DetailPhotoUploader";
 import { getErrorMessage, isAbortError, resolveImageUrl } from "../api/client";
@@ -79,7 +80,7 @@ export default function ProductEdit() {
                 <div className="flex gap-2">
                     <button
                         type="button"
-                        className="h-10 px-4 rounded-lg border border-line text-sm cursor-pointer"
+                        className="h-10 px-4 rounded-lg border border-line text-sm cursor-pointer hover:border-ink"
                         onClick={() => {
                             setState({ product: null, error: null });
                             setRetry((n) => n + 1);
@@ -119,11 +120,11 @@ export default function ProductEdit() {
                         <>
                             {/* 판매 상태: 단종이면 "판매 재개", 판매 중이면 "단종 처리" 버튼 → 누르면 바로 저장 */}
                             <div>
-                                <p className="text-sm font-bold mb-2">판매 상태</p>
+                                <p className="admin-label">판매 상태</p>
                                 <div className="flex items-center gap-3">
                                     <span
-                                        className={`px-3 py-1 rounded-full text-xs font-bold ${
-                                            product.discontinued ? "bg-[#fdf1c7] text-[#92400e]" : "bg-[#dcfce7] text-saving"
+                                        className={`px-2 py-1 rounded text-xs font-bold leading-none ${
+                                            product.discontinued ? "bg-[#fdf1c7] text-[#92400e]" : "bg-[#eaf6ef] text-saving"
                                         }`}
                                     >
                                         {product.discontinued ? "단종" : "판매 중"}
@@ -132,10 +133,10 @@ export default function ProductEdit() {
                                         type="button"
                                         disabled={statusSaving}
                                         onClick={toggleDiscontinued}
-                                        className={`h-9 px-4 rounded-lg text-sm font-bold border cursor-pointer disabled:opacity-50 disabled:cursor-default ${
+                                        className={`h-10 px-4 rounded-lg text-sm font-semibold border cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default ${
                                             product.discontinued
                                                 ? "border-primary bg-primary text-white"
-                                                : "border-line bg-white text-ink"
+                                                : "border-line bg-white text-ink hover:border-ink"
                                         }`}
                                     >
                                         {statusSaving ? "처리 중..." : product.discontinued ? "판매 재개" : "단종 처리"}
@@ -169,10 +170,10 @@ export default function ProductEdit() {
 
                             {/* 공동구매: 이 상품으로 새 회차 등록 (모집 중인 공동구매가 있으면 등록 화면에서 안내) */}
                             <div>
-                                <p className="text-sm font-bold mb-2">공동구매</p>
+                                <p className="admin-label">공동구매</p>
                                 <Link
                                     to={`/admin/group-buys?productId=${product.productId}`}
-                                    className="inline-flex items-center h-9 px-4 rounded-lg text-sm font-bold border border-primary text-primary bg-white"
+                                    className="inline-flex items-center h-10 px-4 rounded-lg text-sm font-semibold border border-line text-ink bg-white hover:border-ink transition-colors"
                                 >
                                     이 상품으로 공동구매 등록
                                 </Link>
@@ -180,11 +181,12 @@ export default function ProductEdit() {
 
                             {/* 평점·리뷰 수는 수정할 수 없으므로 보여주기만 함 (요청에도 넣지 않음) */}
                             <div>
-                                <p className="text-sm font-bold mb-2">
+                                <p className="admin-label">
                                     평점 · 리뷰 <span className="text-xs font-normal text-muted">(수정 불가)</span>
                                 </p>
-                                <p className="text-sm text-muted">
-                                    ★ {product.avgRating.toFixed(1)} · 리뷰 {product.reviewCount.toLocaleString()}개
+                                <p className="flex items-center gap-1 text-sm text-muted tabular-nums">
+                                    <Star size={14} strokeWidth={0} fill="currentColor" className="text-[#e5a00d]" aria-hidden="true" />
+                                    {product.avgRating.toFixed(1)} · 리뷰 {product.reviewCount.toLocaleString()}개
                                 </p>
                             </div>
                         </>

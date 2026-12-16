@@ -155,7 +155,7 @@ export default function ReviewList({ productId, titleClassName, photoClassName }
                     return (
                         <li key={r.reviewId} className="review">
                             <div className="review-head">
-                                <span className="review-avatar" style={{ backgroundColor: "gray" }} />
+                                <span className="review-avatar" />
                                 <div className="flex-1 min-w-0">
                                     <p className="review-nickname">{r.nickname}</p>
                                     <p className="review-meta">
@@ -187,7 +187,7 @@ export default function ReviewList({ productId, titleClassName, photoClassName }
                                             src={src}
                                             className={`${photoClassName} photo-img`}
                                             fallback={
-                                                <div className={`${photoClassName} photo-empty`} style={{ backgroundColor: "gray" }}>
+                                                <div className={`${photoClassName} photo-empty`}>
                                                     <ImageIcon size={18} />
                                                 </div>
                                             }

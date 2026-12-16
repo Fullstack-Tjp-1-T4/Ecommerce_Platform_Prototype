@@ -8,6 +8,7 @@ import Image from "../components/Image";
 import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
 import "./ProductList.css";
+import "./shop.css";
 import { ApiError, ERROR_CODE, getErrorMessage, isAbortError } from "../api/client";
 import {
     fetchCategories,
@@ -201,10 +202,26 @@ export default function ProductList() {
     const toolbar = (
         <div className="product-toolbar">
             <h2 className="product-count">
-                {!isMobile && <strong>상품 목록</strong>}
-                <span>총 {loading ? "-" : (result.page?.totalElements ?? 0)}개</span>
+                {!isMobile && <strong>{keyword ? `'${keyword}' 검색 결과` : "상품 목록"}</strong>}
+                <span>총 {loading ? "-" : (result.page?.totalElements ?? 0).toLocaleString()}개</span>
             </h2>
-            <select
+            {/* PC: 정렬을 글자 버튼으로 한 줄에 / 모바일: 선택 상자 */}
+            {!isMobile && (
+                <div className="product-sort-tabs" role="group" aria-label="정렬">
+                    {sortOptions.map(({ value, label }) => (
+                        <button
+                            key={value}
+                            type="button"
+                            aria-pressed={sortBy === value}
+                            className={sortBy === value ? "active" : ""}
+                            onClick={() => updateParams({ sortBy: value })}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            )}
+            {isMobile && <select
                 className="product-sort"
                 value={sortBy}
                 onChange={(e) => updateParams({ sortBy: e.target.value })}
@@ -212,7 +229,7 @@ export default function ProductList() {
                 {sortOptions.map(({ value, label }) => (
                     <option key={value} value={value}>정렬 · {label}</option>
                 ))}
-            </select>
+            </select>}
         </div>
     );
 
@@ -233,7 +250,11 @@ export default function ProductList() {
                 ))}
             </ul>
             {/* 결과가 없으면 백엔드가 빈 목록을 줌 */}
-            {products.length === 0 && <p className="product-empty">상품이 없습니다</p>}
+            {products.length === 0 && (
+                <p className="product-empty">
+                    {keyword ? "검색어와 맞는 상품이 없어요. 다른 이름이나 품번으로 찾아보세요." : "조건에 맞는 상품이 없어요. 필터를 하나씩 빼 보세요."}
+                </p>
+            )}
         </>
     );
 
@@ -288,7 +309,7 @@ export default function ProductList() {
     // ---------- 모바일 (M2) ----------
     if (isMobile) {
         return (
-            <div className="m-page">
+            <div className="m-page shop">
                 <MobileHeader title="상품 목록" />
                 <main className="m-list">
                     {searchForm}
@@ -356,7 +377,7 @@ export default function ProductList() {
 
     // ---------- PC ----------
     return (
-        <>
+        <div className="shop">
             {/* PC는 헤더 검색창이 상품 목록 검색어(keyword)를 같이 씀 */}
             <PcHeader keyword={title} onKeywordChange={setTitle} onSearch={(k) => updateParams({ keyword: k })} />
             <main className="site-container product-page">
@@ -379,6 +400,6 @@ export default function ProductList() {
                 )}
                 {listArea}
             </main>
-        </>
+        </div>
     );
 }

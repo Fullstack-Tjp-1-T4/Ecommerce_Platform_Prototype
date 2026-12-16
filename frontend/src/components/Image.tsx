@@ -1,4 +1,4 @@
-import { Image as ImageIcon } from "lucide-react";
+import { Image as ImageIcon, Star } from "lucide-react";
 import SafeImage from "./SafeImage";
 
 type ImageProps = {
@@ -38,6 +38,16 @@ function getDday(deadline: string) {
     return formatDday(Math.round((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
 }
 
+// "개별 ₩38,000 → 공동 ₩9,500, 75% 절감" → { from: "₩38,000", to: "₩9,500", rate: "75%" }
+// 모양이 다르면 null (그때는 문장을 그대로 보여줌)
+function parseShipping(text: string) {
+    const m = text.match(/개별\s*(₩[\d,]+)\s*→\s*공동\s*(₩[\d,]+),\s*(\d+%)\s*절감/);
+    return m ? { from: m[1], to: m[2], rate: m[3] } : null;
+}
+
+// 상품 카드 (메인·상품 목록 공통)
+//   사진 → 카테고리·상태 한 줄 → 상품명 → 공동구매가 → 배송비 절감 → 모집 현황 → 평점
+//   마감 임박(D-3 이내)이면 사진 위에 D-day를 붉게 표시
 export default function Image({
     // 기본값은 비워 둠 (값이 빠졌을 때 가짜 상품 정보가 보이지 않게)
     image = "",
@@ -60,71 +70,86 @@ export default function Image({
     rating = 0,
     reviewCount = 0,
 }: ImageProps) {
-    // 카드 폭에 맞춰 정사각형 (목록에서는 부모 그리드 폭을 따름)
-    const imgClass = "aspect-square w-[300px] object-cover rounded-xl mt-8";
     const remaining = remainingProp ?? (goal ? Math.max(goal - joined, 0) : 0);
     const percent = Math.min(rate ?? (goal ? (joined / goal) * 100 : 0), 100);
     const ddayLabel = dDayText ?? (dDay !== undefined ? formatDday(dDay) : deadline ? getDday(deadline) : "");
+    const urgent = dDay !== undefined && dDay >= 0 && dDay <= 3 && ddayLabel !== "마감";
+    const ship = shippingText ? parseShipping(shippingText) : null;
+    const meta = [category, status, hasGroupBuy && country ? country : ""].filter(Boolean).join(" · ");
+    const closed = hasGroupBuy && recruit && recruit !== "모집 중";
 
     return (
         <>
-            {/* 사진이 없거나 불러오지 못하면 빈 이미지 자리 */}
-            <SafeImage
-                src={image}
-                alt={name || "상품 사진"}
-                className={imgClass}
-                fallback={
-                    <div
-                        className={`${imgClass} bg-sky-light flex items-center justify-center text-sky-deep`}
-                        role="img"
-                        aria-label="이미지 준비 중"
-                    >
-                        <ImageIcon size={36} strokeWidth={1.5} />
-                    </div>
-                }
-            />
-            <div className="flex flex-row flex-wrap gap-1.5 mt-3">
-                {category && <p className="category-badge">{category}</p>}
-                {status && <p className="newproduct">{status}</p>}
-                {hasGroupBuy && recruit && <p className="stating">{recruit}</p>}
-            </div>
-            <div className="flex flex-col gap-1 justify-center mt-2">
-                <p className="font-medium text-ink">{name}</p>
-                {/* 공동구매가 없는 상품(groupBuy=null)은 공동구매 정보를 통째로 숨김 */}
-                {hasGroupBuy && (
-                    <>
-                        {price != null && <p className="text-lg font-bold text-ink">₩{price.toLocaleString()}</p>}
-                        {shippingText && (
-                            <p className="self-start px-2 py-1 rounded-md bg-sky text-primary text-xs">{shippingText}</p>
-                        )}
-                        {country && <p className="text-gray-500 text-sm">원산지 {country}</p>}
-                    </>
+            <div className="pcard-media">
+                {/* 사진이 없거나 불러오지 못하면 빈 이미지 자리 */}
+                <SafeImage
+                    src={image}
+                    alt={name || "상품 사진"}
+                    className="pcard-img"
+                    fallback={
+                        <div className="pcard-img pcard-img-empty" role="img" aria-label="이미지 준비 중">
+                            <ImageIcon size={32} strokeWidth={1.25} />
+                        </div>
+                    }
+                />
+                {hasGroupBuy && ddayLabel && (
+                    <span className={`pcard-flag ${urgent ? "urgent" : ""} ${ddayLabel === "마감" ? "closed" : ""}`}>
+                        {ddayLabel}
+                    </span>
                 )}
             </div>
-            {hasGroupBuy && goal !== undefined && (
-                <div className="mt-2">
-                    <div className="h-1.5 w-full rounded-full bg-sky overflow-hidden">
-                        <div
-                            className="h-full rounded-full bg-sky-deep"
-                            style={{ width: `${percent}%` }}
-                        />
+
+            <div className="pcard-body">
+                {meta && <p className="pcard-meta">{meta}</p>}
+                <p className="pcard-name">{name}</p>
+
+                {/* 공동구매가 없는 상품(groupBuy=null)은 공동구매 정보를 통째로 숨김 */}
+                {hasGroupBuy ? (
+                    <>
+                        {price != null && (
+                            <p className="pcard-price">
+                                <span className="pcard-price-value">₩{price.toLocaleString()}</span>
+                                {closed && <span className="pcard-state">{recruit}</span>}
+                            </p>
+                        )}
+                        {ship ? (
+                            <p className="pcard-ship">
+                                배송비 <s>{ship.from}</s> {ship.to}
+                                <strong>{ship.rate} 절감</strong>
+                            </p>
+                        ) : (
+                            shippingText && <p className="pcard-ship">{shippingText}</p>
+                        )}
+                    </>
+                ) : (
+                    <p className="pcard-none">진행 중인 공동구매 없음</p>
+                )}
+
+                {hasGroupBuy && goal !== undefined && (
+                    <div className="pcard-progress">
+                        <div className="pcard-bar" aria-hidden="true">
+                            <div className="pcard-bar-fill" style={{ width: `${percent}%` }} />
+                        </div>
+                        <p className="pcard-progress-text">
+                            <strong>{Math.round(percent)}%</strong>
+                            <span>
+                                {joined}/{goal}명{showRemaining && ` · 남은 ${remaining}개`}
+                            </span>
+                        </p>
                     </div>
-                    <p className="mt-1.5 text-xs text-gray-500">
-                        {Math.round(percent)}% · {joined}/{goal}명 모집{showRemaining && ` · 남은 수량 ${remaining}개`}
-                        {ddayLabel && ` · ${ddayLabel}`}
-                    </p>
-                </div>
-            )}
-            {/* 평균 평점: 카드 맨 아래에 항상 표시 (평점순 정렬 결과를 카드끼리 비교할 수 있게)
-                리뷰가 없으면 0.0 (별은 회색) */}
-            <p
-                className="mt-2 flex items-center gap-1 text-sm text-ink"
-                aria-label={`평균 평점 ${(reviewCount > 0 ? rating : 0).toFixed(1)}점, 리뷰 ${reviewCount}개`}
-            >
-                <span className={reviewCount > 0 ? "text-[#f5b301]" : "text-gray-300"}>★</span>
-                <span className="font-semibold">{(reviewCount > 0 ? rating : 0).toFixed(1)}</span>
-                <span className="text-xs text-gray-500">(리뷰 {reviewCount.toLocaleString()})</span>
-            </p>
+                )}
+
+                {/* 평균 평점: 카드 맨 아래에 항상 표시 (평점순 정렬 결과를 카드끼리 비교할 수 있게)
+                    리뷰가 없으면 0.0 (별은 회색) */}
+                <p
+                    className={`pcard-rating ${reviewCount > 0 ? "" : "empty"}`}
+                    aria-label={`평균 평점 ${(reviewCount > 0 ? rating : 0).toFixed(1)}점, 리뷰 ${reviewCount}개`}
+                >
+                    <Star size={13} strokeWidth={0} fill="currentColor" aria-hidden="true" />
+                    <span className="pcard-rating-value">{(reviewCount > 0 ? rating : 0).toFixed(1)}</span>
+                    <span className="pcard-rating-count">리뷰 {reviewCount.toLocaleString()}</span>
+                </p>
+            </div>
         </>
     );
 }

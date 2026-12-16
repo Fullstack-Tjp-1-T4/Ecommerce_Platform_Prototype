@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
+import "../pages/shop.css";
 import PcHeader from "./PcHeader";
 import { MobileHeader } from "./MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
@@ -53,7 +54,7 @@ function parseFieldErrors(message: string): FieldErrors {
 }
 
 const inputClass =
-    "w-full h-11 px-4 text-sm text-ink bg-surface border border-line rounded-lg outline-none focus:border-primary";
+    "admin-input w-full h-12 px-4 text-[15px] text-ink bg-white border border-line rounded-lg outline-none focus:border-ink";
 
 // ---------------- 화면 틀 (PC 헤더 / 모바일 헤더) ----------------
 export function AdminPageLayout({ title, children }: { title: string; children: ReactNode }) {
@@ -61,20 +62,20 @@ export function AdminPageLayout({ title, children }: { title: string; children: 
     const navigate = useNavigate();
     if (isMobile) {
         return (
-            <div className="m-page">
+            <div className="m-page shop admin-shell">
                 <MobileHeader title={title} onBack={() => navigate(-1)} icons={false} />
-                <div className="px-4 py-5 pb-28">{children}</div>
+                <div className="px-4 py-6 pb-28">{children}</div>
             </div>
         );
     }
     return (
-        <>
+        <div className="shop admin-shell">
             <PcHeader showCategory={false} />
-            <div className="w-[640px] mx-auto py-10">
-                <h1 className="text-xl font-bold text-ink mb-6">{title}</h1>
+            <div className="admin-page">
+                <h1 className="admin-title">{title}</h1>
                 {children}
             </div>
-        </>
+        </div>
     );
 }
 
@@ -248,7 +249,7 @@ export default function ProductForm({
 
     return (
         <form
-            className="flex flex-col gap-6"
+            className="admin-form flex flex-col gap-7"
             onSubmit={(e) => {
                 e.preventDefault();
                 handleSubmit();
@@ -262,8 +263,8 @@ export default function ProductForm({
             )}
 
             <div>
-                <label htmlFor="pf-category" className="block text-sm font-bold mb-2">
-                    카테고리 <span className="text-primary">*</span>
+                <label htmlFor="pf-category" className="admin-label">
+                    카테고리 <span className="admin-required">*</span>
                 </label>
                 <select
                     id="pf-category"
@@ -290,8 +291,8 @@ export default function ProductForm({
             </div>
 
             <div>
-                <label htmlFor="pf-name" className="block text-sm font-bold mb-2">
-                    상품명 <span className="text-primary">*</span>
+                <label htmlFor="pf-name" className="admin-label">
+                    상품명 <span className="admin-required">*</span>
                 </label>
                 <input
                     id="pf-name"
@@ -309,8 +310,8 @@ export default function ProductForm({
             </div>
 
             <div>
-                <p className="text-sm font-bold mb-2">
-                    상품 상태 <span className="text-primary">*</span>
+                <p className="admin-label">
+                    상품 상태 <span className="admin-required">*</span>
                 </p>
                 <div className="flex gap-2">
                     {(
@@ -324,10 +325,10 @@ export default function ProductForm({
                             type="button"
                             aria-pressed={itemCondition === o.value}
                             onClick={() => setItemCondition(o.value)}
-                            className={`h-10 px-6 rounded-full text-sm border cursor-pointer ${
+                            className={`h-10 px-6 rounded-lg text-sm border cursor-pointer transition-colors ${
                                 itemCondition === o.value
                                     ? "border-primary bg-primary text-white font-bold"
-                                    : "border-line text-ink bg-white"
+                                    : "border-line text-ink bg-white hover:border-ink"
                             }`}
                         >
                             {o.label}
@@ -343,16 +344,16 @@ export default function ProductForm({
             {extraInfo}
 
             <div>
-                <p className="text-sm font-bold mb-2">
+                <p className="admin-label">
                     사진 <span className="text-xs font-normal text-muted">{photoLabel}</span>
                 </p>
                 <div className="flex flex-wrap gap-2">
                     {photos.map((p, i) => (
-                        <div key={p.preview} className="relative w-20 h-20">
+                        <div key={p.preview} className="relative w-24 h-24">
                             <SafeImage
                                 src={p.preview}
                                 className="w-full h-full object-cover rounded-lg border border-line"
-                                fallback={<div className="w-full h-full rounded-lg border border-line bg-[#eef5fb] flex items-center justify-center text-[11px] text-muted">불러오기 실패</div>}
+                                fallback={<div className="w-full h-full rounded-lg border border-line bg-surface flex items-center justify-center text-[11px] text-muted">불러오기 실패</div>}
                             />
                             {i === 0 && (
                                 <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-primary text-white text-[10px]">
@@ -371,8 +372,9 @@ export default function ProductForm({
                         </div>
                     ))}
                     {photos.length < maxPhotos && (
-                        <label className="w-20 h-20 rounded-lg border border-dashed border-[#9DBEDC] flex items-center justify-center text-xl text-muted cursor-pointer hover:border-primary">
-                            +
+                        <label className="w-24 h-24 rounded-lg border border-dashed border-line flex flex-col items-center justify-center gap-1 text-xs text-muted cursor-pointer hover:border-ink hover:text-ink transition-colors">
+                            <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
+                            사진 추가
                             <input
                                 type="file"
                                 accept="image/jpeg,image/png,image/webp"
@@ -390,13 +392,13 @@ export default function ProductForm({
             </div>
 
             <div>
-                <label htmlFor="pf-desc" className="block text-sm font-bold mb-2">
+                <label htmlFor="pf-desc" className="admin-label">
                     상품 설명 <span className="text-xs font-normal text-muted">(선택)</span>
                 </label>
                 <textarea
                     id="pf-desc"
                     rows={6}
-                    className="w-full p-4 text-sm text-ink bg-surface border border-line rounded-lg outline-none focus:border-primary resize-y"
+                    className="admin-input w-full p-4 text-[15px] leading-relaxed text-ink bg-white border border-line rounded-lg outline-none focus:border-ink resize-y"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="상품 설명을 입력해 주세요"
@@ -408,19 +410,19 @@ export default function ProductForm({
                 className={
                     isMobile
                         ? "fixed bottom-0 inset-x-0 flex gap-2 p-4 bg-white border-t border-line"
-                        : "flex justify-end gap-2"
+                        : "admin-actions flex justify-end gap-2"
                 }
             >
                 <Link
                     to={cancelTo}
-                    className={`h-12 px-6 rounded-lg border border-line text-sm flex items-center justify-center ${isMobile ? "flex-1" : ""}`}
+                    className={`h-12 px-6 rounded-lg border border-line text-[15px] font-semibold flex items-center justify-center hover:border-ink transition-colors ${isMobile ? "flex-1" : ""}`}
                 >
                     취소
                 </Link>
                 <button
                     type="submit"
                     disabled={submitting}
-                    className={`h-12 px-8 rounded-lg bg-primary text-white text-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default ${
+                    className={`h-12 px-8 rounded-lg bg-primary text-white text-[15px] font-bold cursor-pointer hover:bg-primary-dark transition-colors disabled:opacity-50 disabled:cursor-default ${
                         isMobile ? "flex-[2]" : ""
                     }`}
                 >
