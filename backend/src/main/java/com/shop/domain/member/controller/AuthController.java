@@ -3,8 +3,10 @@ package com.shop.domain.member.controller;
 import com.shop.domain.member.dto.LoginRequest;
 import com.shop.domain.member.dto.ReissueRequest;
 import com.shop.domain.member.dto.SignupRequest;
+import com.shop.domain.member.dto.SocialLoginRequest;
 import com.shop.domain.member.dto.SignupResponse;
 import com.shop.domain.member.dto.TokenResponse;
+import com.shop.domain.member.oauth.SocialAuthService;
 import com.shop.domain.member.service.AuthService;
 import com.shop.global.jwt.JwtProvider;
 import com.shop.global.response.ApiResponse;
@@ -20,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final SocialAuthService socialAuthService;
 
     @Operation(summary = "회원가입", description = "성공 시 201과 memberId를 반환합니다. 비밀번호는 영문·숫자 포함 8~20자입니다.")
     @SecurityRequirements
@@ -71,6 +75,32 @@ public class AuthController {
     public ApiResponse<TokenResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
         // X-Forwarded-For는 조작할 수 있어 쓰지 않는다. 프록시 뒤 배포 시 LoginAttemptService의 TODO 참고
         return ApiResponse.success(authService.login(request, httpRequest.getRemoteAddr()));
+    }
+
+    @Operation(summary = "소셜 로그인 (구글)",
+            description = "구글 인가 코드로 로그인합니다. 처음 온 구글 계정이면 가입까지 하고, 일반 로그인과 같은 토큰을 줍니다. "
+                    + "provider는 google만 지원합니다 (kakao는 AUTH_007).")
+    @SecurityRequirements
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "로그인(또는 가입) 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "COMMON_001 입력값 오류 / AUTH_009 이메일 미인증 구글 계정 / "
+                            + "AUTH_010 허용되지 않은 redirectUri / AUTH_012 인가 코드 만료·재사용",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+                    description = "AUTH_008 같은 이메일로 가입된 계정이 있음 (자동 연결하지 않음)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
+                    description = "AUTH_011 구글 서버 오류·응답 시간 초과",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+                    description = "AUTH_007 서버에 구글 설정이 없음 (또는 카카오)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
+    @PostMapping("/social/{provider}")
+    public ApiResponse<TokenResponse> socialLogin(@PathVariable String provider,
+                                                  @Valid @RequestBody SocialLoginRequest request) {
+        return ApiResponse.success(socialAuthService.login(provider, request));
     }
 
     @Operation(summary = "토큰 재발급",

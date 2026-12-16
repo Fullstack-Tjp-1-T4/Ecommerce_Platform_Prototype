@@ -28,7 +28,7 @@ public record ExternalAutoImportProperties(
         @DefaultValue("15") int maxCallsPerRun,
         /** 키워드·형식 조합마다 넘겨 볼 검색 페이지 수 (0 ~ maxSearchPages-1) */
         @DefaultValue("5") int maxSearchPages,
-        @DefaultValue("음반") String categoryName) {
+        @DefaultValue("음반·미디어") String categoryName) {
 
     static final List<String> DEFAULT_KEYWORDS =
             List.of("limited edition", "japan press", "anniversary edition", "colored vinyl");

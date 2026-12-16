@@ -18,11 +18,13 @@ export function resolveImageUrl(url: string | null | undefined): string {
 export class ApiError extends Error {
     status: number;
     code: string;
-    constructor(status: number, code: string, message: string) {
+    data?: unknown; // 실패 응답의 data (예: 409 EXTERNAL_005 → { productId: 기존 상품 ID }), 없으면 undefined
+    constructor(status: number, code: string, message: string, data?: unknown) {
         super(message);
         this.name = "ApiError";
         this.status = status;
         this.code = code;
+        this.data = data;
     }
 }
 
@@ -42,10 +44,19 @@ export const ERROR_CODE = {
     REVIEW_DUPLICATED: "REVIEW_002",               // 409 같은 주문 상품으로 이미 리뷰를 씀
     REVIEW_NOT_ALLOWED: "REVIEW_003",              // 400 구매 확정한 본인 주문 상품이 아님
     INVALID_INPUT: "COMMON_001",                   // 400 입력값 오류 (message에 이유가 옴)
+    LOGIN_FAILED: "AUTH_001",                      // 401 이메일·비밀번호 불일치 (없는 계정·탈퇴 회원도 같은 코드)
     TOKEN_EXPIRED: "AUTH_002",                     // 401 토큰 만료
     TOKEN_INVALID: "AUTH_003",                     // 401 유효하지 않은 토큰
     ACCESS_DENIED: "AUTH_004",                     // 403 권한 없음 (리뷰는 일반 회원만, 상품 등록은 관리자만)
     LOGIN_REQUIRED: "AUTH_005",                    // 401 토큰 없음
+    TOO_MANY_LOGIN_ATTEMPTS: "AUTH_006",           // 429 같은 이메일로 5번 연속 실패 → 10분 동안 로그인 차단
+    SOCIAL_NOT_CONFIGURED: "AUTH_007",             // 503 서버에 소셜 로그인 설정 없음 (카카오는 아직 준비 중)
+    SOCIAL_EMAIL_ALREADY_REGISTERED: "AUTH_008",   // 409 같은 이메일로 가입된 계정이 있음 (자동 연결 안 함)
+    SOCIAL_EMAIL_NOT_VERIFIED: "AUTH_009",         // 400 이메일 인증이 안 된 소셜 계정
+    SOCIAL_INVALID_REDIRECT_URI: "AUTH_010",       // 400 허용되지 않은 콜백 주소
+    SOCIAL_PROVIDER_ERROR: "AUTH_011",             // 502 구글 서버 오류·응답 시간 초과
+    SOCIAL_INVALID_CODE: "AUTH_012",               // 400 인가 코드 만료·재사용
+    SOCIAL_PASSWORD_NOT_SUPPORTED: "MEMBER_006",   // 400 소셜 로그인 회원은 비밀번호 변경 불가
     PRODUCT_NOT_FOUND: "PRODUCT_001",              // 404 상품 없음
     UNSUPPORTED_IMAGE_TYPE: "PRODUCT_002",         // 400 지원하지 않는 이미지 형식 (jpg·jpeg·png·webp만)
     IMAGE_SIZE_EXCEEDED: "PRODUCT_003",            // 400 이미지 크기 초과 (장당 5MB)
@@ -55,6 +66,11 @@ export const ERROR_CODE = {
     NICKNAME_DUPLICATED: "MEMBER_003",             // 409 이미 사용 중인 닉네임
     PASSWORD_MISMATCH: "MEMBER_004",               // 400 현재 비밀번호 불일치
     ADMIN_CANNOT_WITHDRAW: "MEMBER_005",           // 400 관리자 계정은 탈퇴 불가
+    EXTERNAL_NOT_FOUND: "EXTERNAL_001",            // 404 외부 상품 없음·미리보기(가져오기) 대상 아님 (실물 형식·이미지가 있는 상품만)
+    EXTERNAL_TOO_MANY_REQUESTS: "EXTERNAL_002",    // 429 외부 API 요청 한도 초과 (분당 60회, 서버 전체 공유)
+    EXTERNAL_UPSTREAM_ERROR: "EXTERNAL_003",       // 502 외부 API 오류·응답 시간 초과
+    EXTERNAL_NOT_CONFIGURED: "EXTERNAL_004",       // 503 외부 API 설정 오류 (토큰 없음·잘못된 토큰·지원하지 않는 소스)
+    EXTERNAL_ALREADY_IMPORTED: "EXTERNAL_005",     // 409 이미 가져온 외부 상품 (data.productId = 기존 상품 ID)
 } as const;
 
 // 화면에 보여줄 안내 문구 (없는 코드는 백엔드 message를 그대로 사용)
@@ -74,6 +90,15 @@ const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.TOKEN_EXPIRED]: "로그인이 만료됐어요. 다시 로그인해 주세요.",
     [ERROR_CODE.TOKEN_INVALID]: "로그인 정보가 올바르지 않아요. 다시 로그인해 주세요.",
     [ERROR_CODE.LOGIN_REQUIRED]: "로그인이 필요해요.",
+    [ERROR_CODE.LOGIN_FAILED]: "이메일 또는 비밀번호가 맞지 않아요.",
+    [ERROR_CODE.SOCIAL_NOT_CONFIGURED]: "지금은 이 방법으로 로그인할 수 없어요. 이메일로 로그인해 주세요.",
+    [ERROR_CODE.SOCIAL_EMAIL_ALREADY_REGISTERED]: "이미 이메일로 가입된 계정이에요. 이메일과 비밀번호로 로그인해 주세요.",
+    [ERROR_CODE.SOCIAL_EMAIL_NOT_VERIFIED]: "이메일 인증이 끝난 구글 계정만 쓸 수 있어요. 다른 계정으로 시도해 주세요.",
+    [ERROR_CODE.SOCIAL_INVALID_REDIRECT_URI]: "허용되지 않은 주소에서 시작한 로그인이에요. 로그인 화면에서 다시 시도해 주세요.",
+    [ERROR_CODE.SOCIAL_PROVIDER_ERROR]: "구글과 연결하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    [ERROR_CODE.SOCIAL_INVALID_CODE]: "로그인 시간이 지났어요. 처음부터 다시 시도해 주세요.",
+    [ERROR_CODE.SOCIAL_PASSWORD_NOT_SUPPORTED]: "구글로 가입한 계정은 비밀번호를 바꿀 수 없어요.",
+    [ERROR_CODE.TOO_MANY_LOGIN_ATTEMPTS]: "로그인을 5번 연속 실패해 10분 동안 로그인할 수 없어요. 잠시 후 다시 시도해 주세요.",
     // 화면마다 뜻이 달라서 기본은 일반 문구 (리뷰: REVIEW_ERRORS, 상품 등록·수정: PRODUCT_CREATE/UPDATED_ERRORS)
     [ERROR_CODE.ACCESS_DENIED]: "권한이 없어요.",
     [ERROR_CODE.PRODUCT_NOT_FOUND]: "상품을 찾을 수 없어요.",
@@ -85,6 +110,11 @@ const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.NICKNAME_DUPLICATED]: "이미 사용 중인 닉네임이에요.",
     [ERROR_CODE.PASSWORD_MISMATCH]: "현재 비밀번호가 일치하지 않아요.",
     [ERROR_CODE.ADMIN_CANNOT_WITHDRAW]: "관리자 계정은 탈퇴할 수 없어요.",
+    [ERROR_CODE.EXTERNAL_NOT_FOUND]: "외부 상품을 찾을 수 없거나 가져올 수 없는 상품이에요. (실물 음반·이미지가 있는 상품만)",
+    [ERROR_CODE.EXTERNAL_TOO_MANY_REQUESTS]: "외부 상품 검색 요청이 너무 많아요. 1분 뒤 다시 시도해 주세요.",
+    [ERROR_CODE.EXTERNAL_UPSTREAM_ERROR]: "외부 상품 서비스와 통신하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    [ERROR_CODE.EXTERNAL_NOT_CONFIGURED]: "외부 상품 서비스 설정 오류로 조회할 수 없어요. (서버 DISCOGS_TOKEN 확인)",
+    [ERROR_CODE.EXTERNAL_ALREADY_IMPORTED]: "이미 가져온 외부 상품이에요.",
     // COMMON_001은 백엔드 message에 "필드: 이유"가 담겨 오므로 그대로 보여줌
 };
 
@@ -95,6 +125,7 @@ const STATUS_MESSAGES: Record<number, string> = {
     403: "권한이 없어요.",
     404: "대상을 찾을 수 없어요.",
     409: "이미 처리된 요청이에요.",
+    429: "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.",
 };
 
 // COMMON_001 message: 칸마다 "필드: 이유"를 " / "로 이어 붙임 (백엔드 GlobalExceptionHandler.FIELD_ERROR_DELIMITER)
@@ -135,7 +166,7 @@ export function getErrorMessage(error: unknown, overrides: Record<string, string
 }
 
 // 로그인 토큰 (Authorization: Bearer xxx)
-// ※ 로그인 화면이 아직 없어서, 로그인 기능을 만들 때 localStorage "accessToken"에 저장하면 자동으로 붙음
+// 로그인(Login 화면)·소셜 로그인 뒤 localStorage "accessToken"·"refreshToken"에 저장하면 요청에 자동으로 붙음
 const TOKEN_KEY = "accessToken";
 export function getAccessToken(): string | null {
     try {
@@ -164,6 +195,21 @@ export function getMyMemberId(): number | null {
     }
 }
 
+// 관리자 토큰인지: 토큰(JWT)의 role이 ADMIN이고 아직 만료 전이면 true
+// 관리자 전용 버튼(상품 관리 등)을 보여 줄지만 정함 (실제 권한 확인은 백엔드가 함, 만료면 버튼을 숨김)
+// mock 모드에서 토큰이 없으면 관리자 화면을 둘러볼 수 있게 true
+export function isAdminSession(): boolean {
+    const token = getAccessToken();
+    if (!token) return USE_MOCK;
+    try {
+        const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const { role, exp } = JSON.parse(atob(payload)) as { role?: string; exp?: number };
+        return role === "ADMIN" && (exp === undefined || exp * 1000 > Date.now());
+    } catch {
+        return false;
+    }
+}
+
 export function isAbortError(error: unknown) {
     return error instanceof DOMException && error.name === "AbortError";
 }
@@ -171,6 +217,20 @@ export function isAbortError(error: unknown) {
 type QueryParams = Record<string, string | number | boolean | undefined | null>;
 
 // 로그아웃·비밀번호 변경·탈퇴 뒤: 두 토큰 모두 삭제 (frontend-auth-guide 5장)
+// 지운 뒤 AUTH_CHANGED_EVENT를 보내 상단 메뉴의 로그인 표시(useIsLoggedIn)를 바로 바꿈
+export const AUTH_CHANGED_EVENT = "auth-changed";
+// 로그인 성공 뒤: 두 토큰 저장 + AUTH_CHANGED_EVENT로 상단 메뉴의 로그인 표시를 바로 바꿈
+export function saveTokens(accessToken: string, refreshToken: string) {
+    localStorage.setItem(TOKEN_KEY, accessToken);
+    localStorage.setItem("refreshToken", refreshToken);
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+}
+
+// 로그인이 필요하다는 응답인지 (토큰 없음·만료·잘못된 토큰 → 로그인 화면으로 보냄)
+export function isLoginRequiredError(error: unknown): boolean {
+    return error instanceof ApiError && error.status === 401;
+}
+
 export function clearTokens() {
     try {
         localStorage.removeItem(TOKEN_KEY);
@@ -178,6 +238,7 @@ export function clearTokens() {
     } catch {
         // 저장소를 못 쓰는 환경이면 지울 것도 없음
     }
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }
 
 // GET 요청: 값이 비어 있는 파라미터는 보내지 않고, 응답 { success, code, message, data } 에서 data만 돌려줌
@@ -199,7 +260,7 @@ export async function apiGet<T>(path: string, params: QueryParams = {}, signal?:
 
     // HTTP 에러이거나, 200이어도 success=false 면 실패로 처리
     if (!res.ok || !body || body.success === false) {
-        throw new ApiError(res.status, body?.code ?? "", body?.message ?? `요청에 실패했어요. (${res.status})`);
+        throw new ApiError(res.status, body?.code ?? "", body?.message ?? `요청에 실패했어요. (${res.status})`, body?.data ?? undefined);
     }
     return body.data as T;
 }
@@ -219,7 +280,7 @@ async function apiSend<T>(method: "POST" | "PATCH" | "DELETE", path: string, bod
     });
     const json = (await res.json().catch(() => null)) as Partial<ApiResponse<T>> | null;
     if (!res.ok || !json || json.success === false) {
-        throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`);
+        throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`, json?.data ?? undefined);
     }
     return json.data as T;
 }
@@ -235,7 +296,7 @@ export async function apiPostForm<T>(path: string, form: FormData, signal?: Abor
     });
     const json = (await res.json().catch(() => null)) as Partial<ApiResponse<T>> | null;
     if (!res.ok || !json || json.success === false) {
-        throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`);
+        throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`, json?.data ?? undefined);
     }
     return json.data as T;
 }

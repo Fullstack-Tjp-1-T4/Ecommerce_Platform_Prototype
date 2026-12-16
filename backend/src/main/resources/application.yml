@@ -76,6 +76,15 @@ app:
   dev-users:
     # dev 프로필에서만: user1~3@test.com 시연용 회원의 비밀번호. 비어 있으면 만들지 않는다 (DevUserInitializer)
     password: ${DEV_USER_PASSWORD:}
+  oauth:
+    google:
+      # 구글 로그인 (POST /api/auth/social/google). 둘 중 하나라도 비어 있으면 AUTH_007(503), 서버는 정상 기동
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      # 프론트 콜백 주소 허용 목록 (구글 콘솔 '승인된 리디렉션 URI'와 같아야 함). 목록에 없으면 AUTH_010
+      redirect-uris:
+        - https://team4-shop.duckdns.org/oauth/google/callback
+        - http://localhost:5173/oauth/google/callback
   cors:
     # 프론트 주소. 여러 개면 쉼표로 구분 (예: http://localhost:5173,https://shop.example.com)
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
@@ -102,7 +111,7 @@ app:
     max-per-run: 5
     max-total-products: 40
     max-calls-per-run: 15
-    category-name: 음반
+    category-name: ${EXTERNAL_AUTO_IMPORT_CATEGORY:음반·미디어}
   external-product-refresh:
     # 외부 상품 6시간 갱신 (Discogs 약관). 기본 꺼짐, 자동 가져오기와 따로 운영 서버 .env에서 true로 켠다
     enabled: ${EXTERNAL_PRODUCT_REFRESH_ENABLED:false}

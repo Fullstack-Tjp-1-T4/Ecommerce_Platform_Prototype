@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { login, safeRedirectPath, type LoginLocationState } from '../api/auth';
+import { getErrorMessage } from '../api/client';
+import { SocialLoginError, startSocialLogin, type SocialProvider } from '../api/socialAuth';
 import './Login.css';
 
 const SAVED_ID_KEY = 'savedId';
@@ -10,14 +13,33 @@ export default function Login() {
   const [userPw, setUserPw] = useState('');
   const [keepLogin, setKeepLogin] = useState(savedId !== '');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  // 돌아갈 곳: location.state.from → ?redirect= → 홈 (우리 사이트 안 주소만)
+  const redirectTarget = () => {
+    const from = (location.state as LoginLocationState | null)?.from;
+    return safeRedirectPath(from ? from.pathname + (from.search ?? '') : null) ?? safeRedirectPath(searchParams.get('redirect'));
+  };
+  const goBack = () => {
+    const from = (location.state as LoginLocationState | null)?.from;
+    const fromPath = from ? safeRedirectPath(from.pathname + (from.search ?? '')) : null;
+    if (from && fromPath) {
+      navigate(fromPath, { replace: true, state: from.state });
+      return;
+    }
+    navigate(safeRedirectPath(searchParams.get('redirect')) ?? '/', { replace: true });
+  };
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
 
     const id = userId.trim();
     if (!id) {
-      setError('아이디를 입력해 주세요.');
+      setError('이메일을 입력해 주세요.');
       return;
     }
     if (!userPw) {
@@ -31,8 +53,25 @@ export default function Login() {
       localStorage.removeItem(SAVED_ID_KEY);
     }
 
-    // TODO: 실제 로그인 API 연동
-    alert(`${id}님, 로그인 요청을 보냈습니다.`);
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await login(id, userPw);
+      goBack();
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setSubmitting(false);
+    }
+  };
+
+  // 카카오·구글 로그인 화면으로 이동 → 끝나면 /oauth/{provider}/callback (SocialCallback)으로 돌아옴
+  const handleSocialLogin = (provider: SocialProvider) => {
+    setError('');
+    try {
+      startSocialLogin(provider, redirectTarget());
+    } catch (e) {
+      setError(e instanceof SocialLoginError ? e.message : '로그인 화면을 열 수 없어요. 다시 시도해 주세요.');
+    }
   };
 
   return (
@@ -46,7 +85,7 @@ export default function Login() {
           <div className="fields">
             <input
               type="text"
-              placeholder="아이디 입력"
+              placeholder="이메일 입력"
               autoComplete="username"
               value={userId}
               onChange={(e) => setUserId(e.target.value)}
@@ -58,6 +97,12 @@ export default function Login() {
               value={userPw}
               onChange={(e) => setUserPw(e.target.value)}
             />
+            <button type="button" className="social-btn kakao" onClick={() => handleSocialLogin('kakao')}>
+              카카오로 로그인
+            </button>
+            <button type="button" className="social-btn google" onClick={() => handleSocialLogin('google')}>
+              구글로 로그인
+            </button>
           </div>
 
           <label className="keep-login">
@@ -77,8 +122,8 @@ export default function Login() {
           )}
 
           <div className="buttons">
-            <button type="submit" className="btn btn-main">
-              로그인
+            <button type="submit" className="btn btn-main" disabled={submitting}>
+              {submitting ? '로그인 중...' : '로그인'}
             </button>
           </div>
         </form>

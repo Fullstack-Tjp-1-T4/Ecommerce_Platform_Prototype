@@ -127,7 +127,7 @@ class ExternalAutoImportIntegrationTest {
     }
 
     @Test
-    @DisplayName("첫 실행: 음반 카테고리를 만들고 5개를 저장한다. 커버 PNG가 썸네일이 되고, 공동구매는 만들지 않는다")
+    @DisplayName("첫 실행: 음반·미디어 카테고리를 만들고 5개를 저장한다. 커버 PNG가 썸네일이 되고, 공동구매는 만들지 않는다")
     void firstRun() throws Exception {
         searchIds = n -> IntStream.rangeClosed(1, 8).boxed().toList();
 
@@ -138,7 +138,7 @@ class ExternalAutoImportIntegrationTest {
         assertThat(searchRequests.get()).isEqualTo(1);
         assertThat(detailRequests.get()).isLessThanOrEqualTo(5); // 상세는 10분 캐시라 앞 테스트에서 읽은 것은 다시 안 부른다
 
-        Long categoryId = jdbcTemplate.queryForObject("select category_id from category where name = '음반'",
+        Long categoryId = jdbcTemplate.queryForObject("select category_id from category where name = '음반·미디어'",
                 Long.class);
         List<Map<String, Object>> products = jdbcTemplate.queryForList(
                 "select * from product order by product_id");
@@ -186,7 +186,7 @@ class ExternalAutoImportIntegrationTest {
     @Test
     @DisplayName("관리자가 먼저 직접 가져온 상품은 자동으로 다시 가져오지 않고, 자동 표시도 붙이지 않는다")
     void skipsManuallyImported() throws Exception {
-        Long categoryId = categoryRepository.save(com.shop.domain.category.entity.Category.create("음반")).getId();
+        Long categoryId = categoryRepository.save(com.shop.domain.category.entity.Category.create("음반·미디어")).getId();
         memberRepository.save(Member.createAdmin("admin@test.com", passwordEncoder.encode(PASSWORD), "관리자"));
         String token = login("admin@test.com");
         mockMvc.perform(post("/api/admin/external-products/{id}/import", "1")
@@ -202,7 +202,7 @@ class ExternalAutoImportIntegrationTest {
         assertThat(count("product")).isEqualTo(2);
         assertThat(jdbcTemplate.queryForList("select p.external_id from external_auto_import a"
                 + " join product p on p.product_id = a.product_id", String.class)).containsExactly("2");
-        assertThat(count("category")).isEqualTo(1); // 있는 음반 카테고리를 그대로 씀
+        assertThat(count("category")).isEqualTo(1); // 있는 음반·미디어 카테고리를 그대로 씀
     }
 
     @Test

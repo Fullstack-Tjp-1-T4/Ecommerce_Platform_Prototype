@@ -1,41 +1,28 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ANONYMOUS, loadTossPayments } from '@tosspayments/tosspayments-sdk';
-import { USE_MOCK, getErrorMessage } from '../api/client';
+import { USE_MOCK, clearTokens, getAccessToken, getErrorMessage, isLoginRequiredError } from '../api/client';
+import { loginPath, type LoginLocationState } from '../api/auth';
 import { createOrder } from '../api/orders';
 import {
   clearPendingPayment,
   readPendingPayment,
   savePendingPayment,
   type PendingPayment,
-  type PendingPaymentItem,
 } from './paymentStorage';
+import { removeFromCart, type CartItem } from './cartStorage';
+import OrderItemImage from '../components/OrderItemImage';
+import type { PurchaseCompleteState } from './PaymentSuccess';
 import './OrderSummaryPage.css';
-
-type OrderItem = PendingPaymentItem & {
-  groupBuyId: number; // 주문 생성 API에 보낼 공동구매 id
-};
-
-type OrderSummaryPageProps = {
-  items?: OrderItem[];
-  extraPrice?: number;
-  paymentMethod?: string;
-};
 
 // 주문 화면(/checkout)에서 넘어오는 값
 type CheckoutState = {
+  items?: CartItem[];
   paymentMethod?: string;
   receiverName?: string;
   receiverPhone?: string;
   address?: string;
 };
-
-// TODO: 이전 단계(장바구니, 결제 정보 입력)에서 넘어온 실제 주문 데이터로 교체
-//       groupBuyId도 지금은 예시 값이라, 백엔드에 있는 모집 중 공동구매 id로 바꿔야 주문이 만들어짐
-const sampleItems: OrderItem[] = [
-  { id: 1, groupBuyId: 1, name: '치이카와 ChiiPla 가르마와 자전거', price: 20000, quantity: 1, image: '/product.jpg' },
-  { id: 2, groupBuyId: 2, name: '치이카와 ChiiPla 가르마와 자전거', price: 20000, quantity: 1, image: '/product.jpg' },
-];
 
 // 토스 결제창(API 개별 연동) 클라이언트 키: test_ck_로 시작 (test_gck_는 결제위젯용이라 승인 때 실패함)
 // frontend/.env.local 에 VITE_TOSS_CLIENT_KEY=test_ck_... 로 넣음
@@ -48,11 +35,7 @@ const tossCardOption = (methodLabel: string) =>
 
 const formatPrice = (value: number) => `${value.toLocaleString('ko-KR')}원`;
 
-export default function OrderSummaryPage({
-  items = sampleItems,
-  extraPrice = 0,
-  paymentMethod,
-}: OrderSummaryPageProps) {
+export default function OrderSummaryPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const checkout = (location.state as CheckoutState | null) ?? {};
@@ -64,12 +47,17 @@ export default function OrderSummaryPage({
     if (location.state) clearPendingPayment();
   }, [location.state]);
 
-  // 결제 수단: props → 주문 화면에서 고른 값 → (결제 실패 화면에서 다시 결제하러 왔을 때) 저장해 둔 값
-  const selectedPayment =
-    paymentMethod ?? checkout.paymentMethod ?? readPendingPayment()?.methodLabel;
+  // 결제 수단·상품: 주문 화면에서 넘어온 값 → (결제 실패 화면에서 다시 결제하러 왔을 때) 저장해 둔 값
+  const [saved] = useState(readPendingPayment);
+  const selectedPayment = checkout.paymentMethod ?? saved?.methodLabel;
+  const items = checkout.items ?? saved?.items ?? [];
 
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const itemsPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  // 기타 = 1인당 배송비 (저장해 둔 주문이면 최종 금액에서 상품 금액을 뺀 값)
+  const extraPrice = checkout.items
+    ? checkout.items.reduce((sum, item) => sum + item.shippingFee, 0)
+    : saved?.items?.length ? saved.amount - itemsPrice : 0;
   const orderPrice = itemsPrice + extraPrice;
 
   // ① 주문 생성 (이미 만들어 둔 결제 대기 주문이 있으면 그대로 다시 씀)
@@ -85,7 +73,7 @@ export default function OrderSummaryPage({
     }
 
     const order = await createOrder({
-      items: items.map((item) => ({ groupBuyId: item.groupBuyId, quantity: item.quantity })),
+      items: items.map((item) => ({ groupBuyId: item.id, quantity: item.quantity })),
       receiverName,
       receiverPhone,
       address,
@@ -103,13 +91,38 @@ export default function OrderSummaryPage({
     return pending;
   };
 
+  // 로그인이 필요하면 로그인 화면으로 (장바구니는 그대로, 로그인 뒤 이 화면으로 배송 정보와 함께 돌아옴)
+  const goLogin = () => {
+    const state: LoginLocationState = {
+      from: { pathname: location.pathname, search: location.search, state: location.state },
+    };
+    navigate(loginPath(location.pathname + location.search), { state });
+  };
+
   const handlePay = async () => {
     setError('');
+
+    if (items.length === 0) {
+      setError('주문할 상품이 없어요. 상품을 먼저 골라 주세요.');
+      return;
+    }
 
     // 백엔드 주소가 없으면(npm run dev + VITE_API_BASE_URL 없음) 결제 없이 화면만 넘어감
     if (USE_MOCK) {
       alert('백엔드 주소(VITE_API_BASE_URL)가 없어 실제 결제 없이 다음 화면으로 넘어갑니다.');
-      navigate('/purchase-complete');
+      const state: PurchaseCompleteState = {
+        orderNumber: '예시 주문',
+        amount: orderPrice,
+        methodLabel: selectedPayment ?? '',
+        approvedAt: new Date().toISOString(),
+        items,
+      };
+      removeFromCart(items.map((item) => item.id));
+      navigate('/purchase-complete', { state });
+      return;
+    }
+    if (!getAccessToken()) {
+      goLogin();
       return;
     }
     if (!selectedPayment) {
@@ -126,8 +139,14 @@ export default function OrderSummaryPage({
     try {
       pending = await prepareOrder(selectedPayment);
     } catch (err) {
-      setError(getErrorMessage(err, { ORDER_002: '남은 수량이 부족해요.', GROUP_BUY_004: '모집이 끝난 공동구매예요.' }));
       setLoading(false);
+      // 토큰이 없거나 만료됨(401) → 토큰을 지우고 로그인 화면으로
+      if (isLoginRequiredError(err)) {
+        clearTokens();
+        goLogin();
+        return;
+      }
+      setError(getErrorMessage(err, { ORDER_002: '남은 수량이 부족해요.', GROUP_BUY_004: '모집이 끝난 공동구매예요.' }));
       return;
     }
     if (!pending) {
@@ -173,7 +192,7 @@ export default function OrderSummaryPage({
               {items.map((item) => (
                 <li key={item.id} className="order-item">
                   <div className="order-item-image">
-                    {item.image ? <img src={item.image} alt={item.name} /> : <span>이미지</span>}
+                    <OrderItemImage src={item.image} name={item.name} />
                   </div>
                   <div className="order-item-info">
                     <p className="order-item-name">{item.name}</p>

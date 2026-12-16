@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import OrderItemImage from '../components/OrderItemImage';
 import type { PurchaseCompleteState } from './PaymentSuccess';
 import './PurchaseCompletePage.css';
 
@@ -74,7 +75,7 @@ export default function PurchaseCompletePage({ items: itemsProp }: PurchaseCompl
 
               <article className="purchase-item">
                 <div className="purchase-item-image">
-                  {item.image ? <img src={item.image} alt={item.name} /> : <span>이미지</span>}
+                  <OrderItemImage src={item.image} name={item.name} />
                 </div>
 
                 <div className="purchase-item-info">
@@ -89,6 +90,10 @@ export default function PurchaseCompletePage({ items: itemsProp }: PurchaseCompl
             </Fragment>
           ))}
         </section>
+
+        <Link to="/" className="purchase-home">
+          메인으로 돌아가기
+        </Link>
       </main>
     </div>
   );

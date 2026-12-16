@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { readCart } from './cartStorage';
 import './CheckoutPage.css';
 
 type PaymentMethod = '토스 페이' | '카드2';
@@ -12,13 +13,6 @@ type OrderForm = {
   address: string;
   receiver: string;
   receiverPhone: string;
-};
-
-// TODO: 장바구니에서 넘어온 실제 주문 데이터로 교체
-const order = {
-  itemCount: 2,
-  itemsPrice: 40000,
-  extraPrice: 0,
 };
 
 const PAYMENT_METHODS: PaymentMethod[] = ['토스 페이', '카드2'];
@@ -41,7 +35,16 @@ export default function CheckoutPage() {
   const [payment, setPayment] = useState<PaymentMethod | null>(null);
   const [error, setError] = useState('');
 
-  const orderPrice = order.itemsPrice + order.extraPrice;
+  // 주문할 상품: 공동구매 상세에서 왔으면(?groupBuyId=) 그 상품만, 장바구니에서 왔으면 담긴 상품 모두
+  const [params] = useSearchParams();
+  const groupBuyId = params.get('groupBuyId');
+  const [cart] = useState(readCart);
+  const items = groupBuyId ? cart.filter((item) => item.id === Number(groupBuyId)) : cart;
+
+  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
+  const itemsPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const extraPrice = items.reduce((sum, item) => sum + item.shippingFee, 0); // 기타 = 1인당 배송비
+  const orderPrice = itemsPrice + extraPrice;
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -50,6 +53,11 @@ export default function CheckoutPage() {
 
   const handleNext = () => {
     setError('');
+
+    if (items.length === 0) {
+      setError('주문할 상품이 없어요. 상품을 먼저 골라 주세요.');
+      return;
+    }
 
     const required: [keyof OrderForm, string][] = [
       ['name', '이름'],
@@ -70,9 +78,10 @@ export default function CheckoutPage() {
       return;
     }
 
-    // 다음 단계: 주문 요약 화면 (고른 결제 수단과 배송 정보를 같이 넘김. 주문 생성·결제는 주문 요약에서 함)
+    // 다음 단계: 주문 요약 화면 (상품·결제 수단·배송 정보를 같이 넘김. 주문 생성·결제는 주문 요약에서 함)
     navigate('/order-summary', {
       state: {
+        items,
         paymentMethod: payment,
         receiverName: form.receiver.trim(),
         receiverPhone: form.receiverPhone.trim(),
@@ -172,8 +181,8 @@ export default function CheckoutPage() {
 
             <dl className="summary-box">
               <div className="summary-row items-row">
-                <dt>항목({order.itemCount})</dt>
-                <dd>{formatPrice(order.itemsPrice)}</dd>
+                <dt>항목({itemCount})</dt>
+                <dd>{formatPrice(itemsPrice)}</dd>
               </div>
               <div className="summary-row">
                 <dt>주문</dt>
@@ -181,7 +190,7 @@ export default function CheckoutPage() {
               </div>
               <div className="summary-row">
                 <dt>기타</dt>
-                <dd>{formatPrice(order.extraPrice)}</dd>
+                <dd>{formatPrice(extraPrice)}</dd>
               </div>
             </dl>
 
