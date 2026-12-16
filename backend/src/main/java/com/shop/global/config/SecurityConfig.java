@@ -37,7 +37,7 @@ public class SecurityConfig {
 
     /** 누구나 호출 가능 (인증 API) */
     private static final String[] AUTH_PUBLIC = {
-            "/api/auth/signup", "/api/auth/login", "/api/auth/reissue"
+            "/api/auth/signup", "/api/auth/login", "/api/auth/reissue", "/api/auth/social/*"
     };
 
     /** 누구나 호출 가능 (Swagger, 에러 페이지) */

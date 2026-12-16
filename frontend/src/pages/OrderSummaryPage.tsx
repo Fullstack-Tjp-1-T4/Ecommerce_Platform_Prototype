@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ANONYMOUS, loadTossPayments } from '@tosspayments/tosspayments-sdk';
-import { USE_MOCK, getErrorMessage } from '../api/client';
+import { USE_MOCK, clearTokens, getAccessToken, getErrorMessage, isLoginRequiredError } from '../api/client';
+import { loginPath, type LoginLocationState } from '../api/auth';
 import { createOrder } from '../api/orders';
 import {
   clearPendingPayment,
@@ -90,6 +91,14 @@ export default function OrderSummaryPage() {
     return pending;
   };
 
+  // 로그인이 필요하면 로그인 화면으로 (장바구니는 그대로, 로그인 뒤 이 화면으로 배송 정보와 함께 돌아옴)
+  const goLogin = () => {
+    const state: LoginLocationState = {
+      from: { pathname: location.pathname, search: location.search, state: location.state },
+    };
+    navigate(loginPath(location.pathname + location.search), { state });
+  };
+
   const handlePay = async () => {
     setError('');
 
@@ -112,6 +121,10 @@ export default function OrderSummaryPage() {
       navigate('/purchase-complete', { state });
       return;
     }
+    if (!getAccessToken()) {
+      goLogin();
+      return;
+    }
     if (!selectedPayment) {
       setError('결제 수단이 없어요. 주문 화면에서 다시 골라 주세요.');
       return;
@@ -126,8 +139,14 @@ export default function OrderSummaryPage() {
     try {
       pending = await prepareOrder(selectedPayment);
     } catch (err) {
-      setError(getErrorMessage(err, { ORDER_002: '남은 수량이 부족해요.', GROUP_BUY_004: '모집이 끝난 공동구매예요.' }));
       setLoading(false);
+      // 토큰이 없거나 만료됨(401) → 토큰을 지우고 로그인 화면으로
+      if (isLoginRequiredError(err)) {
+        clearTokens();
+        goLogin();
+        return;
+      }
+      setError(getErrorMessage(err, { ORDER_002: '남은 수량이 부족해요.', GROUP_BUY_004: '모집이 끝난 공동구매예요.' }));
       return;
     }
     if (!pending) {

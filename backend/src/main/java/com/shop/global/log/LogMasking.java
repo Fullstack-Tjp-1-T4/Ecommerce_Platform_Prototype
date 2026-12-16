@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
  *
  * 가리는 형태
  * - password=abc, "password":"abc", password: abc → ****
- *   (이름이 password·token으로 끝나는 키, secret, authorization)
+ *   (이름이 password·token·secret으로 끝나는 키(client_secret 등), authorization)
  * - Bearer eyJ... → Bearer ****, JWT 모양 문자열(eyJ로 시작하고 점 두 개) → ****
  * - 이메일 user1@test.com → u***@test.com (도메인은 원인 파악용으로 남긴다)
  * - 휴대폰 번호 010-1234-5678 → 010-****-5678, 01012345678 → 010****5678
@@ -20,7 +20,7 @@ public final class LogMasking {
     static final String MASK = "****";
 
     private static final Pattern KEY_VALUE = Pattern.compile(
-            "(?i)(\"?\\b(?:\\w*password|\\w*token|secret|authorization)\"?\\s*[:=]\\s*\"?)(?:bearer\\s+)?[^\\s\",}&]+");
+            "(?i)(\"?\\b(?:\\w*password|\\w*token|\\w*secret|authorization)\"?\\s*[:=]\\s*\"?)(?:bearer\\s+)?[^\\s\",}&]+");
     private static final Pattern BEARER = Pattern.compile("(?i)(bearer\\s+)[A-Za-z0-9\\-_.=+/]+");
     private static final Pattern JWT = Pattern.compile("eyJ[A-Za-z0-9\\-_]+\\.[A-Za-z0-9\\-_]+\\.[A-Za-z0-9\\-_]+");
     private static final Pattern DUPLICATE_ENTRY = Pattern.compile("(?i)(Duplicate entry ')(?:[^']|'')*(')");
