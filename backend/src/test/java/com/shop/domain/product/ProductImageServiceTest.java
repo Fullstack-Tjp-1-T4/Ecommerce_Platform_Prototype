@@ -14,14 +14,19 @@ import static org.mockito.Mockito.verify;
 
 import com.shop.domain.category.entity.Category;
 import com.shop.domain.product.entity.ItemCondition;
+import com.shop.domain.product.dto.ProductImageResponse;
 import com.shop.domain.product.entity.Product;
+import com.shop.domain.product.entity.ProductImage;
+import com.shop.domain.product.exception.ProductErrorCode;
 import com.shop.domain.product.repository.ProductImageRepository;
 import com.shop.domain.product.service.ProductImageService;
 import com.shop.domain.product.service.ProductService;
+import com.shop.global.exception.CustomException;
 import com.shop.global.file.FileStorageService;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -87,5 +92,37 @@ class ProductImageServiceTest {
         assertThatThrownBy(() -> productImageService.uploadImages(1L, files))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .satisfies(e -> assertThat(e.getSuppressed()).hasSize(2));
+    }
+
+    @Test
+    @DisplayName("4. 이미지 삭제: 파일 삭제가 실패해도 예외 없이 DB 삭제·썸네일 교체를 마친다 (트랜잭션 밖이면 바로 지움)")
+    void deleteImageFileFailureIsOnlyLogged() {
+        Product product = productService.findProduct(1L);
+        product.assignThumbnailIfEmpty("/uploads/products/1/a.jpg");
+        ProductImage first = ProductImage.create(product, "/uploads/products/1/a.jpg", 1);
+        ProductImage second = ProductImage.create(product, "/uploads/products/1/b.jpg", 2);
+        given(productImageRepository.findByIdAndProductId(10L, 1L)).willReturn(Optional.of(first));
+        given(productImageRepository.findByProductIdOrderBySortOrderAsc(1L)).willReturn(List.of(second));
+        doThrow(new IllegalStateException("storage down")).when(fileStorageService).delete("/uploads/products/1/a.jpg");
+
+        assertThat(productImageService.deleteImage(1L, 10L)).extracting(ProductImageResponse::imageUrl)
+                .containsExactly("/uploads/products/1/b.jpg");
+
+        verify(productImageRepository).delete(first);
+        verify(fileStorageService).delete("/uploads/products/1/a.jpg");
+        assertThat(product.getThumbnailUrl()).isEqualTo("/uploads/products/1/b.jpg");
+    }
+
+    @Test
+    @DisplayName("5. 이미지 삭제: 이 상품의 이미지가 아니면 PRODUCT_004, DB·파일 모두 안 지움")
+    void deleteImageNotFound() {
+        given(productImageRepository.findByIdAndProductId(10L, 1L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> productImageService.deleteImage(1L, 10L))
+                .isInstanceOf(CustomException.class)
+                .extracting(e -> ((CustomException) e).getErrorCode())
+                .isEqualTo(ProductErrorCode.PRODUCT_IMAGE_NOT_FOUND);
+        verify(productImageRepository, never()).delete(any());
+        verify(fileStorageService, never()).delete(any());
     }
 }
