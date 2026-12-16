@@ -201,6 +201,16 @@ public class Product extends BaseTimeEntity {
         }
     }
 
+    /**
+     * 지운 이미지가 썸네일이었으면 다음 썸네일로 바꾼다 (남은 이미지가 없으면 null).
+     * 썸네일이 다른 주소(예: 수정 API로 넣은 외부 주소)면 그대로 둔다
+     */
+    public void replaceThumbnailIfDeleted(String deletedImageUrl, String nextThumbnailUrl) {
+        if (deletedImageUrl != null && deletedImageUrl.equals(this.thumbnailUrl)) {
+            this.thumbnailUrl = nextThumbnailUrl;
+        }
+    }
+
     private static String blankToNull(String value) {
         return (value == null || value.isBlank()) ? null : value;
     }

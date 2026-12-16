@@ -3,6 +3,7 @@ package com.shop.domain.product.service;
 import com.shop.domain.product.dto.ProductImageResponse;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.entity.ProductImage;
+import com.shop.domain.product.exception.ProductErrorCode;
 import com.shop.domain.product.repository.ProductImageRepository;
 import com.shop.domain.product.support.ImageFileValidator;
 import com.shop.domain.product.support.ImageFileValidator.ImageType;
@@ -15,12 +16,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 상품 이미지 업로드 (관리자, R-04).
- * 1) 전부 검사 → 2) 저장 → 3) DB 저장. 하나라도 틀리면 아무것도 저장하지 않고,
+ * 상품 이미지 업로드·삭제 (관리자, R-04).
+ * 업로드: 1) 전부 검사 → 2) 저장 → 3) DB 저장. 하나라도 틀리면 아무것도 저장하지 않고,
  * 저장 뒤 DB 저장이 실패하면 저장한 파일을 지운다. 저장 위치는 FileStorageService가 정한다 (로컬 → 배포 때 S3).
+ * 삭제: DB 기록을 지우고(썸네일이면 남은 첫 이미지로 교체), 커밋된 뒤에 실제 파일을 지운다.
  */
 @Slf4j
 @Service
@@ -61,6 +65,51 @@ public class ProductImageService {
         } catch (RuntimeException e) {
             storedUrls.forEach(url -> deleteQuietly(url, e));
             throw e;
+        }
+    }
+
+    /**
+     * 이미지 한 장을 지우고, 남은 이미지 목록(순서대로)을 돌려준다.
+     * - 지운 이미지가 썸네일이면 남은 이미지 중 첫 번째(sort_order가 가장 작은 것)로 바꾸고, 남은 게 없으면 null.
+     * - 실제 파일은 DB 커밋 뒤에 지운다 (DB 삭제가 롤백되면 파일은 남는다). 파일 삭제가 실패해도 DB 삭제는 그대로 두고 경고 로그만 남긴다.
+     * - 남은 이미지의 순서 번호는 바꾸지 않는다. 모두 지우면 다음 업로드는 1번부터 붙는다.
+     * 없는 상품 PRODUCT_001, 없는 이미지·다른 상품의 이미지 PRODUCT_004
+     */
+    @Transactional
+    public List<ProductImageResponse> deleteImage(Long productId, Long imageId) {
+        Product product = productService.findProduct(productId);
+        ProductImage image = productImageRepository.findByIdAndProductId(imageId, productId)
+                .orElseThrow(() -> new CustomException(ProductErrorCode.PRODUCT_IMAGE_NOT_FOUND));
+
+        String deletedUrl = image.getImageUrl();
+        productImageRepository.delete(image);
+        productImageRepository.flush();
+
+        List<ProductImage> remaining = productImageRepository.findByProductIdOrderBySortOrderAsc(productId);
+        product.replaceThumbnailIfDeleted(deletedUrl, remaining.isEmpty() ? null : remaining.get(0).getImageUrl());
+        deleteFileAfterCommit(deletedUrl);
+        return remaining.stream().map(ProductImageResponse::from).toList();
+    }
+
+    /** 트랜잭션 안이면 커밋된 뒤에, 아니면 바로 지운다 */
+    private void deleteFileAfterCommit(String url) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            deleteFileOrWarn(url);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deleteFileOrWarn(url);
+            }
+        });
+    }
+
+    private void deleteFileOrWarn(String url) {
+        try {
+            fileStorageService.delete(url);
+        } catch (RuntimeException e) {
+            log.warn("[ProductImageService] 이미지 기록은 지웠지만 파일 삭제 실패 (파일만 남음): {}", url, e);
         }
     }
 
