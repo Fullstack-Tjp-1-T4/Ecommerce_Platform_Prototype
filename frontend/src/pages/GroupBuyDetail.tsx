@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import "./GroupBuyDetail.css";
-import { ChevronRight, Image as ImageIcon } from "lucide-react";
+import "./shop.css";
+import { ChevronRight, Image as ImageIcon, Minus, Plus } from "lucide-react";
 import PcHeader from "../components/PcHeader";
 import ComingSoon from "./ComingSoon";
 import { MobileHeader } from "../components/MobileLayout";
@@ -111,23 +112,29 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
     fetchGroupBuyRounds(productId!, signal)
   );
 
-  const shell = (title: string, body: ReactNode, footer?: ReactNode) =>
+  // PC: 왼쪽 회차 정보 + 오른쪽 주문 상자(스크롤을 따라옴) / 모바일: 하단 고정 주문 버튼
+  const shell = (title: string, body: ReactNode, footer?: ReactNode, aside?: ReactNode) =>
     isMobile ? (
-      <div className="gb-page is-mobile">
+      <div className="gb-page is-mobile shop">
         <MobileHeader title={title} onBack={() => navigate(-1)} icons={false} />
         <main className="gb-main">{body}</main>
         {footer && <div className="gb-footer">{footer}</div>}
       </div>
     ) : (
-      <>
+      <div className="shop">
         <PcHeader />
         <div className="gb-page">
-          <main className="gb-main">
-            {body}
-            {footer && <div className="gb-footer">{footer}</div>}
+          <main className={`gb-main ${footer ? "with-aside" : ""}`}>
+            <div className="gb-content">{body}</div>
+            {footer && (
+              <aside className="gb-aside" aria-label="주문">
+                {aside}
+                <div className="gb-footer">{footer}</div>
+              </aside>
+            )}
           </main>
         </div>
-      </>
+      </div>
     );
 
   // ---------------- 불러오는 중 / 에러 ----------------
@@ -289,9 +296,13 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
     <>
       {canJoin && (
         <div className="gb-qty" aria-label="수량">
-          <button type="button" onClick={() => setQty((n) => Math.max(n - 1, 1))} disabled={qty <= 1} aria-label="수량 줄이기">−</button>
-          <span>{qty}</span>
-          <button type="button" onClick={() => setQty((n) => Math.min(n + 1, maxQty))} disabled={qty >= maxQty} aria-label="수량 늘리기">+</button>
+          <button type="button" onClick={() => setQty((n) => Math.max(n - 1, 1))} disabled={qty <= 1} aria-label="수량 줄이기">
+            <Minus size={16} aria-hidden="true" />
+          </button>
+          <span className="gb-qty-value">{qty}</span>
+          <button type="button" onClick={() => setQty((n) => Math.min(n + 1, maxQty))} disabled={qty >= maxQty} aria-label="수량 늘리기">
+            <Plus size={16} aria-hidden="true" />
+          </button>
           {perMember && <span className="gb-qty-limit">{perMember}</span>}
         </div>
       )}
@@ -310,5 +321,19 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
     </>
   );
 
-  return shell(title, body, footer);
+  // PC 오른쪽 주문 상자 위쪽: 회차 이름 · 공동구매가 · 1인 배송비
+  const aside = (
+    <div className="gb-aside-head">
+      <p className="gb-aside-round">{title}</p>
+      <p className="gb-aside-name">{g.productName}</p>
+      <p className="gb-aside-label">공동구매가</p>
+      <p className="gb-aside-price">₩{g.itemPrice.toLocaleString()}</p>
+      <p className="gb-aside-ship">
+        1인 배송비 ₩{g.perPersonShippingFee.toLocaleString()}
+        <span> · 개별보다 {Math.round(g.savingRate)}% 절감</span>
+      </p>
+    </div>
+  );
+
+  return shell(title, body, footer, aside);
 }
