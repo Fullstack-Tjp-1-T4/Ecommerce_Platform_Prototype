@@ -40,7 +40,7 @@ const EMPTY: Form = {
 };
 
 const inputClass =
-    "w-full h-11 px-4 text-sm text-ink bg-surface border border-line rounded-lg outline-none focus:border-primary";
+    "admin-input w-full h-12 px-4 text-[15px] text-ink bg-white border border-line rounded-lg outline-none focus:border-ink";
 
 const isInt = (v: string) => /^\d+$/.test(v.trim());
 // datetime-local 값 "2026-12-10T09:00" → 백엔드 LocalDateTime "2026-12-10T09:00:00"
@@ -265,14 +265,14 @@ export default function GroupBuyCreate() {
                 onChange={(e) => set(key)(e.target.value)}
                 placeholder={placeholder}
             />
-            <span className="text-sm text-ink shrink-0 w-4">{unit}</span>
+            <span className="text-sm text-muted shrink-0 w-4">{unit}</span>
         </div>
     );
 
     return (
         <AdminPageLayout title="공동구매 등록">
             <form
-                className="flex flex-col gap-6"
+                className="admin-form flex flex-col gap-7"
                 onSubmit={(e) => {
                     e.preventDefault();
                     handleSubmit();
@@ -306,7 +306,7 @@ export default function GroupBuyCreate() {
                 </Field>
 
                 {/* 추천값: 구간(= 목표 인원)을 고르면 상품 형식·장수·한정·박스세트로 계산한 값으로 아래 칸을 채움 */}
-                <section className="rounded-lg border border-line bg-surface p-4" aria-labelledby="gbc-suggestion-title">
+                <section className="admin-callout rounded-xl border border-line bg-surface p-5" aria-labelledby="gbc-suggestion-title">
                     <p id="gbc-suggestion-title" className="text-sm font-bold">
                         추천값으로 채우기
                     </p>
@@ -322,8 +322,8 @@ export default function GroupBuyCreate() {
                                     role="radio"
                                     aria-checked={tier === t}
                                     onClick={() => setTier(t)}
-                                    className={`h-9 px-4 rounded-full border text-sm cursor-pointer ${
-                                        tier === t ? "border-primary bg-primary text-white font-bold" : "border-line bg-white text-ink"
+                                    className={`h-10 px-4 rounded-lg border text-sm tabular-nums cursor-pointer transition-colors ${
+                                        tier === t ? "border-primary bg-primary text-white font-bold" : "border-line bg-white text-ink hover:border-ink"
                                     }`}
                                 >
                                     {t}명
@@ -334,7 +334,7 @@ export default function GroupBuyCreate() {
                             type="button"
                             onClick={applySuggestion}
                             disabled={!form.productId || suggesting}
-                            className="h-9 px-4 rounded-lg border border-primary text-primary text-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                            className="h-10 px-4 rounded-lg border border-ink bg-white text-ink text-sm font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-default"
                         >
                             {suggesting ? "불러오는 중..." : "추천값으로 채우기"}
                         </button>
@@ -380,8 +380,8 @@ export default function GroupBuyCreate() {
 
                 {/* 인원 구간별 1인 배송비 3칸 */}
                 <fieldset>
-                    <legend className="block text-sm font-bold mb-1">
-                        인원 구간별 1인 배송비 <span className="text-primary">*</span>
+                    <legend className="admin-label !mb-1">
+                        인원 구간별 1인 배송비 <span className="admin-required">*</span>
                     </legend>
                     <p className="mb-2 text-xs text-muted">
                         인원이 많은 구간일수록 1인 배송비를 같거나 낮게 정해 주세요. 결제는 그때 인원 구간 배송비로 하고, 마감 때 최종 구간으로 확정해 더 낸 차액은 환불돼요.
@@ -438,17 +438,17 @@ export default function GroupBuyCreate() {
                     </Field>
                 </div>
 
-                <div className={isMobile ? "fixed bottom-0 inset-x-0 flex gap-2 p-4 bg-white border-t border-line" : "flex justify-end gap-2"}>
+                <div className={isMobile ? "fixed bottom-0 inset-x-0 flex gap-2 p-4 bg-white border-t border-line" : "admin-actions flex justify-end gap-2"}>
                     <Link
                         to={form.productId ? `/products/${form.productId}` : "/products"}
-                        className={`h-12 px-6 rounded-lg border border-line text-sm flex items-center justify-center ${isMobile ? "flex-1" : ""}`}
+                        className={`h-12 px-6 rounded-lg border border-line text-[15px] font-semibold flex items-center justify-center hover:border-ink transition-colors ${isMobile ? "flex-1" : ""}`}
                     >
                         취소
                     </Link>
                     <button
                         type="submit"
                         disabled={submitting}
-                        className={`h-12 px-8 rounded-lg bg-primary text-white text-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default ${isMobile ? "flex-[2]" : ""}`}
+                        className={`h-12 px-8 rounded-lg bg-primary text-white text-[15px] font-bold cursor-pointer hover:bg-primary-dark transition-colors disabled:opacity-50 disabled:cursor-default ${isMobile ? "flex-[2]" : ""}`}
                     >
                         {submitting ? "등록 중..." : "공동구매 등록"}
                     </button>
@@ -475,8 +475,8 @@ function Field({
 }) {
     return (
         <div>
-            <label htmlFor={htmlFor} className="block text-sm font-bold mb-2">
-                {label} {required && <span className="text-primary">*</span>}
+            <label htmlFor={htmlFor} className="admin-label">
+                {label} {required && <span className="admin-required">*</span>}
             </label>
             {children}
             {hint && !error && <p className="mt-1.5 text-xs text-muted">{hint}</p>}
