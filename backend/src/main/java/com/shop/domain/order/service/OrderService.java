@@ -5,6 +5,7 @@ import com.shop.domain.groupbuy.exception.GroupBuyErrorCode;
 import com.shop.domain.groupbuy.service.GroupBuyService;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.service.MemberService;
+import com.shop.domain.order.customs.CustomsCodePolicy;
 import com.shop.domain.order.dto.OrderCreateRequest;
 import com.shop.domain.order.dto.OrderCreateResponse;
 import com.shop.domain.order.dto.OrderDetailResponse;
@@ -65,6 +66,7 @@ public class OrderService {
     private final PaymentService paymentService;
     private final PaymentLogService paymentLogService;
     private final TransactionRunner transactionRunner;
+    private final CustomsCodePolicy customsCodePolicy;
     private final Clock clock;
 
     /**
@@ -82,6 +84,7 @@ public class OrderService {
 
         Order order = Order.create(member, generateOrderNumber(now), request.receiverName().strip(),
                 request.receiverPhone(), request.address().strip());
+        order.registerCustomsCode(customsCodePolicy.resolve(request.customsCode()));
         for (OrderItemRequest itemRequest : request.items()) {
             GroupBuy groupBuy = groupBuyService.findGroupBuy(itemRequest.groupBuyId());
             if (!groupBuy.isPurchasable(now)) {

@@ -4,9 +4,12 @@ import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
 import com.shop.domain.groupbuy.entity.ShippingStatus;
 import com.shop.domain.member.entity.Member;
+import com.shop.global.customs.CustomsCodeConverter;
+import com.shop.global.customs.CustomsCodes;
 import com.shop.global.entity.BaseTimeEntity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -74,6 +77,16 @@ public class Order extends BaseTimeEntity {
     @Column(nullable = false)
     private String address;
 
+    /**
+     * 개인통관고유부호 (해외 배송 통관용). DB에는 "v1:" 암호문으로 저장된다 (CustomsCodeConverter).
+     * 원문 getter는 두지 않는다: 응답에는 getMaskedCustomsCode(), 통관 제출처럼 원문이 꼭 필요할 때만 revealCustomsCode().
+     * 보관 기간이 지나면 CustomsCodeRetentionService가 null로 지운다.
+     */
+    @Getter(AccessLevel.NONE)
+    @Convert(converter = CustomsCodeConverter.class)
+    @Column(name = "customs_code")
+    private String customsCode;
+
     /** 구매 확정 시각 */
     @Column(name = "confirmed_at")
     private LocalDateTime confirmedAt;
@@ -96,6 +109,22 @@ public class Order extends BaseTimeEntity {
     public static Order create(Member member, String orderNumber, String receiverName, String receiverPhone,
                                String address) {
         return new Order(member, orderNumber, receiverName, receiverPhone, address);
+    }
+
+    /** 개인통관고유부호 등록 (결제 대기 주문에만. 정규화·형식 검사가 끝난 값, null이면 입력 안 함) */
+    public void registerCustomsCode(String normalizedCustomsCode) {
+        requireStatus(OrderStatus.PENDING);
+        this.customsCode = normalizedCustomsCode;
+    }
+
+    /** 응답용 마스킹 값 (예: P********9012). 없으면 null */
+    public String getMaskedCustomsCode() {
+        return CustomsCodes.mask(customsCode);
+    }
+
+    /** 원문 (통관 제출용). 응답·로그에 쓰지 않는다 */
+    public String revealCustomsCode() {
+        return customsCode;
     }
 
     /** 공동구매 한 줄 추가 (1인 배송비는 지금 새로 참여하면 내는 구간 배송비, 마감된 공동구매면 확정 배송비) */
