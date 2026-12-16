@@ -82,7 +82,7 @@ export default function DetailPhotoUploader({ productId, images, thumbnailUrl, o
 
     return (
         <div>
-            <p className="text-sm font-bold mb-1">
+            <p className="admin-label !mb-1">
                 상세 사진 <span className="text-xs font-normal text-muted">(지금 {images.length}장)</span>
             </p>
             <p className="mb-2 text-xs text-muted">
@@ -97,7 +97,7 @@ export default function DetailPhotoUploader({ productId, images, thumbnailUrl, o
                             <img
                                 src={resolveImageUrl(img.imageUrl)}
                                 alt={`상세 사진 ${i + 1}`}
-                                className="w-20 h-20 rounded-lg object-cover border border-line bg-sky"
+                                className="w-24 h-24 rounded-lg object-cover border border-line bg-surface"
                             />
                             {thumbnailUrl && img.imageUrl === thumbnailUrl && (
                                 <span className="absolute left-1 top-1 px-1.5 py-0.5 rounded bg-primary text-white text-[10px] font-bold">대표</span>
@@ -113,7 +113,7 @@ export default function DetailPhotoUploader({ productId, images, thumbnailUrl, o
                     <ul className="flex flex-wrap gap-2 mb-3" aria-label="올릴 사진">
                         {pending.map((p, i) => (
                             <li key={p.preview} className="relative">
-                                <img src={p.preview} alt={p.file.name} className="w-20 h-20 rounded-lg object-cover border-2 border-dashed border-primary" />
+                                <img src={p.preview} alt={p.file.name} className="w-24 h-24 rounded-lg object-cover border-2 border-dashed border-ink" />
                                 <button
                                     type="button"
                                     aria-label={`${p.file.name} 빼기`}

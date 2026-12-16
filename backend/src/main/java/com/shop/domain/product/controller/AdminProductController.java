@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -106,5 +107,31 @@ public class AdminProductController {
         // files가 없을 때 공통 500 대신 COMMON_001을 주려고 required = false로 받고 서비스에서 검사한다
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(productImageService.uploadImages(productId, files)));
+    }
+
+    @Operation(summary = "상품 이미지 삭제",
+            description = "상품 이미지 한 장을 지웁니다. DB 기록과 업로드 폴더의 실제 파일을 같이 지웁니다.<br>"
+                    + "imageId는 상품 상세(GET /api/products/{productId})의 images[].imageId로 확인합니다.<br>"
+                    + "지운 이미지가 썸네일이면 남은 이미지 중 첫 번째(sortOrder가 가장 작은 것)가 썸네일이 되고, "
+                    + "남은 이미지가 없으면 썸네일은 비워집니다(null).<br>"
+                    + "남은 이미지의 sortOrder는 바뀌지 않습니다. 모두 지운 뒤 다시 올리면 sortOrder는 1부터 붙고 첫 장이 썸네일이 됩니다.<br>"
+                    + "실제 파일 삭제가 실패해도 이미지 기록은 지워집니다 (서버 경고 로그만 남음).<br>"
+                    + "응답 data는 남은 이미지 목록(sortOrder 순)입니다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "삭제 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = "AUTH_005 로그인 필요",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+                    description = "AUTH_004 관리자만 가능",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "PRODUCT_001 상품 없음 / PRODUCT_004 이미지 없음(없는 imageId이거나 다른 상품의 이미지)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
+    @DeleteMapping("/{productId}/images/{imageId}")
+    public ApiResponse<List<ProductImageResponse>> deleteImage(@PathVariable Long productId,
+                                                               @PathVariable Long imageId) {
+        return ApiResponse.success(productImageService.deleteImage(productId, imageId));
     }
 }

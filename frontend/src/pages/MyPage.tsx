@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import "./Home.css";
 import "./Mypage.css";
+import "./shop.css";
 import { ChevronRight, X } from "lucide-react";
 import PcHeader from "../components/PcHeader";
 import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
@@ -123,8 +124,8 @@ export default function MyPage() {
       role="status"
       className={`flex items-center justify-between gap-2 mb-4 px-4 py-3 rounded-lg text-sm border ${
         notice.kind === "success"
-          ? "bg-[#ecfdf3] border-[#abefc6] text-[#067647]"
-          : "bg-[#f7f5ff] border-[#DCE6F0] text-[#4b4567]"
+          ? "bg-[#effaf3] border-[#c6ead3] text-[#18663b]"
+          : "bg-[#f4f4f2] border-[#e4e3df] text-[#3d3c39]"
       }`}
     >
       <span>{notice.text}</span>
@@ -216,7 +217,7 @@ export default function MyPage() {
 
     if (showMyReviews) {
       return (
-        <div className="m-page">
+        <div className="m-page shop">
           <MobileHeader title="작성한 리뷰" onBack={() => setShowMyReviews(false)} />
           <main className="m-mypage">
             {noticeBox}
@@ -229,7 +230,7 @@ export default function MyPage() {
 
     if (menu !== "참여 내역") {
       return (
-        <div className="m-page">
+        <div className="m-page shop">
           <MobileHeader title={menu} onBack={() => setMenu("참여 내역")} />
           <main className="m-mypage">{otherMenu}</main>
           <MobileTabBar active="my" />
@@ -238,11 +239,11 @@ export default function MyPage() {
     }
 
     return (
-      <div className="m-page">
+      <div className="m-page shop">
         <MobileHeader title="마이페이지" />
         <main className="m-mypage">
           <div className="m-profile">
-            <span className="m-profile-avatar" />
+            <span className="m-profile-avatar" aria-hidden="true">{profile.nickname.slice(0, 1)}</span>
             <div className="m-profile-text">
               <p className="m-profile-name">{profile.nickname}</p>
               <p className="m-profile-email">{profile.email}</p>
@@ -290,7 +291,7 @@ export default function MyPage() {
 
   // ---------------- PC ----------------
   return (
-    <>
+    <div className="shop">
       <PcHeader />
 
       {reviewWrite ? (
@@ -300,7 +301,7 @@ export default function MyPage() {
           <aside className="mypage-side">
             <div className="profile-card">
               <div className="profile-head">
-                <span className="profile-avatar" />
+                <span className="profile-avatar" aria-hidden="true">{profile.nickname.slice(0, 1)}</span>
                 <div>
                   <p className="profile-name">{profile.nickname}</p>
                   <p className="profile-email">{profile.email}</p>
@@ -382,6 +383,6 @@ export default function MyPage() {
           </section>
         </main>
       )}
-    </>
+    </div>
   );
 }
