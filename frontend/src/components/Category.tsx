@@ -75,13 +75,13 @@ export default function Category() {
     };
 
     return (
-        <div ref={rootRef} className="relative border-b border-line bg-white">
-            <div className="site-container flex flex-row items-center gap-8 h-[60px] text-[15px] text-ink">
+        <div ref={rootRef} className="category-bar relative border-b border-line bg-white">
+            <div className="category-bar-inner site-container flex flex-row items-center gap-8 h-[60px] text-[15px] text-ink">
                 <button
                     type="button"
                     aria-expanded={open}
                     onClick={togglePanel}
-                    className="flex items-center gap-2 h-10 px-5 rounded-full bg-primary text-white font-bold cursor-pointer hover:bg-primary-dark"
+                    className="category-all flex items-center gap-2 h-10 px-5 rounded-full bg-primary text-white font-bold cursor-pointer hover:bg-primary-dark"
                 >
                     <Menu size={18} />
                     전체
@@ -92,8 +92,8 @@ export default function Category() {
                         key={c.value}
                         type="button"
                         onClick={() => goCategory(c.value)}
-                        className={`py-2 cursor-pointer hover:text-primary ${
-                            selectedId === c.value ? "text-primary font-bold" : ""
+                        className={`category-item py-2 cursor-pointer hover:text-primary ${
+                            selectedId === c.value ? "active text-primary font-bold" : ""
                         }`}
                     >
                         {c.label}

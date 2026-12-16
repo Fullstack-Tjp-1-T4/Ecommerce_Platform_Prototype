@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import "./ProductDetail.css";
-import { Image as ImageIcon, Settings } from "lucide-react";
+import "./shop.css";
+import { Heart, Image as ImageIcon, Settings, Star } from "lucide-react";
 import PcHeader from "../components/PcHeader";
 import ComingSoon from "./ComingSoon";
 import { MobileHeader } from "../components/MobileLayout";
@@ -22,7 +23,7 @@ import {
 } from "../api/products";
 import { getErrorMessage, isAbortError, isAdminSession, resolveImageUrl } from "../api/client";
 
-const placeholderColors = ["gray"];
+const placeholderColors = ["var(--shop-surface, #f3f3f1)"];
 
 // 사진이 없거나 불러오지 못하면(외부 주소 깨짐 등) 빈 이미지 자리
 function Photo({ src, index, className }: { src: string; index: number; className: string }) {
@@ -58,7 +59,7 @@ function RatingBars({ buckets }: { buckets: RatingBucket[] }) {
   return (
     <ul className="mt-2 flex flex-col gap-1">
       {buckets.map((b) => (
-        <li key={b.rating} className="flex items-center gap-2 text-xs text-[#6b6880]">
+        <li key={b.rating} className="flex items-center gap-2 text-xs text-muted tabular-nums">
           <span className="w-6 shrink-0">{b.rating}점</span>
           <div className="summary-bar flex-1 !mt-0">
             <div className="summary-bar-fill" style={{ width: `${Math.min(Math.max(b.percent, 0), 100)}%` }} />
@@ -122,27 +123,27 @@ function ProductDetailView({ productId }: { productId: number }) {
       ) : (
         <div className="flex flex-col items-center gap-3 py-16 text-center">
           <p className="font-bold">상품 정보를 불러오지 못했어요</p>
-          <p className="text-sm text-[#6b6880]">{getErrorMessage(detail.error)}</p>
+          <p className="text-sm text-muted">{getErrorMessage(detail.error)}</p>
           <div className="flex gap-2">
-            <button type="button" className="px-4 h-10 text-sm rounded-lg border border-[#DCE6F0] bg-white cursor-pointer" onClick={() => navigate("/products")}>
+            <button type="button" className="shop-btn ghost" onClick={() => navigate("/products")}>
               상품 목록으로
             </button>
-            <button type="button" className="px-4 h-10 text-sm font-bold text-white rounded-lg bg-[#1E4C9A] cursor-pointer" onClick={() => setRetry((n) => n + 1)}>
+            <button type="button" className="shop-btn primary" onClick={() => setRetry((n) => n + 1)}>
               다시 시도
             </button>
           </div>
         </div>
       );
     return isMobile ? (
-      <div className="m-detail">
+      <div className="m-detail shop">
         <MobileHeader onBack={() => navigate(-1)} />
         <main className="m-detail-body">{message}</main>
       </div>
     ) : (
-      <>
+      <div className="shop">
         <PcHeader />
         <main className="detail">{message}</main>
-      </>
+      </div>
     );
   }
 
@@ -161,12 +162,13 @@ function ProductDetailView({ productId }: { productId: number }) {
   const percent = g ? Math.min(Math.round(g.achievementRate), 100) : 0;
   const rating = Number(product.avgRating) || 0;
 
+  // 카테고리 · 상태 · 원산지는 한 줄 글자로, 모집 상태만 표시(색)로 구분
   const badges = (
     <div className="detail-badges">
-      {product.categoryName && <span className="detail-badge purple">{product.categoryName}</span>}
-      <span className="detail-badge purple">{status}</span>
-      {recruit && <span className="detail-badge green">{recruit}</span>}
-      {g?.originCountry && <span className="detail-badge purple">원산지 {g.originCountry}</span>}
+      {recruit && <span className={`detail-badge ${canJoin ? "open" : "closed"}`}>{recruit}</span>}
+      <span className="detail-meta">
+        {[product.categoryName, status, g?.originCountry ? `원산지 ${g.originCountry}` : ""].filter(Boolean).join(" · ")}
+      </span>
     </div>
   );
 
@@ -206,7 +208,7 @@ function ProductDetailView({ productId }: { productId: number }) {
         <span>절감액</span>
         <span>₩{g.savedShippingFee.toLocaleString()} ({Math.round(g.savingRate)}%)</span>
       </div>
-      <p className="mt-1 text-xs text-[#6b6880]">{shippingCompareText(g)}</p>
+      <p className="detail-calc-note">{shippingCompareText(g)}</p>
       {/* 인원 구간별 배송비 표 (구간 정보가 없는 응답이면 그리지 않음) */}
       {g.shippingFeeTiers && g.shippingFeeTiers.length > 0 && (
         <div className="detail-calc-tier">
@@ -234,9 +236,11 @@ function ProductDetailView({ productId }: { productId: number }) {
       <button
         type="button"
         className={`detail-like ${liked ? "active" : ""}`}
+        aria-pressed={liked}
         onClick={() => setLiked((v) => !v)}
       >
-        {liked ? "♥ 찜" : "♡ 찜"}
+        <Heart size={18} strokeWidth={1.75} fill={liked ? "currentColor" : "none"} aria-hidden="true" />
+        찜
       </button>
       {/* 공동구매가 있으면 항상 공동구매 상세(/group-buys/{id})로 이동 (모집이 끝났어도 배송 단계를 볼 수 있게) */}
       <button
@@ -251,13 +255,13 @@ function ProductDetailView({ productId }: { productId: number }) {
   );
 
   const description = product.description && (
-    <p className="text-sm text-[#4b4567] whitespace-pre-line">{product.description}</p>
+    <p className="detail-desc">{product.description}</p>
   );
 
   // ---------------- 모바일 (M3) ----------------
   if (isMobile) {
     return (
-      <div className="m-detail">
+      <div className="m-detail shop">
         <MobileHeader onBack={() => navigate(-1)} />
 
         <Photo src={images[0]} index={0} className="m-detail-photo" />
@@ -315,7 +319,7 @@ function ProductDetailView({ productId }: { productId: number }) {
 
   // ---------------- PC ----------------
   return (
-    <>
+    <div className="shop">
       <PcHeader />
 
       <main className="detail">
@@ -323,24 +327,35 @@ function ProductDetailView({ productId }: { productId: number }) {
           <div className="detail-gallery">
             <Photo src={images[mainIndex] ?? ""} index={mainIndex} className="detail-main-photo" />
             <div className="detail-thumbs">
-              {images.map((src, i) =>
-                i === mainIndex ? null : (
-                  <button key={i} type="button" className="detail-thumb-btn" onClick={() => setMainIndex(i)}>
+              {images.length > 1 &&
+                images.map((src, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    className={`detail-thumb-btn ${i === mainIndex ? "active" : ""}`}
+                    aria-label={`사진 ${i + 1} 보기`}
+                    aria-pressed={i === mainIndex}
+                    onClick={() => setMainIndex(i)}
+                  >
                     <Photo src={src} index={i} className="detail-thumb" />
                   </button>
-                )
-              )}
+                ))}
             </div>
           </div>
 
           <div className="detail-info">
             {badges}
-            <div className="flex items-start justify-between gap-3 mt-[18px]">
-              <h1 className="detail-name !mt-0 min-w-0 break-words">{product.name}</h1>
+            <div className="detail-name-row">
+              <h1 className="detail-name">{product.name}</h1>
               {adminLink}
             </div>
             {source}
-            {g && <p className="detail-price">₩{g.itemPrice.toLocaleString()}</p>}
+            {g && (
+              <div className="detail-price-block">
+                <p className="detail-price-label">공동구매가</p>
+                <p className="detail-price">₩{g.itemPrice.toLocaleString()}</p>
+              </div>
+            )}
 
             {progress && <div className="detail-progress">{progress}</div>}
             {calc}
@@ -362,7 +377,8 @@ function ProductDetailView({ productId }: { productId: number }) {
             <div className="summary-card">
               <p className="summary-label">공동구매 만족도</p>
               <p className="summary-value">
-                <span className="summary-star">★</span> {rating} / 5
+                <Star size={18} strokeWidth={0} fill="currentColor" className="summary-star" aria-hidden="true" />
+                {rating} <span className="summary-max">/ 5</span>
               </p>
               {ratingBars}
             </div>
@@ -371,6 +387,6 @@ function ProductDetailView({ productId }: { productId: number }) {
 
         <ReviewList productId={product.productId} titleClassName="detail-section-title" photoClassName="review-photo" />
       </main>
-    </>
+    </div>
   );
 }
