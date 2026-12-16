@@ -51,7 +51,7 @@ export default function CartPage() {
 
             {items.map((item, index) => (
               <div key={item.id}>
-                {index > 0 && <div className="cart-bar" aria-hidden="true" />}
+                {index > 0 && <div className="cart-divider" aria-hidden="true" />}
 
                 <article className="cart-item">
                   <div className="cart-item-image">
