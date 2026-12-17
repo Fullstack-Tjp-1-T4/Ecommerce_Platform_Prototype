@@ -1,0 +1,83 @@
+/* 아이디 찾기 카드 - 공통 카드/입력/버튼 스타일은 Signup.css(.signup-page)를 그대로 쓰고 차이만 둠 */
+
+.signup-page .find-id-box {
+    padding: 50px 20px 50px;
+}
+
+.signup-page .find-id-title {
+    margin: 0 0 40px;
+    color: #FFFFFF;
+    font-size: 28px;
+    font-weight: 400;
+    text-align: center;
+}
+
+.signup-page .find-id-desc {
+    margin: 0;
+    padding: 0 13px;
+    color: #FFFFFF;
+    font-size: 22px;
+}
+
+.signup-page .find-id-message {
+    margin: -8px 0 0;
+    padding: 0 13px;
+    color: #FFE3E3;
+    font-size: 18px;
+}
+
+.signup-page .find-id-buttons {
+    margin-top: 24px;
+}
+
+.signup-page .find-id-buttons .btn {
+    min-width: 188px;
+}
+
+@media (max-width: 768px) {
+    .signup-page .find-id-box {
+        padding: 28px 16px 32px;
+    }
+
+    .signup-page .find-id-title {
+        margin-bottom: 16px;
+        font-size: 22px;
+    }
+
+    .signup-page .find-id-desc {
+        font-size: 16px;
+    }
+
+    .signup-page .find-id-message {
+        font-size: 14px;
+    }
+
+    .signup-page .find-id-buttons .btn {
+        flex: 0 0 140px;
+    }
+}
+
+/* 비밀번호 찾기 카드 - 시안상 아이디 찾기보다 간격이 촘촘함 */
+.signup-page .find-password-box {
+    gap: 20px;
+    padding: 50px 20px 16px;
+}
+
+.signup-page .find-password-box .find-id-title {
+    margin-bottom: 0;
+}
+
+.signup-page .find-password-box .find-id-buttons {
+    margin-top: -6px;
+}
+
+@media (max-width: 768px) {
+    .signup-page .find-password-box {
+        gap: 14px;
+        padding: 28px 16px 24px;
+    }
+
+    .signup-page .find-password-box .find-id-buttons {
+        margin-top: 4px;
+    }
+}

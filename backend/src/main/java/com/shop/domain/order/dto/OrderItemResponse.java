@@ -9,7 +9,7 @@ import com.shop.domain.product.entity.Product;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 
-/** 주문 상세의 주문 상품 한 줄 */
+/** 주문 상품 한 줄 (주문 상세, 내 주문 목록의 items) */
 public record OrderItemResponse(
         @Schema(description = "주문 상품 ID (리뷰 작성 때 orderItemId로 보냄)")
         Long orderItemId,
@@ -33,7 +33,21 @@ public record OrderItemResponse(
         @Schema(description = "배송 단계 NONE / READY / SHIPPING / DELIVERED")
         ShippingStatus shippingStatus,
         @Schema(description = "배송 완료 시각 (배송 전이면 null)")
-        LocalDateTime deliveredAt) {
+        LocalDateTime deliveredAt,
+        @Schema(description = "공동구매 지금 참여 인원 (모집 현황 표시용)")
+        int participantCount,
+        @Schema(description = "공동구매 목표 인원")
+        int targetCount,
+        @Schema(description = "공동구매 모집 마감 시각")
+        LocalDateTime endAt,
+        @Schema(description = "혼자 살 때 배송비 (원). 공동구매 등록 후 바뀌지 않는 값")
+        int soloShippingFee,
+        @Schema(description = "배송비 절감액 (원) = soloShippingFee - 실제 부담 배송비. "
+                + "확정 배송비 기준이라 차액 환불 전후 같은 값이고, 수량과 상관없이 1인 1회 기준. 음수면 0. "
+                + "모집 중(확정 전)일 때는 지금 낸 배송비 기준의 예상값이며, 마감 때 인원 구간이 내려가면 더 커질 수 있다. "
+                + "취소·환불된 주문 상품, 승인 실패 주문, 모집 실패 공동구매면 null",
+                nullable = true, example = "29000")
+        Integer savingAmount) {
 
     public static OrderItemResponse from(OrderItem item) {
         GroupBuy groupBuy = item.getGroupBuy();
@@ -41,6 +55,7 @@ public record OrderItemResponse(
         return new OrderItemResponse(item.getId(), groupBuy.getId(), product.getId(), product.getName(),
                 product.getThumbnailUrl(), item.getQuantity(), item.getItemPrice(), item.getShippingFee(),
                 item.getAmount(), item.getShippingRefundAmount(), item.getStatus(), groupBuy.getStatus(), groupBuy.getShippingStatus(),
-                groupBuy.getDeliveredAt());
+                groupBuy.getDeliveredAt(), groupBuy.getParticipantCount(), groupBuy.getTargetCount(), groupBuy.getEndAt(),
+                groupBuy.getSoloShippingFee(), item.getSavingAmount());
     }
 }

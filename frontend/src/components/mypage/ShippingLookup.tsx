@@ -36,6 +36,13 @@ export default function ShippingLookup({ orders }: { orders: MyOrderView[] }) {
   // 2) 배송 조회
   if (lookupOrder) {
     const shipping = mockShipping[lookupOrder.id];
+    // 개인통관고유부호: 서버가 가려서 준 값을 그대로 표시 (미입력·보관 기간이 지나 삭제된 주문은 값이 없음)
+    const customsCodeRow = (
+      <tr>
+        <th scope="row">개인통관고유부호</th>
+        <td colSpan={3}>{lookupOrder.maskedCustomsCode || "등록된 부호 없음"}</td>
+      </tr>
+    );
     return (
       <div className="ship-detail">
         <ol className="ship-steps">
@@ -76,10 +83,16 @@ export default function ShippingLookup({ orders }: { orders: MyOrderView[] }) {
                 <th scope="row">개수</th>
                 <td colSpan={3}>{shipping.quantity}개</td>
               </tr>
+              {customsCodeRow}
             </tbody>
           </table>
         ) : (
-          <p className="ship-lookup-empty">배송 정보가 아직 없어요</p>
+          <>
+            <p className="ship-lookup-empty">배송 정보가 아직 없어요</p>
+            <table className="ship-table no-shipping">
+              <tbody>{customsCodeRow}</tbody>
+            </table>
+          </>
         )}
 
         <button type="button" className="ship-again-btn" onClick={() => setLookupId(null)}>

@@ -1,6 +1,7 @@
 package com.shop.domain.order.repository;
 
 import com.shop.domain.order.entity.OrderItem;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,6 +9,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
+
+    /** 여러 주문 상품을 주문·공동구매와 함께 한 번에 (리뷰 목록의 배송비 절감액 계산, N+1 방지) */
+    @Query("select i from OrderItem i join fetch i.order join fetch i.groupBuy where i.id in :orderItemIds")
+    List<OrderItem> findAllWithOrderAndGroupBuyByIdIn(@Param("orderItemIds") Collection<Long> orderItemIds);
 
     /**
      * 같은 회원이 이 공동구매에 다른 주문으로 이미 참여 중인지 (결제 완료·구매 확정 주문의 취소되지 않은 상품 기준).
