@@ -369,6 +369,11 @@
   background: var(--color-primary-dark);
 }
 
+.checkout-screen .next-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .checkout-screen .next-btn:focus-visible,
 .checkout-screen .address-search-btn:focus-visible,
 .checkout-screen .payment-btn:focus-visible {

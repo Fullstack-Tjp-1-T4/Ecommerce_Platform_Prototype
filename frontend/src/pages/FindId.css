@@ -107,6 +107,68 @@
   display: none;
 }
 
+/* 안내 메시지 */
+.find-id-page .notice {
+  font-size: 14px;
+  line-height: 1.5;
+  margin-top: 10px;
+}
+
+.find-id-page .notice a {
+  color: var(--color-primary);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* 찾은 정보 (FindAccountResult) */
+.find-id-page .found-info {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.find-id-page .found-info div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  font-size: 16px;
+}
+
+.find-id-page .found-info dt {
+  flex: none;
+  color: #6b5d5a;
+}
+
+.find-id-page .found-info dd {
+  min-width: 0;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.find-id-page .find-actions.found-actions {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.find-id-page .found-actions .btn-next {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.find-id-page .found-retry {
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  font-family: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* 다음 버튼 */
 .find-id-page .find-actions {
   display: flex;

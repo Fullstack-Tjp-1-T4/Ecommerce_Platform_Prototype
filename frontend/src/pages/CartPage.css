@@ -168,6 +168,47 @@
   outline-offset: 1px;
 }
 
+/* 지금 주문할 수 없는 상품 (모집 종료·남은 수량 없음) */
+.cart-screen .cart-item.unavailable .cart-item-image,
+.cart-screen .cart-item.unavailable .cart-item-name,
+.cart-screen .cart-item.unavailable .cart-item-price {
+  opacity: 0.45;
+}
+
+.cart-screen .cart-item-note {
+  margin-top: 6px;
+  color: #c0392b;
+  font-size: 13px;
+}
+
+/* 불러오는 중·로그인 안내 */
+.cart-screen .cart-message {
+  padding: 48px 16px;
+  background: #fff;
+  text-align: center;
+  font-size: 16px;
+}
+
+.cart-screen .cart-message a,
+.cart-screen .cart-message button {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 6px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 15px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.cart-screen .cart-error {
+  margin-top: 16px;
+  color: #c0392b;
+  font-size: 14px;
+}
+
 /* ===== 오른쪽: 합계 박스 ===== */
 .cart-screen .cart-summary {
   flex: 0 0 380px;

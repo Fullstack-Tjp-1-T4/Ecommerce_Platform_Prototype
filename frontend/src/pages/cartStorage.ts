@@ -1,9 +1,9 @@
 import { maxSelectableQuantity, type GroupBuyDetail } from "../api/products";
 import type { PendingPaymentItem } from "./paymentStorage";
 
-// 장바구니에 담긴 상품 (localStorage, 이 브라우저에만 저장)
-//   공동구매 상세의 [주문하기] → 여기에 담김 → 장바구니·주문·주문 요약 화면이 같은 값을 씀
-// ※ 로그인이 연결되면 백엔드 장바구니 API(/api/cart-items)로 교체
+// 공동구매 상세의 [주문하기]로 바로 주문하는 상품 (localStorage, 이 브라우저에만 저장)
+//   [주문하기] → 여기에 저장 → 주문 화면(/checkout?groupBuyId=)이 그 상품을 읽음
+// ※ 장바구니는 서버에 저장함 → api/cart.ts (예시 데이터 모드에서만 이 저장소를 장바구니로도 씀)
 export type CartItem = PendingPaymentItem & {
   id: number;          // 공동구매 id (주문 생성 API의 groupBuyId)
   shippingFee: number; // 담을 때의 1인당 배송비 (수량과 상관없이 한 번, 최종 금액은 백엔드가 정함)

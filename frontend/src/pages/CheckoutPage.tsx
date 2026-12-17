@@ -1,9 +1,12 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import AddressSearchDialog, { type SelectedAddress } from '../components/AddressSearchDialog';
 import OrderItemImage from '../components/OrderItemImage';
-import { readCart } from './cartStorage';
+import { loginPath } from '../api/auth';
+import { fetchCart } from '../api/cart';
+import { getErrorMessage, isAbortError, isLoginRequiredError } from '../api/client';
+import { readCart, type CartItem } from './cartStorage';
 import { CUSTOMS_CODE_REQUIRED, isValidCustomsCode, keepCustomsCode, normalizeCustomsCode } from './customsCodeMemory';
 import './CheckoutPage.css';
 
@@ -60,11 +63,34 @@ export default function CheckoutPage() {
   }
   const showCustomsCodeError = customsCodeChecked && customsCodeError !== '';
 
-  // 주문할 상품: 공동구매 상세에서 왔으면(?groupBuyId=) 그 상품만, 장바구니에서 왔으면 담긴 상품 모두
+  // 주문할 상품: 공동구매 상세에서 왔으면(?groupBuyId=) 그 상품만,
+  // 장바구니에서 왔으면 서버 장바구니에서 지금 주문할 수 있는 상품 모두
   const [params] = useSearchParams();
   const groupBuyId = params.get('groupBuyId');
-  const [cart] = useState(readCart);
-  const items = groupBuyId ? cart.filter((item) => item.id === Number(groupBuyId)) : cart;
+  const [items, setItems] = useState<CartItem[]>(() =>
+    groupBuyId ? readCart().filter((item) => item.id === Number(groupBuyId)) : [],
+  );
+  const [cartStatus, setCartStatus] = useState<'loading' | 'ok' | 'error'>(groupBuyId ? 'ok' : 'loading');
+
+  useEffect(() => {
+    if (groupBuyId) return;
+    const controller = new AbortController();
+    fetchCart(controller.signal)
+      .then((cart) => {
+        setItems(cart.filter((item) => item.orderable));
+        setCartStatus('ok');
+      })
+      .catch((err: unknown) => {
+        if (isAbortError(err)) return;
+        if (isLoginRequiredError(err)) {
+          navigate(loginPath('/checkout'), { replace: true });
+          return;
+        }
+        setError(getErrorMessage(err));
+        setCartStatus('error');
+      });
+    return () => controller.abort();
+  }, [groupBuyId, navigate]);
 
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const itemsPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -358,7 +384,13 @@ export default function CheckoutPage() {
                 ))}
               </ul>
             ) : (
-              <p className="summary-empty">주문할 상품이 없어요.</p>
+              <p className="summary-empty">
+                {cartStatus === 'loading'
+                  ? '장바구니를 불러오고 있어요...'
+                  : cartStatus === 'error'
+                    ? '장바구니를 불러오지 못했어요.'
+                    : '주문할 상품이 없어요.'}
+              </p>
             )}
 
             <dl className="summary-rows">
@@ -382,7 +414,7 @@ export default function CheckoutPage() {
               </p>
             )}
 
-            <button type="button" className="next-btn" onClick={handleNext}>
+            <button type="button" className="next-btn" onClick={handleNext} disabled={cartStatus !== 'ok'}>
               다음
             </button>
           </aside>
