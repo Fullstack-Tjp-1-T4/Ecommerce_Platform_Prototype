@@ -1,10 +1,13 @@
 package com.shop.domain.review.controller;
 
+import com.shop.domain.review.dto.MyReviewResponse;
 import com.shop.domain.review.dto.ReviewCreateRequest;
 import com.shop.domain.review.dto.ReviewResponse;
 import com.shop.domain.review.dto.ReviewUpdateRequest;
 import com.shop.domain.review.service.ReviewService;
 import com.shop.global.response.ApiResponse;
+import com.shop.global.response.PageResponse;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,14 +19,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 리뷰 작성·수정·삭제 (USER만). 목록 조회는 ProductReviewController(GET /api/products/{productId}/reviews) */
+/**
+ * 리뷰 작성·수정·삭제와 내 리뷰 목록 (USER만).
+ * 상품별 목록 조회는 ProductReviewController(GET /api/products/{productId}/reviews)
+ */
 @Tag(name = "Review", description = "리뷰 작성·수정·삭제 (로그인 필요)")
 @RestController
 @RequestMapping("/api/reviews")
@@ -54,6 +62,28 @@ public class ReviewController {
                                                           @Valid @RequestBody ReviewCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(reviewService.createReview(memberId, request)));
+    }
+
+    @Operation(summary = "내 리뷰 목록 (마이페이지)",
+            description = "로그인한 회원이 쓴 리뷰를 최신순(reviewId 내림차순)으로 줍니다. 정렬은 고정이라 sort는 받지 않습니다.\n\n"
+                    + "- page: 0부터 시작, 음수면 0\n"
+                    + "- size: 기본 10, 최대 100 (100보다 크면 100, 1보다 작으면 10으로 맞춤)\n"
+                    + "- 목록은 data.content에 있습니다. orderItemId로 마이페이지 참여 내역(주문 상품)과 연결하세요.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = "AUTH_002 / AUTH_003 / AUTH_005",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+                    description = "AUTH_004 USER만 조회 가능 (관리자 불가)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
+    @GetMapping("/me")
+    public ApiResponse<PageResponse<MyReviewResponse>> getMyReviews(
+            @AuthenticationPrincipal Long memberId,
+            @Parameter(description = "페이지 번호 (0부터)") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "한 페이지 개수 (기본 10, 최대 100)") @RequestParam(defaultValue = "10") int size) {
+        return ApiResponse.success(reviewService.getMyReviews(memberId, page, size));
     }
 
     @Operation(summary = "리뷰 수정")

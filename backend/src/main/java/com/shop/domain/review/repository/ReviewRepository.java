@@ -17,6 +17,14 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             countQuery = "select count(r) from Review r where r.product.id = :productId")
     Page<Review> findAllByProductIdWithMember(@Param("productId") Long productId, Pageable pageable);
 
+    /**
+     * 회원별 리뷰 목록 (상품명·썸네일을 위해 상품을 함께 가져온다: 목록 1번 + 개수 1번, 상품 추가 조회 없음).
+     * 회원은 조인하지 않는다 (r.member.id는 review.member_id 컬럼만 씀).
+     */
+    @Query(value = "select r from Review r join fetch r.product where r.member.id = :memberId",
+            countQuery = "select count(r) from Review r where r.member.id = :memberId")
+    Page<Review> findAllByMemberIdWithProduct(@Param("memberId") Long memberId, Pageable pageable);
+
     /** 상품 평균 평점 (리뷰가 없으면 0) */
     @Query("select coalesce(avg(r.rating), 0) from Review r where r.product.id = :productId")
     Double findAverageRatingByProductId(@Param("productId") Long productId);
