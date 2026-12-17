@@ -1,8 +1,10 @@
 package com.shop.flow;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -24,6 +26,7 @@ import com.shop.domain.member.repository.MemberRepository;
 import com.shop.domain.order.service.GroupBuyStatusService;
 import com.shop.domain.payment.client.TossPaymentResponse;
 import com.shop.domain.payment.client.TossPaymentsClient;
+import com.shop.domain.payment.service.PaymentService;
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
@@ -76,6 +79,10 @@ class PurchaseFlowIntegrationTest {
     private static final int ITEM_PRICE = 45_000;
     private static final int TOTAL_SHIPPING_FEE = 20_000;
     private static final int TARGET_COUNT = 2;
+    /** 구간 배송비 흐름: 혼자 20,000 / 10명 미만 12,000 / 20명 이상 8,000 */
+    private static final int TIER_SOLO_FEE = 20_000;
+    private static final int TIER1_FEE = 12_000;
+    private static final int TIER3_FEE = 8_000;
 
     @MockitoBean
     TossPaymentsClient tossPaymentsClient;
@@ -109,6 +116,9 @@ class PurchaseFlowIntegrationTest {
 
     @Autowired
     GroupBuyStatusService groupBuyStatusService;
+
+    @Autowired
+    PaymentService paymentService;
 
     @BeforeEach
     void setUp() {
@@ -232,6 +242,103 @@ class PurchaseFlowIntegrationTest {
                 .andExpect(jsonPath("$.data.content[0].nickname").value("흐름구매자"));
     }
 
+    @Test
+    @DisplayName("구간 배송비가 다른 공동구매: 주문·결제 → 성사(확정 배송비 하락) → 차액 환불 → 배송 완료 → 구매 확정 → 리뷰, "
+            + "절감액(savingAmount)이 환불 전후·주문·리뷰에서 모두 같다")
+    void tieredShippingRefundFlowKeepsSavingAmount() throws Exception {
+        // 토스 부분 취소도 가짜로 (차액 환불은 실제 PaymentService.refundShippingDifference를 거친다)
+        given(tossPaymentsClient.cancel(anyString(), anyString(), any(), anyString()))
+                .willAnswer(invocation -> tossCanceled(invocation.getArgument(0)));
+
+        // ===== 1. 관리자: 상품 등록(저장소), 구간 배송비가 다른 공동구매 등록(API) =====
+        // 1인 배송비: 10명 미만 12,000 / 10~19명 10,000 / 20명 이상 8,000, 혼자 살 때 20,000
+        String adminToken = adminLogin();
+        Category category = categoryRepository.save(Category.create("구간흐름테스트"));
+        Product product = productRepository.save(
+                Product.create(category, "구간 배송비 피규어", "흐름 테스트 상품", null, ItemCondition.NEW));
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
+        Map<String, Object> groupBuyBody = new HashMap<>(Map.of(
+                "productId", product.getId(), "originCountry", "일본", "itemPrice", ITEM_PRICE,
+                "totalShippingFee", 160_000, "soloShippingFee", TIER_SOLO_FEE,
+                "targetCount", TARGET_COUNT, "maxCount", 60, "maxPerMember", 5,
+                "startAt", now.minusHours(1).toString(), "endAt", now.plusDays(1).toString()));
+        groupBuyBody.putAll(Map.of("shippingFeeTier1", TIER1_FEE, "shippingFeeTier2", 10_000,
+                "shippingFeeTier3", TIER3_FEE));
+        long groupBuyId = data(perform(post("/api/admin/group-buys"), adminToken, groupBuyBody)
+                .andExpect(status().isCreated()).andReturn()).asLong();
+
+        // ===== 2. 회원 2명 주문·결제 (API): 1·2번째 참여자라 둘 다 10명 미만 구간 12,000원 =====
+        String buyer = signupAndLogin("tier-buyer@test.com", "구간구매자");
+        String friend = signupAndLogin("tier-friend@test.com", "구간친구");
+        JsonNode order = orderAndPay(buyer, groupBuyId, 2);
+        orderAndPay(friend, groupBuyId, 1);
+
+        JsonNode openItem = myFirstOrderItem(buyer);
+        assertThat(openItem.get("shippingFee").asInt()).isEqualTo(TIER1_FEE);
+        assertThat(openItem.get("groupBuyStatus").asText()).isEqualTo("OPEN");
+        // 모집 중: 낸 배송비 기준 예상값
+        assertThat(openItem.get("savingAmount").asInt()).isEqualTo(TIER_SOLO_FEE - TIER1_FEE);
+
+        // ===== 3. 마감 (스케줄러 몫) → 성사, 확정 배송비 8,000원 =====
+        // 다른 참여자 18명은 API로 만들지 않고 인원만 올린다 (OrderPaymentIntegrationTest S9와 같은 방식)
+        jdbcTemplate.update("update group_buy set participant_count = 20 where group_buy_id = ?", groupBuyId);
+        clock.advance(Duration.ofDays(1).plusMinutes(1));
+        assertThat(groupBuyStatusService.close(groupBuyId, LocalDateTime.now(clock)))
+                .contains(GroupBuyStatus.SUCCESS);
+        assertThat(groupBuyRepository.findById(groupBuyId).orElseThrow().getFinalShippingFee()).isEqualTo(TIER3_FEE);
+
+        // 환불 전: 확정 배송비 기준 절감액
+        JsonNode beforeRefund = myFirstOrderItem(buyer);
+        assertThat(beforeRefund.get("shippingRefundAmount").asInt()).isZero();
+        int savingBeforeRefund = beforeRefund.get("savingAmount").asInt();
+        assertThat(savingBeforeRefund).isEqualTo(TIER_SOLO_FEE - TIER3_FEE);
+
+        // ===== 4. 차액 환불 (스케줄러 몫): 실제 PaymentService를 거치고 토스만 가짜 =====
+        List<Long> refundTargets = paymentService.findShippingRefundTargetIds();
+        assertThat(refundTargets).hasSize(2); // 두 회원 모두 12,000원을 냈다
+        for (Long orderItemId : refundTargets) {
+            assertThat(paymentService.refundShippingDifference(orderItemId, LocalDateTime.now(clock))).isTrue();
+        }
+        verify(tossPaymentsClient, times(2)).cancel(anyString(), anyString(), eq((long) (TIER1_FEE - TIER3_FEE)),
+                anyString());
+
+        // 확인 1·2: 환불 후에도 절감액이 같고, 환불액 = 낸 배송비 - 확정 배송비 (수량 2개여도 1인 1회)
+        JsonNode afterRefund = myFirstOrderItem(buyer);
+        assertThat(afterRefund.get("shippingRefundAmount").asInt()).isEqualTo(TIER1_FEE - TIER3_FEE);
+        assertThat(afterRefund.get("savingAmount").asInt()).isEqualTo(savingBeforeRefund);
+
+        // ===== 5. 배송 완료 → 구매 확정 =====
+        for (String shippingStatus : List.of("READY", "SHIPPING", "DELIVERED")) {
+            perform(patch("/api/admin/group-buys/{groupBuyId}/shipping-status", groupBuyId), adminToken,
+                    Map.of("shippingStatus", shippingStatus))
+                    .andExpect(status().isOk());
+        }
+        JsonNode confirmed = data(perform(post("/api/orders/{orderId}/confirm", orderId(order)), buyer, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CONFIRMED"))
+                .andReturn());
+        JsonNode confirmedItem = confirmed.get("items").get(0);
+        long orderItemId = confirmedItem.get("orderItemId").asLong();
+        assertThat(confirmedItem.get("savingAmount").asInt()).isEqualTo(savingBeforeRefund);
+
+        // ===== 6. 리뷰 작성 =====
+        perform(post("/api/reviews"), buyer, Map.of("orderItemId", orderItemId, "productId", product.getId(),
+                "rating", 5, "content", "배송비 차액도 돌려받았어요"))
+                .andExpect(status().isCreated());
+
+        // 확인 3: 리뷰 목록(비회원)과 내 리뷰 목록의 절감액 = 주문 응답의 절감액
+        int orderSaving = myFirstOrderItem(buyer).get("savingAmount").asInt();
+        mockMvc.perform(get("/api/products/{productId}/reviews", product.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].nickname").value("구간구매자"))
+                .andExpect(jsonPath("$.data.content[0].savingAmount").value(orderSaving));
+        perform(get("/api/reviews/me"), buyer, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].orderItemId").value(orderItemId))
+                .andExpect(jsonPath("$.data.content[0].savingAmount").value(orderSaving));
+        assertThat(orderSaving).isEqualTo(savingBeforeRefund);
+    }
+
     // ===== 도우미 =====
 
     /**
@@ -298,6 +405,17 @@ class PurchaseFlowIntegrationTest {
 
     private JsonNode data(MvcResult result) throws Exception {
         return objectMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("data");
+    }
+
+    /** GET /api/orders/me 의 가장 최근 주문의 첫 주문 상품 */
+    private JsonNode myFirstOrderItem(String token) throws Exception {
+        JsonNode page = data(perform(get("/api/orders/me"), token, null).andExpect(status().isOk()).andReturn());
+        return page.get("content").get(0).get("items").get(0);
+    }
+
+    private static TossPaymentResponse tossCanceled(String paymentKey) {
+        OffsetDateTime now = OffsetDateTime.now();
+        return new TossPaymentResponse(paymentKey, null, "구간 배송비 피규어", "PARTIAL_CANCELED", "카드", null, 0L, now, now);
     }
 
     private static TossPaymentResponse tossDone(String paymentKey, String orderId, long amount) {

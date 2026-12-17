@@ -21,9 +21,15 @@ public record MyReviewResponse(
         int rating,
         String content,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        @Schema(description = "배송비 절감 인증 금액 (원) = 혼자 살 때 배송비 - 실제 부담 배송비. 확정 배송비 기준이라 차액 환불 전후 같은 값이고, "
+                + "수량과 상관없이 1인 1회 기준. 음수면 0. 모집 중(확정 전)이면 예상값이지만 리뷰는 구매 확정 후에 쓰므로 보통 확정 값이다. "
+                + "주문 상품을 찾을 수 없거나 취소·실패한 주문 상품이면 null (화면에서 숨김)",
+                nullable = true, example = "29000")
+        Integer savingAmount
 ) {
-    public static MyReviewResponse from(Review review) {
+    /** savingAmount는 OrderService.getSavingAmounts로 한 번에 구한 값 (없으면 null) */
+    public static MyReviewResponse from(Review review, Integer savingAmount) {
         Product product = review.getProduct();
         return new MyReviewResponse(
                 review.getId(),
@@ -34,7 +40,8 @@ public record MyReviewResponse(
                 review.getRating(),
                 review.getContent(),
                 review.getCreatedAt(),
-                review.getUpdatedAt()
+                review.getUpdatedAt(),
+                savingAmount
         );
     }
 }

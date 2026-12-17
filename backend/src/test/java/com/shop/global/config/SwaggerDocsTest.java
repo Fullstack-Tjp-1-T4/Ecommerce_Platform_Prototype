@@ -181,4 +181,34 @@ class SwaggerDocsTest {
         assertThat(operation.at("/responses/403/description").asText()).contains("AUTH_004");
         assertThat(body).contains("MyReviewResponse");
     }
+
+    @Test
+    @DisplayName("주문 응답 보강: 내 주문 목록에 items, 주문 상품에 모집 현황·혼자 배송비·절감액(모집 중이면 예상값) 설명")
+    void orderItemFieldsDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode docs = objectMapper.readTree(body);
+        JsonNode item = docs.at("/components/schemas/OrderItemResponse/properties");
+
+        for (String field : new String[] {"participantCount", "targetCount", "endAt", "soloShippingFee", "savingAmount"}) {
+            assertThat(item.has(field)).as(field).isTrue();
+        }
+        assertThat(item.at("/savingAmount/description").asText()).contains("예상값", "확정 배송비", "null");
+        assertThat(item.at("/soloShippingFee/description").asText()).contains("혼자 살 때 배송비");
+        assertThat(docs.at("/components/schemas/OrderSummaryResponse/properties/items").isMissingNode()).isFalse();
+        assertThat(docs.at("/paths/~1api~1orders~1me/get/description").asText()).contains("items", "예상값");
+    }
+
+    @Test
+    @DisplayName("리뷰 절감 인증: ReviewResponse·MyReviewResponse에 savingAmount 설명 (확정 배송비 기준, 예상값, null 조건)")
+    void reviewSavingAmountDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode schemas = objectMapper.readTree(body).at("/components/schemas");
+
+        for (String schema : new String[] {"ReviewResponse", "MyReviewResponse"}) {
+            assertThat(schemas.at("/" + schema + "/properties/savingAmount/description").asText())
+                    .as(schema).contains("확정 배송비", "예상값", "null");
+        }
+    }
 }
