@@ -77,9 +77,9 @@ public class AuthController {
         return ApiResponse.success(authService.login(request, httpRequest.getRemoteAddr()));
     }
 
-    @Operation(summary = "소셜 로그인 (구글)",
-            description = "구글 인가 코드로 로그인합니다. 처음 온 구글 계정이면 가입까지 하고, 일반 로그인과 같은 토큰을 줍니다. "
-                    + "provider는 google만 지원합니다 (kakao는 AUTH_007).")
+    @Operation(summary = "소셜 로그인 (구글·카카오)",
+            description = "구글·카카오 인가 코드로 로그인합니다. 처음 온 계정이면 가입까지 하고, 일반 로그인과 같은 토큰을 줍니다. "
+                    + "provider는 google, kakao를 지원합니다. 카카오 이메일을 받지 못하면 kakao_{회원번호}@kakao.local로 가입합니다.")
     @SecurityRequirements
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "로그인(또는 가입) 성공"),
@@ -91,10 +91,10 @@ public class AuthController {
                     description = "AUTH_008 같은 이메일로 가입된 계정이 있음 (자동 연결하지 않음)",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
-                    description = "AUTH_011 구글 서버 오류·응답 시간 초과",
+                    description = "AUTH_011 구글·카카오 서버 오류·응답 시간 초과",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
-                    description = "AUTH_007 서버에 구글 설정이 없음 (또는 카카오)",
+                    description = "AUTH_007 서버에 해당 소셜 로그인 설정이 없음",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class)))
     })
     @PostMapping("/social/{provider}")

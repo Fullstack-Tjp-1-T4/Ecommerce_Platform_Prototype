@@ -1,5 +1,8 @@
-import { useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import AddressSearchDialog, { type SelectedAddress } from '../components/AddressSearchDialog';
+import OrderItemImage from '../components/OrderItemImage';
 import { readCart } from './cartStorage';
 import './CheckoutPage.css';
 
@@ -10,7 +13,9 @@ type OrderForm = {
   emailId: string;
   emailDomain: string;
   phone: string;
+  zipCode: string;
   address: string;
+  addressDetail: string;
   receiver: string;
   receiverPhone: string;
 };
@@ -24,7 +29,9 @@ const emptyForm: OrderForm = {
   emailId: '',
   emailDomain: '',
   phone: '',
+  zipCode: '',
   address: '',
+  addressDetail: '',
   receiver: '',
   receiverPhone: '',
 };
@@ -34,6 +41,9 @@ export default function CheckoutPage() {
   const [form, setForm] = useState<OrderForm>(emptyForm);
   const [payment, setPayment] = useState<PaymentMethod | null>(null);
   const [error, setError] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false); // 주소 검색을 못 불러오면 직접 입력
+  const addressDetailRef = useRef<HTMLInputElement>(null);
 
   // 주문할 상품: 공동구매 상세에서 왔으면(?groupBuyId=) 그 상품만, 장바구니에서 왔으면 담긴 상품 모두
   const [params] = useSearchParams();
@@ -43,12 +53,22 @@ export default function CheckoutPage() {
 
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const itemsPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const extraPrice = items.reduce((sum, item) => sum + item.shippingFee, 0); // 기타 = 1인당 배송비
+  const extraPrice = items.reduce((sum, item) => sum + item.shippingFee, 0); // 1인당 배송비 합계
   const orderPrice = itemsPrice + extraPrice;
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleAddressSelect = ({ zipCode, address }: SelectedAddress) => {
+    // 창이 떠 있는 동안은 뒤 화면에 커서를 둘 수 없음 → 먼저 닫고(flushSync) 상세 주소로
+    flushSync(() => {
+      setForm((prev) => ({ ...prev, zipCode, address, addressDetail: '' }));
+      setSearchFailed(false);
+      setSearchOpen(false);
+    });
+    addressDetailRef.current?.focus();
   };
 
   const handleNext = () => {
@@ -78,6 +98,12 @@ export default function CheckoutPage() {
       return;
     }
 
+    // 백엔드는 주소를 한 줄로 받음 → "(우편번호) 주소, 상세 주소"
+    const zipCode = form.zipCode.trim();
+    const addressDetail = form.addressDetail.trim();
+    const fullAddress =
+      (zipCode ? `(${zipCode}) ` : '') + form.address.trim() + (addressDetail ? `, ${addressDetail}` : '');
+
     // 다음 단계: 주문 요약 화면 (상품·결제 수단·배송 정보를 같이 넘김. 주문 생성·결제는 주문 요약에서 함)
     navigate('/order-summary', {
       state: {
@@ -85,7 +111,7 @@ export default function CheckoutPage() {
         paymentMethod: payment,
         receiverName: form.receiver.trim(),
         receiverPhone: form.receiverPhone.trim(),
-        address: form.address.trim(),
+        address: fullAddress,
       },
     });
   };
@@ -93,104 +119,199 @@ export default function CheckoutPage() {
   return (
     <div className="checkout-screen">
       <main className="checkout-page">
-        {/* 왼쪽: 주문자 / 배송 정보 */}
-        <section className="checkout-form">
-          <h1 className="checkout-title">결제</h1>
+        <h1 className="checkout-title">주문·결제</h1>
 
-          <label className="field">
-            <span className="field-label">이름</span>
-            <input
-              className="field-input name-input"
-              name="name"
-              autoComplete="name"
-              value={form.name}
-              onChange={handleChange}
-            />
-          </label>
+        <div className="checkout-layout">
+          {/* 왼쪽: 주문자 / 배송 정보 / 결제 수단 */}
+          <div className="checkout-form">
+            <section className="checkout-card">
+              <h2 className="card-title">주문자 정보</h2>
+              <div className="field-grid">
+                <label className="field">
+                  <span className="field-label">이름</span>
+                  <input
+                    className="field-input"
+                    name="name"
+                    autoComplete="name"
+                    placeholder="홍길동"
+                    value={form.name}
+                    onChange={handleChange}
+                  />
+                </label>
 
-          <div className="field email-field">
-            <span className="field-label">이메일</span>
-            <div className="email-row">
-              <input
-                className="field-input"
-                name="emailId"
-                aria-label="이메일 아이디"
-                value={form.emailId}
-                onChange={handleChange}
-              />
-              <span className="email-at">@</span>
-              <input
-                className="field-input"
-                name="emailDomain"
-                aria-label="이메일 도메인"
-                value={form.emailDomain}
-                onChange={handleChange}
-              />
-            </div>
+                <label className="field">
+                  <span className="field-label">휴대폰</span>
+                  <input
+                    className="field-input"
+                    name="phone"
+                    type="tel"
+                    autoComplete="tel"
+                    placeholder="010-1234-5678"
+                    value={form.phone}
+                    onChange={handleChange}
+                  />
+                </label>
+
+                <div className="field field-wide">
+                  <span className="field-label">이메일</span>
+                  <div className="email-row">
+                    <input
+                      className="field-input"
+                      name="emailId"
+                      aria-label="이메일 아이디"
+                      placeholder="이메일 아이디"
+                      value={form.emailId}
+                      onChange={handleChange}
+                    />
+                    <span className="email-at">@</span>
+                    <input
+                      className="field-input"
+                      name="emailDomain"
+                      aria-label="이메일 도메인"
+                      placeholder="example.com"
+                      value={form.emailDomain}
+                      onChange={handleChange}
+                    />
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section className="checkout-card">
+              <h2 className="card-title">배송 정보</h2>
+              <div className="field-grid">
+                <label className="field">
+                  <span className="field-label">받는분</span>
+                  <input
+                    className="field-input"
+                    name="receiver"
+                    placeholder="받는분 이름"
+                    value={form.receiver}
+                    onChange={handleChange}
+                  />
+                </label>
+
+                <label className="field">
+                  <span className="field-label">연락처</span>
+                  <input
+                    className="field-input"
+                    name="receiverPhone"
+                    type="tel"
+                    placeholder="010-1234-5678"
+                    value={form.receiverPhone}
+                    onChange={handleChange}
+                  />
+                </label>
+
+                <div className="field field-wide">
+                  <span className="field-label">주소</span>
+                  <div className="address-fields">
+                    <div className="zip-row">
+                      <input
+                        className="field-input"
+                        name="zipCode"
+                        aria-label="우편번호"
+                        placeholder="우편번호"
+                        inputMode="numeric"
+                        maxLength={5}
+                        readOnly={!searchFailed}
+                        value={form.zipCode}
+                        onChange={handleChange}
+                        onClick={() => !searchFailed && setSearchOpen(true)}
+                      />
+                      <button type="button" className="address-search-btn" onClick={() => setSearchOpen(true)}>
+                        주소 검색
+                      </button>
+                    </div>
+                    <input
+                      className="field-input"
+                      name="address"
+                      aria-label="주소"
+                      placeholder={searchFailed ? '도로명 주소를 직접 입력해 주세요' : '주소 검색을 눌러 주세요'}
+                      maxLength={140}
+                      readOnly={!searchFailed}
+                      value={form.address}
+                      onChange={handleChange}
+                      onClick={() => !searchFailed && setSearchOpen(true)}
+                    />
+                    <input
+                      ref={addressDetailRef}
+                      className="field-input"
+                      name="addressDetail"
+                      aria-label="상세 주소"
+                      autoComplete="address-line2"
+                      placeholder="상세 주소 (동·호수 등)"
+                      maxLength={100}
+                      value={form.addressDetail}
+                      onChange={handleChange}
+                    />
+                  </div>
+                  {searchFailed && (
+                    <p className="address-notice" role="status">
+                      주소 검색을 불러오지 못했어요. 주소를 직접 입력해 주세요.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            <section className="checkout-card">
+              <h2 className="card-title">결제 수단</h2>
+              <div className="payment-list" role="radiogroup" aria-label="결제 수단">
+                {PAYMENT_METHODS.map((method) => (
+                  <button
+                    key={method}
+                    type="button"
+                    role="radio"
+                    aria-checked={payment === method}
+                    className={`payment-btn${payment === method ? ' selected' : ''}`}
+                    onClick={() => setPayment(method)}
+                  >
+                    <span className="payment-dot" aria-hidden="true" />
+                    {method}
+                  </button>
+                ))}
+              </div>
+            </section>
           </div>
 
-          <label className="field">
-            <span className="field-label">휴대폰</span>
-            <input
-              className="field-input"
-              name="phone"
-              type="tel"
-              autoComplete="tel"
-              value={form.phone}
-              onChange={handleChange}
-            />
-          </label>
+          {/* 오른쪽: 주문 요약 (PC에서는 스크롤해도 따라옴) */}
+          <aside className="checkout-card checkout-summary">
+            <h2 className="card-title">주문 요약</h2>
 
-          <label className="field">
-            <span className="field-label">주소</span>
-            <input
-              className="field-input"
-              name="address"
-              autoComplete="street-address"
-              value={form.address}
-              onChange={handleChange}
-            />
-          </label>
+            {items.length > 0 ? (
+              <ul className="summary-items">
+                {items.map((item) => (
+                  <li key={item.id} className="summary-item">
+                    <div className="summary-item-image">
+                      <OrderItemImage src={item.image} name={item.name} />
+                    </div>
+                    <div className="summary-item-info">
+                      <p className="summary-item-name">{item.name}</p>
+                      <p className="summary-item-detail">
+                        <span>{item.quantity}개</span>
+                        <strong>{formatPrice(item.price * item.quantity)}</strong>
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="summary-empty">주문할 상품이 없어요.</p>
+            )}
 
-          <label className="field">
-            <span className="field-label">받는분</span>
-            <input
-              className="field-input"
-              name="receiver"
-              value={form.receiver}
-              onChange={handleChange}
-            />
-          </label>
-
-          <label className="field">
-            <span className="field-label">연락처</span>
-            <input
-              className="field-input"
-              name="receiverPhone"
-              type="tel"
-              value={form.receiverPhone}
-              onChange={handleChange}
-            />
-          </label>
-        </section>
-
-        {/* 오른쪽: 주문 요약 + 결제 수단 */}
-        <div className="checkout-side">
-          <section className="side-card summary-card">
-            <h2 className="summary-title">주문 요약</h2>
-
-            <dl className="summary-box">
-              <div className="summary-row items-row">
-                <dt>항목({itemCount})</dt>
+            <dl className="summary-rows">
+              <div className="summary-row">
+                <dt>상품 금액 ({itemCount}개)</dt>
                 <dd>{formatPrice(itemsPrice)}</dd>
               </div>
               <div className="summary-row">
-                <dt>주문</dt>
-                <dd>{formatPrice(orderPrice)}</dd>
-              </div>
-              <div className="summary-row">
-                <dt>기타</dt>
+                <dt>배송비</dt>
                 <dd>{formatPrice(extraPrice)}</dd>
+              </div>
+              <div className="summary-row total-row">
+                <dt>총 주문 금액</dt>
+                <dd>{formatPrice(orderPrice)}</dd>
               </div>
             </dl>
 
@@ -203,27 +324,20 @@ export default function CheckoutPage() {
             <button type="button" className="next-btn" onClick={handleNext}>
               다음
             </button>
-          </section>
-
-          <section className="side-card payment-card">
-            <h2 className="payment-title">결제 수단</h2>
-            <div className="payment-list" role="radiogroup" aria-label="결제 수단">
-              {PAYMENT_METHODS.map((method) => (
-                <button
-                  key={method}
-                  type="button"
-                  role="radio"
-                  aria-checked={payment === method}
-                  className={`payment-btn${payment === method ? ' selected' : ''}`}
-                  onClick={() => setPayment(method)}
-                >
-                  {method}
-                </button>
-              ))}
-            </div>
-          </section>
+          </aside>
         </div>
       </main>
+
+      {searchOpen && (
+        <AddressSearchDialog
+          onSelect={handleAddressSelect}
+          onClose={() => setSearchOpen(false)}
+          onLoadError={() => {
+            setSearchOpen(false);
+            setSearchFailed(true);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -207,7 +207,7 @@ class GoogleSocialLoginIntegrationTest {
     }
 
     @Test
-    @DisplayName("카카오는 아직 503 AUTH_007, 없는 provider는 404")
+    @DisplayName("카카오 키가 없으면 503 AUTH_007, 없는 provider는 404")
     void unsupportedProviders() throws Exception {
         socialLogin("kakao", "code", "http://localhost:5173/oauth/kakao/callback")
                 .andExpect(status().isServiceUnavailable())

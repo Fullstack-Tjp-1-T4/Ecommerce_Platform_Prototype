@@ -32,9 +32,9 @@
 .login-page .logo {
   text-align: center;
   font-size: 44px;
-  font-weight: 400;
+  font-weight: 600;
   line-height: 1;
-  margin-bottom: 20px;
+  margin-bottom: 106px;
 }
 
 .login-page .logo a {
@@ -109,7 +109,7 @@
   align-items: center;
   gap: 13px;
   width: fit-content;
-  margin-top: 18px;
+  margin-top: 33px;
   cursor: pointer;
   user-select: none;
 }
@@ -153,7 +153,7 @@
 .login-page .buttons {
   display: flex;
   justify-content: center;
-  margin-top: 32px;
+  margin-top: 20px;
 }
 
 .login-page .btn {
@@ -176,11 +176,19 @@
   width: 200px;
 }
 
-/* 하단 링크 */
+/* 하단 링크 (박스 안, 사이에 세로줄) */
 .login-page .links {
   display: flex;
-  justify-content: space-between;
-  margin-top: 25px;
+  justify-content: center;
+  align-items: center;
+  margin-top: 56px;
+}
+
+.login-page .links a + a {
+  margin-left: 14px;
+  padding-left: 18px;
+  border-left: 1px solid var(--muted);
+  line-height: 1;
 }
 
 .login-page .links a {
@@ -196,6 +204,9 @@
 
 /* 모바일 대응 */
 @media (max-width: 520px) {
+  .login-page .logo {
+    margin-bottom: 40px;
+  }
   .login-page .login-box {
     min-height: 0;
     padding: 32px 20px 40px;
