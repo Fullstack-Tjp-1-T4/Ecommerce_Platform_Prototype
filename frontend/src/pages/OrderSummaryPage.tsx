@@ -156,11 +156,10 @@ export default function OrderSummaryPage() {
         goLogin();
         return;
       }
-      // 개인통관고유부호 형식 오류(400 COMMON_001)는 백엔드 문구를 그대로 보여줌
+      // 개인통관고유부호 오류(400 형식 틀림·미입력)는 백엔드 문구를 그대로 보여줌
       setError(getErrorMessage(err, {
         ORDER_002: '남은 수량이 부족해요.',
         GROUP_BUY_004: '모집이 끝난 공동구매예요.',
-        ORDER_010: '개인통관고유부호를 입력해 주세요. 이전 주문 화면에서 입력할 수 있어요.', // 400 미입력 (서버에서 필수로 바꾼 뒤)
       }));
       return;
     }
