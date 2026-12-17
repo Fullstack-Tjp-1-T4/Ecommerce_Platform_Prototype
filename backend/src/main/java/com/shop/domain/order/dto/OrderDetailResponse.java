@@ -23,6 +23,9 @@ public record OrderDetailResponse(
         String receiverName,
         String receiverPhone,
         String address,
+        @Schema(description = "개인통관고유부호 마스킹 값 (P + * 8개 + 뒤 4자리). 입력하지 않았거나 보관 기간이 지나 지웠으면 null",
+                example = "P********9012", nullable = true)
+        String maskedCustomsCode,
         LocalDateTime orderedAt,
         LocalDateTime confirmedAt,
         @Schema(description = "지금 [참여 취소] 버튼을 보여도 되는지")
@@ -36,7 +39,7 @@ public record OrderDetailResponse(
     public static OrderDetailResponse of(Order order, Payment payment, LocalDateTime now) {
         return new OrderDetailResponse(order.getId(), order.getOrderNumber(), order.getOrderName(), order.getStatus(),
                 order.getTotalPrice(), order.getRefundedAmount(), order.getReceiverName(), order.getReceiverPhone(),
-                order.getAddress(), order.getCreatedAt(), order.getConfirmedAt(), order.isCancelable(now),
+                order.getAddress(), order.getMaskedCustomsCode(), order.getCreatedAt(), order.getConfirmedAt(), order.isCancelable(now),
                 order.isConfirmable(), order.getOrderItems().stream().map(OrderItemResponse::from).toList(),
                 PaymentSummaryResponse.from(payment));
     }

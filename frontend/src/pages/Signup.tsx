@@ -2,13 +2,19 @@ import { useState } from 'react';
 import './Signup.css';
 import { Link } from 'react-router-dom';
 import { SocialLoginError, startSocialLogin, type SocialProvider } from '../api/socialAuth';
+import SignupTerms from '../components/SignupTerms';
 
 export default function Signup() {
   const [error, setError] = useState('');
+  const [agreed, setAgreed] = useState(false);
 
   // 카카오·구글 로그인 화면으로 이동 → 끝나면 /oauth/{provider}/callback (SocialCallback)으로 돌아옴
   const handleSocialSignup = (provider: SocialProvider) => {
     setError('');
+    if (!agreed) {
+      setError('개인정보 수집·이용에 동의해 주세요.');
+      return;
+    }
     try {
       startSocialLogin(provider);
     } catch (e) {
@@ -26,6 +32,14 @@ export default function Signup() {
         <section className="login-box find-box">
           <h2 className="find-title">회원가입 하기</h2>
           <p className="find-desc">방법을 골라주세요</p>
+
+          <SignupTerms
+            agreed={agreed}
+            onChange={(next) => {
+              setAgreed(next);
+              setError('');
+            }}
+          />
 
           <div className="social-buttons">
             <button

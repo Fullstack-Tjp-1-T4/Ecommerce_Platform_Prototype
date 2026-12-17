@@ -3,12 +3,14 @@ package com.shop.domain.order.repository;
 import com.shop.domain.order.entity.Order;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -32,6 +34,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     /** 내 주문 목록 (정렬은 Pageable로) */
     Page<Order> findByMemberId(Long memberId, Pageable pageable);
 
+    /**
+     * 주문들의 주문 상품·공동구매·상품을 한 번에 불러온다 (내 주문 목록의 N+1 방지).
+     * 페이지 조회와 컬렉션 fetch join을 한 쿼리로 하면 메모리에서 페이지를 나누게 되므로, 페이지로 받은 주문 ID로 따로 부른다.
+     * 같은 트랜잭션에서 이미 불러온 Order의 orderItems가 이 결과로 채워진다.
+     */
+    @Query("select o from Order o left join fetch o.orderItems i left join fetch i.groupBuy g left join fetch g.product"
+            + " where o.id in :orderIds order by o.id, i.id")
+    List<Order> findAllWithItemsByIdIn(@Param("orderIds") Collection<Long> orderIds);
+
     /** 진행 중인 주문(결제 완료 후 구매 확정·환불 전)이 있는지 (회원 탈퇴 전 검사) */
     @Query("select case when count(o) > 0 then true else false end from Order o"
             + " where o.member.id = :memberId and o.status = com.shop.domain.order.entity.OrderStatus.PAID")
@@ -50,4 +61,24 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             + "   and (g.deliveredAt is null or g.deliveredAt > :deliveredBefore))"
             + " order by o.id")
     List<Long> findAutoConfirmTargetIds(@Param("deliveredBefore") LocalDateTime deliveredBefore);
+    /**
+     * 개인통관고유부호 삭제 대상 (CustomsCodeRetentionService). 통관부호가 남아 있는 주문 중
+     * 취소·승인 실패 주문 전부, 또는 결제 완료·구매 확정 주문 중 남은 상품이 있고 남은 상품의 공동구매가
+     * 모두 기준 시각(deliveredBefore) 이전에 배송 완료된 주문.
+     */
+    @Query("select o.id from Order o where o.customsCode is not null and ("
+            + " o.status in (com.shop.domain.order.entity.OrderStatus.CANCELED, com.shop.domain.order.entity.OrderStatus.FAILED)"
+            + " or (o.status in (com.shop.domain.order.entity.OrderStatus.PAID, com.shop.domain.order.entity.OrderStatus.CONFIRMED)"
+            + "   and exists (select i.id from OrderItem i where i.order = o"
+            + "     and i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED)"
+            + "   and not exists (select i2.id from OrderItem i2 join i2.groupBuy g where i2.order = o"
+            + "     and i2.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"
+            + "     and (g.deliveredAt is null or g.deliveredAt > :deliveredBefore))))"
+            + " order by o.id")
+    List<Long> findCustomsCodePurgeTargetIds(@Param("deliveredBefore") LocalDateTime deliveredBefore);
+
+    /** 개인통관고유부호를 null로 지운다 */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Order o set o.customsCode = null where o.id in :orderIds")
+    int clearCustomsCode(@Param("orderIds") List<Long> orderIds);
 }

@@ -139,6 +139,25 @@ class GoogleSocialLoginIntegrationTest {
     }
 
     @Test
+    @DisplayName("소셜 로그인도 rememberMe=true면 Refresh 7일, 없으면 30분")
+    void rememberMe() throws Exception {
+        expectGoogle(2, userJson("google-sub-1", "new@gmail.com", true, "홍길동"));
+
+        long remembered = data(mockMvc.perform(post("/api/auth/social/{provider}", "google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("code", "code-a", "redirectUri", REDIRECT_URI, "rememberMe", true))))
+                .andExpect(status().isOk())).get("refreshTokenExpiresIn").asLong();
+        long normal = data(socialLogin("google", "code-b", REDIRECT_URI).andExpect(status().isOk()))
+                .get("refreshTokenExpiresIn").asLong();
+
+        long now = System.currentTimeMillis();
+        assertThat(remembered).isBetween(now + java.time.Duration.ofDays(7).minusMinutes(1).toMillis(),
+                now + java.time.Duration.ofDays(7).plusMinutes(1).toMillis());
+        assertThat(normal).isBetween(now + java.time.Duration.ofMinutes(29).toMillis(),
+                now + java.time.Duration.ofMinutes(31).toMillis());
+    }
+
+    @Test
     @DisplayName("같은 이메일의 일반 회원이 있으면 자동 연결하지 않고 409 AUTH_008")
     void emailAlreadyRegistered() throws Exception {
         memberRepository.save(Member.createUser("same@gmail.com", passwordEncoder.encode("password123"),
@@ -207,7 +226,7 @@ class GoogleSocialLoginIntegrationTest {
     }
 
     @Test
-    @DisplayName("카카오는 아직 503 AUTH_007, 없는 provider는 404")
+    @DisplayName("카카오 키가 없으면 503 AUTH_007, 없는 provider는 404")
     void unsupportedProviders() throws Exception {
         socialLogin("kakao", "code", "http://localhost:5173/oauth/kakao/callback")
                 .andExpect(status().isServiceUnavailable())

@@ -66,7 +66,12 @@ public class OrderController {
                 .body(ApiResponse.success(orderService.createOrder(memberId, request)));
     }
 
-    @Operation(summary = "내 주문 목록", description = "최근 주문 순입니다. page는 0부터 시작합니다.")
+    @Operation(summary = "내 주문 목록",
+            description = "최근 주문 순입니다. page는 0부터 시작합니다 (size 기본 10).\n\n"
+                    + "주문마다 items에 주문 상품 목록이 들어 있습니다 (공동구매 참여 인원·목표 인원·마감 시각, "
+                    + "혼자 살 때 배송비, 배송비 절감액 savingAmount 포함). 마이페이지 참여 내역은 "
+                    + "결제 완료(PAID)·구매 확정(CONFIRMED) 주문의 items를 펼쳐 쓰면 됩니다. "
+                    + "savingAmount는 모집 중이면 예상값입니다.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",

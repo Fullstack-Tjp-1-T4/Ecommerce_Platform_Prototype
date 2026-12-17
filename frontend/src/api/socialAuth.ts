@@ -6,9 +6,8 @@ import { safeRedirectPath } from "./auth";
 //   2) 로그인하면 /oauth/{provider}/callback?code=...&state=... 로 돌아옴 (SocialCallback 화면)
 //   3) completeSocialLogin: code를 백엔드에 보내고 우리 서비스 토큰을 받아 저장
 //
-// ※ 3)의 백엔드 API는 아직 없음 → 아래 모양으로 팀장(회원·인증 담당)과 정해야 함
-//    POST /api/auth/social/{provider}  { code, redirectUri }  → 로그인과 같은 TokenResponse
-//    처음 온 회원이면 가입 처리까지 하고 토큰을 줌
+//     POST /api/auth/social/{provider}  { code, redirectUri }  → 로그인과 같은 TokenResponse
+//     처음 온 회원이면 백엔드가 가입 처리까지 하고 토큰을 줌 (백엔드 SocialAuthService)
 // ※ Client Secret은 절대 프론트에 넣지 않음 (VITE_ 값은 누구나 볼 수 있음) → 백엔드 .env에만
 
 export type SocialProvider = "kakao" | "google";
@@ -42,6 +41,8 @@ export function redirectUri(provider: SocialProvider) {
 const stateKey = (provider: SocialProvider) => `oauthState:${provider}`;
 // 로그인 뒤 돌아갈 우리 사이트 주소 (구글을 다녀오면 화면 state가 사라지므로 sessionStorage에 보관)
 const redirectKey = (provider: SocialProvider) => `oauthRedirect:${provider}`;
+// 로그인 상태 유지 체크 여부 (리다이렉트를 다녀와도 콜백에서 쓸 수 있게 sessionStorage에 잠깐 보관, 콜백에서 지움)
+const rememberKey = (provider: SocialProvider) => `oauthRemember:${provider}`;
 
 // 콜백 화면에서 한 번만 꺼내 씀. 사이트 안 주소가 아니면 null
 export function takeSocialRedirect(provider: SocialProvider): string | null {
@@ -50,7 +51,7 @@ export function takeSocialRedirect(provider: SocialProvider): string | null {
     return safeRedirectPath(saved);
 }
 
-export function startSocialLogin(provider: SocialProvider, redirect?: string | null) {
+export function startSocialLogin(provider: SocialProvider, redirect?: string | null, rememberMe = false) {
     const clientId = clientIds[provider];
     if (!clientId) {
         throw new SocialLoginError(`${providerLabel[provider]} 로그인은 아직 준비 중이에요.`);
@@ -60,6 +61,8 @@ export function startSocialLogin(provider: SocialProvider, redirect?: string | n
     const safeRedirect = safeRedirectPath(redirect);
     if (safeRedirect) sessionStorage.setItem(redirectKey(provider), safeRedirect);
     else sessionStorage.removeItem(redirectKey(provider));
+    if (rememberMe) sessionStorage.setItem(rememberKey(provider), "true");
+    else sessionStorage.removeItem(rememberKey(provider));
 
     const params = new URLSearchParams({
         client_id: clientId,
@@ -76,6 +79,8 @@ type TokenResponse = { accessToken: string; refreshToken: string };
 async function exchange(provider: SocialProvider, query: URLSearchParams): Promise<void> {
     const savedState = sessionStorage.getItem(stateKey(provider));
     sessionStorage.removeItem(stateKey(provider));
+    const rememberMe = sessionStorage.getItem(rememberKey(provider)) === "true";
+    sessionStorage.removeItem(rememberKey(provider));
     if (!savedState || savedState !== query.get("state")) {
         throw new SocialLoginError("로그인 요청을 확인할 수 없어요. 처음부터 다시 시도해 주세요.");
     }
@@ -90,8 +95,8 @@ async function exchange(provider: SocialProvider, query: URLSearchParams): Promi
         throw new SocialLoginError(`${providerLabel[provider]} 인증은 됐지만, 백엔드가 연결되지 않아 가입을 마칠 수 없어요.`);
     }
     clearTokens(); // 예전(만료된) 토큰이 요청에 같이 붙지 않게
-    const tokens = await apiPost<TokenResponse>(`/api/auth/social/${provider}`, { code, redirectUri: redirectUri(provider) });
-    saveTokens(tokens.accessToken, tokens.refreshToken); // 저장 + 상단 메뉴 로그인 표시 바로 바꿈
+    const tokens = await apiPost<TokenResponse>(`/api/auth/social/${provider}`, { code, redirectUri: redirectUri(provider), rememberMe });
+    saveTokens(tokens.accessToken, tokens.refreshToken, rememberMe); // 저장 + 상단 메뉴 로그인 표시 바로 바꿈
 }
 
 // code·state는 한 번만 쓸 수 있음 → 같은 주소로 두 번 불려도(StrictMode) 요청은 한 번만

@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
  * - 휴대폰 번호 010-1234-5678 → 010-****-5678, 01012345678 → 010****5678
  * - MySQL 중복 오류 값 Duplicate entry 'abc' for key … → Duplicate entry '****' for key …
  *   (UNIQUE 위반 메시지에 이메일·닉네임 같은 입력값이 그대로 들어간다)
+ * - 개인통관고유부호 P123456789012 → P**** (키 이름과 상관없이 본문 어디에 있어도. 소문자 p도)
  */
 public final class LogMasking {
 
@@ -28,6 +29,8 @@ public final class LogMasking {
     private static final Pattern EMAIL = Pattern.compile(
             "(?<![A-Za-z0-9._%+-])([A-Za-z0-9])[A-Za-z0-9._%+-]*(@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,})");
     /** 휴대폰 번호 (앞뒤에 숫자가 붙어 있으면 주문 번호·시각 같은 다른 숫자라 건드리지 않는다) */
+    /** 개인통관고유부호 (P + 숫자 12자리). 앞에 영문·숫자가 붙거나 뒤에 숫자가 더 이어지면 다른 값이라 건드리지 않는다 */
+    private static final Pattern CUSTOMS_CODE = Pattern.compile("(?<![A-Za-z0-9])[Pp]\\d{12}(?!\\d)");
     private static final Pattern PHONE = Pattern.compile("(?<!\\d)(01[016789])(-?)\\d{3,4}(-?)(\\d{4})(?!\\d)");
 
     private LogMasking() {
@@ -43,6 +46,8 @@ public final class LogMasking {
         masked = JWT.matcher(masked).replaceAll(MASK);
         masked = DUPLICATE_ENTRY.matcher(masked).replaceAll("$1" + MASK + "$2");
         masked = EMAIL.matcher(masked).replaceAll("$1***$2");
+        // 휴대폰 번호보다 먼저 (통관부호 안의 숫자가 휴대폰 번호로 잘못 가려지지 않게)
+        masked = CUSTOMS_CODE.matcher(masked).replaceAll("P" + MASK);
         return PHONE.matcher(masked).replaceAll("$1$2" + MASK + "$3$4");
     }
 

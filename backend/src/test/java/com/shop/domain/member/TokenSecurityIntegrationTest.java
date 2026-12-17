@@ -171,7 +171,7 @@ class TokenSecurityIntegrationTest {
     // ===== 도우미 =====
 
     private static JwtProvider providerWith(String secret, Duration accessValidity, Duration refreshValidity) {
-        return new JwtProvider(new JwtProperties(secret, accessValidity, refreshValidity));
+        return new JwtProvider(new JwtProperties(secret, accessValidity, refreshValidity, Duration.ofDays(7)));
     }
 
     private Long signup(String email, String nickname) throws Exception {
