@@ -164,4 +164,21 @@ class SwaggerDocsTest {
         assertThat(operation.at("/responses/404/description").asText()).contains("PRODUCT_001", "PRODUCT_004");
         assertThat(operation.at("/responses/403/description").asText()).contains("AUTH_004");
     }
+
+    @Test
+    @DisplayName("12. 내 리뷰 목록 API: GET /api/reviews/me, 로그인 자물쇠, page·size만 받고 sort 없음, 401·403 설명")
+    void myReviewsDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode operation = objectMapper.readTree(body).at("/paths/~1api~1reviews~1me/get");
+
+        assertThat(operation.isMissingNode()).isFalse();
+        assertThat(operation.has("security")).as("전역 bearerAuth(자물쇠) 유지").isFalse();
+        assertThat(operation.get("tags").get(0).asText()).isEqualTo("Review");
+        assertThat(operation.get("parameters").findValuesAsText("name")).containsExactlyInAnyOrder("page", "size");
+        assertThat(operation.get("description").asText()).contains("최신순", "최대 100", "orderItemId");
+        assertThat(operation.at("/responses/401/description").asText()).contains("AUTH_002", "AUTH_003", "AUTH_005");
+        assertThat(operation.at("/responses/403/description").asText()).contains("AUTH_004");
+        assertThat(body).contains("MyReviewResponse");
+    }
 }

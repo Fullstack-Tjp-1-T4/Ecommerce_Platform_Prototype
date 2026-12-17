@@ -5,6 +5,7 @@ import com.shop.domain.member.service.MemberService;
 import com.shop.domain.order.service.OrderService;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.service.ProductService;
+import com.shop.domain.review.dto.MyReviewResponse;
 import com.shop.domain.review.dto.ReviewCreateRequest;
 import com.shop.domain.review.dto.ReviewResponse;
 import com.shop.domain.review.dto.ReviewUpdateRequest;
@@ -16,7 +17,9 @@ import com.shop.global.response.PageResponse;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +27,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReviewService {
+
+    /** 내 리뷰 목록 기본 개수 */
+    public static final int MY_REVIEW_DEFAULT_SIZE = 10;
+    /** 내 리뷰 목록 최대 개수 (넘으면 100으로 맞춤) */
+    public static final int MY_REVIEW_MAX_SIZE = 100;
 
     private final ReviewRepository reviewRepository;
     private final MemberService memberService;
@@ -51,6 +59,23 @@ public class ReviewService {
         productService.findProduct(productId);
         return PageResponse.from(
                 reviewRepository.findAllByProductIdWithMember(productId, pageable).map(ReviewResponse::from));
+    }
+
+    /**
+     * 내 리뷰 목록. 최신순(id 내림차순) 고정, 클라이언트 정렬은 받지 않는다.
+     * page가 음수면 0, size가 1보다 작으면 기본값 10, 100보다 크면 100으로 맞춘다.
+     */
+    public PageResponse<MyReviewResponse> getMyReviews(Long memberId, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(page, 0), myReviewPageSize(size), Sort.by(Sort.Direction.DESC, "id"));
+        return PageResponse.from(
+                reviewRepository.findAllByMemberIdWithProduct(memberId, pageable).map(MyReviewResponse::from));
+    }
+
+    static int myReviewPageSize(int size) {
+        if (size < 1) {
+            return MY_REVIEW_DEFAULT_SIZE;
+        }
+        return Math.min(size, MY_REVIEW_MAX_SIZE);
     }
 
     /** 리뷰 수정 (본인만) */
