@@ -13,6 +13,7 @@ type Notice = { kind: "success" | "info"; text: string };
 
 type Props = {
   orders: MyOrderView[]; // 리뷰를 쓴 주문만
+  loading?: boolean;     // 참여 내역·내 리뷰를 불러오는 중 (빈 목록 문구 대신 안내)
   onChanged: (orderId: number, req: { rating: number; content: string }) => void;
   onDeleted: (orderId: number) => void;
   onNotice: (notice: Notice | null) => void;
@@ -20,7 +21,7 @@ type Props = {
 
 const MAX_LENGTH = 1000; // 백엔드 제한
 
-export default function MyReviewList({ orders, onChanged, onDeleted, onNotice }: Props) {
+export default function MyReviewList({ orders, loading = false, onChanged, onDeleted, onNotice }: Props) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draft, setDraft] = useState({ rating: 0, content: "" });
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -77,6 +78,14 @@ export default function MyReviewList({ orders, onChanged, onDeleted, onNotice }:
   };
 
   const canSave = draft.rating >= 1 && draft.content.trim().length > 0 && busyId === null;
+
+  if (loading) {
+    return (
+      <p className="order-empty" role="status">
+        작성한 리뷰를 불러오는 중이에요...
+      </p>
+    );
+  }
 
   return (
     <ul className="my-review-list">
@@ -140,6 +149,10 @@ export default function MyReviewList({ orders, onChanged, onDeleted, onNotice }:
                     return <Star key={n} size={14} fill={on ? "#f5b301" : "none"} color={on ? "#f5b301" : "#c9c6d6"} />;
                   })}
                 </div>
+                {/* 배송비 절감 인증: 서버 savingAmount (상품 상세 리뷰 목록과 같은 값·같은 문구) */}
+                {o.savingAmount != null && o.savingAmount > 0 && (
+                  <span className="review-saving">배송비 ₩{o.savingAmount.toLocaleString()} 절감 인증</span>
+                )}
                 <p className="my-review-content">{r.content}</p>
               </>
             ) : (

@@ -60,6 +60,7 @@ export const ERROR_CODE = {
     PRODUCT_NOT_FOUND: "PRODUCT_001",              // 404 상품 없음
     UNSUPPORTED_IMAGE_TYPE: "PRODUCT_002",         // 400 지원하지 않는 이미지 형식 (jpg·jpeg·png·webp만)
     IMAGE_SIZE_EXCEEDED: "PRODUCT_003",            // 400 이미지 크기 초과 (장당 5MB)
+    PRODUCT_IMAGE_NOT_FOUND: "PRODUCT_004",        // 404 상품 이미지 없음 (없는 imageId이거나 다른 상품의 이미지)
     REVIEW_NOT_FOUND: "REVIEW_001",                // 404 리뷰 없음 (이미 삭제됨)
     NOT_REVIEW_WRITER: "REVIEW_004",               // 403 본인 리뷰만 수정·삭제 가능
     MEMBER_NOT_FOUND: "MEMBER_002",                // 404 회원 없음 (탈퇴 회원 포함)
