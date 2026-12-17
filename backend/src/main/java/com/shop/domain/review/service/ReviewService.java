@@ -16,7 +16,10 @@ import com.shop.global.exception.CustomException;
 import com.shop.global.response.PageResponse;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -57,8 +60,9 @@ public class ReviewService {
     /** 상품별 리뷰 목록 */
     public PageResponse<ReviewResponse> getReviews(Long productId, Pageable pageable) {
         productService.findProduct(productId);
-        return PageResponse.from(
-                reviewRepository.findAllByProductIdWithMember(productId, pageable).map(ReviewResponse::from));
+        Page<Review> reviews = reviewRepository.findAllByProductIdWithMember(productId, pageable);
+        Map<Long, Integer> savings = savingAmounts(reviews);
+        return PageResponse.from(reviews.map(review -> ReviewResponse.from(review, savings.get(review.getOrderItemId()))));
     }
 
     /**
@@ -67,8 +71,9 @@ public class ReviewService {
      */
     public PageResponse<MyReviewResponse> getMyReviews(Long memberId, int page, int size) {
         Pageable pageable = PageRequest.of(Math.max(page, 0), myReviewPageSize(size), Sort.by(Sort.Direction.DESC, "id"));
-        return PageResponse.from(
-                reviewRepository.findAllByMemberIdWithProduct(memberId, pageable).map(MyReviewResponse::from));
+        Page<Review> reviews = reviewRepository.findAllByMemberIdWithProduct(memberId, pageable);
+        Map<Long, Integer> savings = savingAmounts(reviews);
+        return PageResponse.from(reviews.map(review -> MyReviewResponse.from(review, savings.get(review.getOrderItemId()))));
     }
 
     static int myReviewPageSize(int size) {
@@ -84,7 +89,8 @@ public class ReviewService {
         Review review = findOwnedReview(memberId, reviewId);
         review.update(request.rating(), request.content());
         refreshProductRating(review.getProduct());
-        return ReviewResponse.from(review);
+        return ReviewResponse.from(review, orderService.getSavingAmounts(List.of(review.getOrderItemId()))
+                .get(review.getOrderItemId()));
     }
 
     /** 리뷰 삭제 (본인만) */
@@ -114,6 +120,11 @@ public class ReviewService {
             throw new CustomException(ReviewErrorCode.NOT_REVIEW_WRITER);
         }
         return review;
+    }
+
+    /** 리뷰 한 페이지의 배송비 절감액을 주문 상품 ID로 한 번에 구한다 (리뷰마다 주문 상품을 조회하지 않게) */
+    private Map<Long, Integer> savingAmounts(Page<Review> reviews) {
+        return orderService.getSavingAmounts(reviews.map(Review::getOrderItemId).toSet());
     }
 
     /** 상품의 평균 평점·리뷰 수를 리뷰 테이블에서 다시 계산해 반영한다. (조회 전 변경 내용은 자동 flush됨) */

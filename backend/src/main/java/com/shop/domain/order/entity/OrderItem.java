@@ -1,6 +1,7 @@
 package com.shop.domain.order.entity;
 
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.GroupBuyStatus;
 import com.shop.global.entity.BaseTimeEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -94,6 +95,26 @@ public class OrderItem extends BaseTimeEntity {
     public int getShippingOverpaid() {
         Integer finalFee = groupBuy.getFinalShippingFee();
         return finalFee == null ? 0 : Math.max(0, shippingFee - finalFee);
+    }
+
+    /**
+     * 배송비 절감액 = 혼자 살 때 배송비 - 실제로 부담하는 1인 배송비 (음수면 0). 주문 응답과 리뷰 응답이 같이 쓴다.
+     * <ul>
+     *   <li>실제 부담 배송비는 확정 배송비 기준: 확정 배송비가 있으면 min(낸 배송비, 확정 배송비).
+     *       차액 환불 전이든 후든 같은 값이다 (환불액 = 낸 배송비 - 확정 배송비).</li>
+     *   <li>확정 전(모집 중)이면 지금 낸 배송비 기준의 예상값이다. 마감 때 구간이 내려가면 더 커질 수 있다.</li>
+     *   <li>배송비는 수량과 상관없이 1인 1회라 수량을 곱하지 않는다.</li>
+     *   <li>절감이 없는 경우는 null: 취소·환불된 주문 상품, 승인 실패(FAILED) 주문, 모집 실패(FAILED) 공동구매
+     *       (실패 공동구매의 주문 상품은 환불 스케줄러가 곧 취소한다).</li>
+     * </ul>
+     */
+    public Integer getSavingAmount() {
+        if (!isActive() || order.getStatus() == OrderStatus.FAILED
+                || groupBuy.getStatus() == GroupBuyStatus.FAILED) {
+            return null;
+        }
+        int paidShippingFee = shippingFee - getShippingOverpaid();
+        return Math.max(0, groupBuy.getSoloShippingFee() - paidShippingFee);
     }
 
     /** 배송비 차액 환불 기록 (Order를 통해서만 바꾼다). 한 번만 한다 */

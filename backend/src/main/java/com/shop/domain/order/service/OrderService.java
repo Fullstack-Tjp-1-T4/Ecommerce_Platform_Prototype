@@ -12,6 +12,7 @@ import com.shop.domain.order.dto.OrderDetailResponse;
 import com.shop.domain.order.dto.OrderItemRequest;
 import com.shop.domain.order.dto.OrderSummaryResponse;
 import com.shop.domain.order.entity.Order;
+import com.shop.domain.order.entity.OrderItem;
 import com.shop.domain.order.entity.OrderStatus;
 import com.shop.domain.order.exception.OrderErrorCode;
 import com.shop.domain.order.repository.OrderItemRepository;
@@ -29,12 +30,16 @@ import com.shop.global.response.PageResponse;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -105,7 +110,12 @@ public class OrderService {
 
     /** 내 주문 목록 */
     public PageResponse<OrderSummaryResponse> getMyOrders(Long memberId, Pageable pageable) {
-        return PageResponse.from(orderRepository.findByMemberId(memberId, pageable).map(OrderSummaryResponse::from));
+        Page<Order> orders = orderRepository.findByMemberId(memberId, pageable);
+        if (orders.hasContent()) {
+            // 주문 상품·공동구매·상품을 한 번에 채운다 (주문마다 따로 조회하지 않게). 결과는 위 orders의 엔티티에 채워진다
+            orderRepository.findAllWithItemsByIdIn(orders.map(Order::getId).getContent());
+        }
+        return PageResponse.from(orders.map(OrderSummaryResponse::from));
     }
 
     /** 주문 상세 (본인 주문만, 아니면 ORDER_004) */
@@ -202,6 +212,22 @@ public class OrderService {
                 .filter(item -> productId.equals(item.getGroupBuy().getProduct().getId()))
                 .filter(item -> item.isActive() && item.getOrder().getStatus() == OrderStatus.CONFIRMED)
                 .isPresent();
+    }
+
+    /**
+     * 주문 상품별 배송비 절감액 (리뷰 응답의 savingAmount, 백엔드B ReviewService에서 호출). OrderItem.getSavingAmount() 규칙 그대로.
+     * 주문 상품 ID 목록을 한 번에 조회한다 (리뷰마다 따로 조회하지 않게).
+     * 없는 주문 상품 ID는 결과에 넣지 않는다 (get하면 null). 값이 null인 항목(취소·실패)도 있다.
+     */
+    public Map<Long, Integer> getSavingAmounts(Collection<Long> orderItemIds) {
+        Map<Long, Integer> savings = new HashMap<>();
+        if (orderItemIds == null || orderItemIds.isEmpty()) {
+            return savings;
+        }
+        for (OrderItem item : orderItemRepository.findAllWithOrderAndGroupBuyByIdIn(orderItemIds)) {
+            savings.put(item.getId(), item.getSavingAmount());
+        }
+        return savings;
     }
 
     private Order findOwnedOrderForUpdate(Long memberId, Long orderId) {
