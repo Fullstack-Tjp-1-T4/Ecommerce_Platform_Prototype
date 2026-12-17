@@ -178,6 +178,11 @@
   table-layout: fixed;
 }
 
+/* 배송 정보가 없을 때: 안내 문구 바로 아래 */
+.ship-table.no-shipping {
+  margin-top: 0;
+}
+
 .ship-table th,
 .ship-table td {
   height: 25px;

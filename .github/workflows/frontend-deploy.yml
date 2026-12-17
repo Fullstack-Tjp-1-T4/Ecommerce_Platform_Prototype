@@ -55,6 +55,8 @@ jobs:
           VITE_TOSS_CLIENT_KEY: ${{ vars.VITE_TOSS_CLIENT_KEY }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_KAKAO_REST_API_KEY: ${{ vars.VITE_KAKAO_REST_API_KEY }}
+          # 개인통관고유부호 필수 여부. 비어 있으면 선택, 서버를 필수로 바꿀 때 true
+          VITE_CUSTOMS_CODE_REQUIRED: ${{ vars.VITE_CUSTOMS_CODE_REQUIRED }}
         run: npm run build
 
       - name: dist 묶기 (tar.gz 하나)

@@ -11,6 +11,7 @@ import {
   type PendingPayment,
 } from './paymentStorage';
 import { removeFromCart, type CartItem } from './cartStorage';
+import { getCustomsCode } from './customsCodeMemory';
 import OrderItemImage from '../components/OrderItemImage';
 import type { PurchaseCompleteState } from './PaymentSuccess';
 import './OrderSummaryPage.css';
@@ -22,6 +23,7 @@ type CheckoutState = {
   receiverName?: string;
   receiverPhone?: string;
   address?: string;
+  hasCustomsCode?: boolean; // 개인통관고유부호를 입력했는지 (값은 메모리에만 있음)
 };
 
 // 토스 결제창(API 개별 연동) 클라이언트 키: test_ck_로 시작 (test_gck_는 결제위젯용이라 승인 때 실패함)
@@ -72,11 +74,19 @@ export default function OrderSummaryPage() {
       return null;
     }
 
+    // 새로고침하면 메모리의 개인통관고유부호가 사라짐 → 빠진 채로 주문하지 않게 다시 입력받음
+    const customsCode = getCustomsCode();
+    if (checkout.hasCustomsCode && !customsCode) {
+      setError('개인통관고유부호가 사라졌어요. 주문 화면에서 다시 입력해 주세요.');
+      return null;
+    }
+
     const order = await createOrder({
       items: items.map((item) => ({ groupBuyId: item.id, quantity: item.quantity })),
       receiverName,
       receiverPhone,
       address,
+      ...(checkout.hasCustomsCode ? { customsCode } : {}),
     });
     // 성공·실패 페이지에서 쓸 값 저장 (가이드 3장)
     const pending: PendingPayment = {
@@ -146,7 +156,12 @@ export default function OrderSummaryPage() {
         goLogin();
         return;
       }
-      setError(getErrorMessage(err, { ORDER_002: '남은 수량이 부족해요.', GROUP_BUY_004: '모집이 끝난 공동구매예요.' }));
+      // 개인통관고유부호 형식 오류(400 COMMON_001)는 백엔드 문구를 그대로 보여줌
+      setError(getErrorMessage(err, {
+        ORDER_002: '남은 수량이 부족해요.',
+        GROUP_BUY_004: '모집이 끝난 공동구매예요.',
+        ORDER_010: '개인통관고유부호를 입력해 주세요. 이전 주문 화면에서 입력할 수 있어요.', // 400 미입력 (서버에서 필수로 바꾼 뒤)
+      }));
       return;
     }
     if (!pending) {

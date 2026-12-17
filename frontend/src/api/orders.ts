@@ -11,6 +11,7 @@ export type OrderCreateRequest = {
     receiverName: string;
     receiverPhone: string;
     address: string;
+    customsCode?: string; // 개인통관고유부호 (P + 숫자 12자리). 선택이라 없으면 보내지 않음
 };
 
 export type OrderCreateResponse = {
