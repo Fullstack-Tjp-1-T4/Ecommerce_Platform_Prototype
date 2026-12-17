@@ -160,6 +160,37 @@
   font-size: 14px;
 }
 
+/* ===== 개인통관고유부호 안내 ===== */
+.checkout-screen .field-input[aria-invalid='true'] {
+  border-color: #c62828;
+}
+
+.checkout-screen .required-mark {
+  color: #c62828;
+}
+
+.checkout-screen .customs-error,
+.checkout-screen .customs-help {
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.checkout-screen .customs-error {
+  color: #c62828;
+}
+
+.checkout-screen .customs-help {
+  color: var(--color-muted);
+}
+
+.checkout-screen .customs-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--color-primary);
+  font-size: 14px;
+  text-decoration: underline;
+}
+
 /* ===== 결제 수단 ===== */
 .checkout-screen .payment-list {
   display: grid;

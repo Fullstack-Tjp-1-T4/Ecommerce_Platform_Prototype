@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>결제 완료</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 헤더 -->
+    <header class="header">
+        <a href="../page1/index.html" class="logo">로고</a>
+
+        <form class="search">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="17" y1="17" x2="22" y2="22" stroke-linecap="round"></line>
+            </svg>
+            <input type="text" placeholder="주문 및 결제 페이지">
+        </form>
+
+        <nav class="menu">
+            <a href="../signup/index.html">로그인</a>
+            <a href="#">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="8" r="5.5"></circle>
+                    <path d="M3 23c0-5.5 4-9 9-9s9 3.5 9 9"></path>
+                </svg>
+                마이페이지
+            </a>
+            <a href="../cart/index.html">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                    <path d="M2 4h20l-2.5 8.5H6.6"></path>
+                    <path d="M5 4l2.5 13H20"></path>
+                    <circle cx="9" cy="21" r="1.5" fill="currentColor" stroke="none"></circle>
+                    <circle cx="18" cy="21" r="1.5" fill="currentColor" stroke="none"></circle>
+                </svg>
+                장바구니
+            </a>
+        </nav>
+    </header>
+
+    <!-- 본문 -->
+    <main class="main">
+        <section class="result">
+            <h2 class="summary-title" id="resultTitle">결제 확인 중...</h2>
+            <div class="result-box">
+                <p class="result-message" id="resultMessage">결제 정보를 확인하고 있습니다.</p>
+                <dl class="summary-box result-info" id="resultInfo" hidden>
+                    <div class="summary-row"><dt>주문번호</dt><dd id="orderId"></dd></div>
+                    <div class="summary-row"><dt>결제수단</dt><dd id="method"></dd></div>
+                    <div class="summary-row"><dt>쿠폰 사용 금액</dt><dd><span id="coupon"></span>원</dd></div>
+                    <div class="summary-row total-row"><dt>최종 결제 금액</dt><dd><span id="amount"></span>원</dd></div>
+                </dl>
+            </div>
+            <a href="../order-history/index.html" class="buy-btn result-btn">주문 내역 보기</a>
+        </section>
+    </main>
+
+    <script>
+        const $ = (id) => document.getElementById(id);
+        const won = (n) => Number(n).toLocaleString('ko-KR');
+
+        // 토스페이먼츠가 성공 시 붙여주는 값: ?paymentType=...&orderId=...&paymentKey=...&amount=...
+        const params = new URLSearchParams(location.search);
+        const orderId = params.get('orderId');
+        const amount = Number(params.get('amount'));
+        const paymentKey = params.get('paymentKey');
+        const pending = JSON.parse(sessionStorage.getItem('pendingPayment') || 'null');
+
+        // 결제 요청 때 저장한 주문번호/금액과 같은지 확인 (금액 위변조 방지)
+        const valid = paymentKey && pending && pending.orderId === orderId && pending.amount === amount;
+
+        if (valid) {
+            // TODO: 실제 서비스에서는 여기서 서버로 paymentKey, orderId, amount를 보내
+            //       서버가 시크릿 키로 결제 승인 API(/v1/payments/confirm)를 호출해야 결제가 완료됨
+            $('resultTitle').textContent = '결제가 완료되었습니다';
+            $('resultMessage').textContent = '주문해 주셔서 감사합니다.';
+            $('orderId').textContent = orderId;
+            $('method').textContent = pending.methodLabel;
+            $('coupon').textContent = won(pending.coupon);
+            $('amount').textContent = won(amount);
+            $('resultInfo').hidden = false;
+            sessionStorage.removeItem('pendingPayment');
+            localStorage.setItem('hasPurchased', 'true');
+        } else {
+            $('resultTitle').textContent = '결제를 확인할 수 없습니다';
+            $('resultMessage').textContent = '결제 정보가 올바르지 않습니다. 다시 시도해 주세요.';
+        }
+    </script>
+</body>
+</html>

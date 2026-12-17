@@ -44,6 +44,7 @@ export type OrderDetail = {
     status: OrderStatus;
     orderedAt: string;
     confirmedAt: string | null;
+    maskedCustomsCode: string | null; // 개인통관고유부호 마스킹 값 (원문은 서버가 주지 않음). 미입력·보관 기간 지나 삭제면 null
     items: OrderItem[];
 };
 

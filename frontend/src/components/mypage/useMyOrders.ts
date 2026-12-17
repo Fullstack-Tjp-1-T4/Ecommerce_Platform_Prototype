@@ -34,6 +34,7 @@ export type MyOrder = {
   shippingSolo: number;   // 개별 배송비
   shippingGroup: number;  // 공동구매 실제 배송비
   image: string;
+  maskedCustomsCode?: string | null; // 개인통관고유부호 (서버가 가려서 준 값, 배송 조회에 표시)
 };
 
 // 화면용: 상태 문구와 날짜 (구매확정이면 확정일, 아니면 참여일)
@@ -85,6 +86,7 @@ async function loadRealOrders(signal: AbortSignal): Promise<MyOrder[]> {
       shippingSolo,
       shippingGroup,
       image: resolveImageUrl(item.thumbnailUrl),
+      maskedCustomsCode: order.maskedCustomsCode,
     };
   });
 }

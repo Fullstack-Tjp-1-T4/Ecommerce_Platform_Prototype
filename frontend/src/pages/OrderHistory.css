@@ -85,6 +85,25 @@
     font-weight: 600;
 }
 
+.order-history-page .item-customs {
+    margin: 22px 0 0;
+    color: #6D6880;
+    font-size: 16px;
+}
+
+.order-history-page .history-message {
+    padding: 60px 20px;
+    background-color: #FFFFFF;
+    font-size: 18px;
+    text-align: center;
+}
+
+.order-history-page .history-message a {
+    display: inline-block;
+    margin-top: 16px;
+    text-decoration: underline;
+}
+
 .order-history-page .item-status {
     position: absolute;
     right: 20px;
@@ -148,6 +167,11 @@
 
     .order-history-page .item-price {
         margin-top: 10px;
+    }
+
+    .order-history-page .item-customs {
+        margin-top: 10px;
+        font-size: 14px;
     }
 
     .order-history-page .item-status {
