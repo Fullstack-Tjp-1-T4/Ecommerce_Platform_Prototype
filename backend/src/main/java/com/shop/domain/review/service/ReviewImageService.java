@@ -12,7 +12,10 @@ import com.shop.global.exception.CommonErrorCode;
 import com.shop.global.exception.CustomException;
 import com.shop.global.file.FileStorageService;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -102,6 +105,23 @@ public class ReviewImageService {
         // 엔티티로 지운다 (리뷰당 최대 5장이라 DELETE도 최대 5번). 지운 순서대로 사진 → 리뷰 순으로 실행된다.
         reviewImageRepository.deleteAll(images);
         images.forEach(image -> deleteFileAfterCommit(image.getImageUrl()));
+    }
+
+    /**
+     * 리뷰 ID별 사진 목록(순서대로)을 쿼리 1번으로 구한다. 사진이 없는 리뷰는 맵에 없다 (호출하는 쪽에서 빈 목록으로).
+     * 리뷰 ID가 없으면(빈 페이지) 쿼리를 보내지 않는다.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ReviewImageResponse>> getImages(Collection<Long> reviewIds) {
+        if (reviewIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<ReviewImageResponse>> imagesByReview = new HashMap<>();
+        for (ReviewImage image : reviewImageRepository.findAllByReviewIdIn(reviewIds)) {
+            imagesByReview.computeIfAbsent(image.getReview().getId(), id -> new ArrayList<>())
+                    .add(ReviewImageResponse.from(image));
+        }
+        return imagesByReview;
     }
 
     private List<ReviewImageResponse> imagesOf(Long reviewId) {

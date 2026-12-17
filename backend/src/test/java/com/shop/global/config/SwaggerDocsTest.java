@@ -236,4 +236,23 @@ class SwaggerDocsTest {
         assertThat(delete.at("/responses/403/description").asText()).contains("REVIEW_004");
         assertThat(delete.at("/responses/404/description").asText()).contains("REVIEW_001", "REVIEW_005");
     }
+
+    @Test
+    @DisplayName("20-2. 리뷰 사진 필드: ReviewResponse·MyReviewResponse에 imageUrls·images 설명, ReviewImageResponse에 imageId·imageUrl·sortOrder")
+    void reviewImageFieldDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode schemas = objectMapper.readTree(body).at("/components/schemas");
+
+        for (String schema : new String[] {"ReviewResponse", "MyReviewResponse"}) {
+            assertThat(schemas.at("/" + schema + "/properties/imageUrls/description").asText())
+                    .as(schema).contains("빈 배열", "/uploads");
+            assertThat(schemas.at("/" + schema + "/properties/images/description").asText())
+                    .as(schema).contains("imageId");
+        }
+        JsonNode image = schemas.at("/ReviewImageResponse/properties");
+        for (String field : new String[] {"imageId", "imageUrl", "sortOrder"}) {
+            assertThat(image.has(field)).as(field).isTrue();
+        }
+    }
 }

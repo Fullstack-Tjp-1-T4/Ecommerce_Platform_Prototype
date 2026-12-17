@@ -5,6 +5,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -23,10 +24,16 @@ import com.shop.domain.member.repository.MemberRepository;
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
+import com.shop.domain.review.dto.MyReviewResponse;
+import com.shop.domain.review.dto.ReviewResponse;
 import com.shop.domain.review.entity.Review;
+import com.shop.domain.review.entity.ReviewImage;
 import com.shop.domain.review.repository.ReviewImageRepository;
 import com.shop.domain.review.repository.ReviewRepository;
 import com.shop.domain.review.service.ReviewImageService;
+import com.shop.domain.review.service.ReviewService;
+import com.shop.global.response.PageResponse;
+import jakarta.persistence.EntityManagerFactory;
 import com.shop.global.exception.CustomException;
 import com.shop.global.file.FileStorageService;
 import java.io.IOException;
@@ -34,6 +41,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -46,11 +54,15 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -112,6 +124,12 @@ class ReviewImageIntegrationTest {
     @Autowired
     ReviewImageService reviewImageService;
 
+    @Autowired
+    ReviewService reviewService;
+
+    @Autowired
+    EntityManagerFactory entityManagerFactory;
+
     @MockitoSpyBean
     FileStorageService fileStorageService;
 
@@ -140,6 +158,7 @@ class ReviewImageIntegrationTest {
 
     @AfterEach
     void tearDown() throws IOException {
+        statistics().setStatisticsEnabled(false);
         cleanUp();
     }
 
@@ -417,6 +436,89 @@ class ReviewImageIntegrationTest {
         assertThat(storedFiles(myReview.getId())).hasSize(3);
     }
 
+    @Test
+    @DisplayName("16. 상품 리뷰 목록·내 리뷰 목록·리뷰 수정 응답에 imageUrls·images가 순서대로, 사진 없는 리뷰는 [] (null 아님)")
+    void imagesInResponses() throws Exception {
+        JsonNode uploaded = data(upload(myToken, myReview.getId(), jpgs(3)).andExpect(status().isOk()));
+        long middleId = uploaded.get(1).get("imageId").asLong();
+        deleteImage(myToken, myReview.getId(), middleId).andExpect(status().isOk());
+        upload(myToken, myReview.getId(), jpgs(1)).andExpect(status().isOk());
+        JsonNode expected = data(upload(myToken, myReview.getId(), jpgs(1)).andExpect(status().isOk())); // 1·3·4·5번
+
+        // 상품 리뷰 목록 (비회원, 기본 최신순): 나중에 만든 남의 리뷰(사진 없음)가 먼저
+        JsonNode productReviews = data(mockMvc.perform(get("/api/products/{productId}/reviews", product.getId()))
+                .andExpect(status().isOk())).get("content");
+        assertThat(productReviews.get(0).get("reviewId").asLong()).isEqualTo(otherReview.getId());
+        assertThat(productReviews.get(0).get("imageUrls").isArray()).isTrue();
+        assertThat(productReviews.get(0).get("imageUrls")).isEmpty();
+        assertThat(productReviews.get(0).get("images")).isEmpty();
+        assertImages(productReviews.get(1), expected);
+
+        // 내 리뷰 목록
+        JsonNode myReviews = data(mockMvc.perform(get("/api/reviews/me")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + myToken)).andExpect(status().isOk())).get("content");
+        assertThat(myReviews).hasSize(1);
+        assertImages(myReviews.get(0), expected);
+
+        // 리뷰 수정 응답 (본문 PATCH는 그대로, 사진은 유지)
+        JsonNode updated = data(mockMvc.perform(patch("/api/reviews/{reviewId}", myReview.getId())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + myToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("rating", 3, "content", "고쳤어요"))))
+                .andExpect(status().isOk()));
+        assertThat(updated.get("content").asText()).isEqualTo("고쳤어요");
+        assertImages(updated, expected);
+    }
+
+    @Test
+    @DisplayName("17. N+1 없음: 리뷰 20건 × 사진 5장이어도 내 리뷰 목록 SQL 4번(목록·개수·절감액·사진), 상품 리뷰 목록 5번(+상품 확인)")
+    void noNPlusOne() {
+        List<Review> reviews = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            reviews.add(reviewRepository.save(Review.create(me, product, 2000L + i, 5, "리뷰" + i)));
+        }
+        List<ReviewImage> images = new ArrayList<>();
+        for (Review review : reviews) {
+            for (int order = 1; order <= 5; order++) {
+                images.add(ReviewImage.create(review, "/uploads/reviews/" + review.getId() + "/" + order + ".jpg", order));
+            }
+        }
+        reviewImageRepository.saveAll(images);
+        Statistics statistics = statistics();
+        statistics.setStatisticsEnabled(true);
+
+        statistics.clear();
+        PageResponse<MyReviewResponse> mine = reviewService.getMyReviews(me.getId(), 0, 10);
+        assertThat(mine.content()).hasSize(10).allSatisfy(review -> assertThat(review.imageUrls()).hasSize(5));
+        assertThat(statistics.getEntityFetchCount()).as("LAZY 리뷰·상품을 따로 불러온 횟수").isZero();
+        assertThat(statistics.getPrepareStatementCount()).as("내 리뷰 목록 SQL 수").isEqualTo(4);
+
+        statistics.clear();
+        PageResponse<ReviewResponse> productPage = reviewService.getReviews(product.getId(),
+                PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "id")));
+        assertThat(productPage.content()).hasSize(10).allSatisfy(review -> assertThat(review.images()).hasSize(5));
+        assertThat(statistics.getEntityFetchCount()).as("LAZY 리뷰·회원을 따로 불러온 횟수").isZero();
+        // 상품 확인 1 + 목록 1 + 개수 1 + 절감액 1 + 사진 1
+        assertThat(statistics.getPrepareStatementCount()).as("상품 리뷰 목록 SQL 수").isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("19. 기존 응답 필드는 그대로이고 imageUrls·images만 추가 (ReviewResponse 11개, MyReviewResponse 12개)")
+    void existingFieldsKept() throws Exception {
+        upload(myToken, myReview.getId(), jpgs(1)).andExpect(status().isOk());
+
+        JsonNode productReview = data(mockMvc.perform(get("/api/products/{productId}/reviews", product.getId()))
+                .andExpect(status().isOk())).get("content").get(0);
+        assertThat(fieldNames(productReview)).containsExactlyInAnyOrder("reviewId", "productId", "memberId", "nickname",
+                "rating", "content", "createdAt", "updatedAt", "savingAmount", "imageUrls", "images");
+
+        JsonNode myReview = data(mockMvc.perform(get("/api/reviews/me")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + myToken)).andExpect(status().isOk())).get("content").get(0);
+        assertThat(fieldNames(myReview)).containsExactlyInAnyOrder("reviewId", "orderItemId", "productId", "productName",
+                "thumbnailUrl", "rating", "content", "createdAt", "updatedAt", "savingAmount", "imageUrls", "images");
+        assertThat(fieldNames(myReview.get("images").get(0))).containsExactly("imageId", "imageUrl", "sortOrder");
+    }
+
     // ---- 파일 ----
 
     static byte[] jpg(int size) {
@@ -480,6 +582,30 @@ class ReviewImageIntegrationTest {
     private void assertNothingSaved(Long reviewId) throws IOException {
         assertThat(reviewImageRepository.countByReviewId(reviewId)).isZero();
         assertThat(storedFiles(reviewId)).isEmpty();
+    }
+
+    private static void assertImages(JsonNode review, JsonNode expected) {
+        assertThat(review.get("images")).hasSize(expected.size());
+        for (int i = 0; i < expected.size(); i++) {
+            assertThat(review.get("images").get(i).get("imageId").asLong())
+                    .isEqualTo(expected.get(i).get("imageId").asLong());
+            assertThat(review.get("images").get(i).get("sortOrder").asInt())
+                    .isEqualTo(expected.get(i).get("sortOrder").asInt());
+            assertThat(review.get("imageUrls").get(i).asText()).isEqualTo(expected.get(i).get("imageUrl").asText());
+        }
+        assertThat(review.get("imageUrls")).hasSize(expected.size());
+    }
+
+    private static List<String> fieldNames(JsonNode node) {
+        List<String> names = new ArrayList<>();
+        for (Iterator<String> it = node.fieldNames(); it.hasNext(); ) {
+            names.add(it.next());
+        }
+        return names;
+    }
+
+    private Statistics statistics() {
+        return entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
     }
 
     private static ListAppender<ILoggingEvent> captureLogs() {
