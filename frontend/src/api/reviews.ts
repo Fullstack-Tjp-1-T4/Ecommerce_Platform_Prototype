@@ -33,11 +33,9 @@ export type ReviewUpdateRequest = {
 
 export const REVIEW_PAGE_SIZE = 20; // 백엔드 기본값
 
-// 시연용: 백엔드에 "내 리뷰 목록" API가 없어서, 마이페이지 "작성한 리뷰"만 예시 데이터로 보여줌
-//   .env.local 에 VITE_MOCK_MY_REVIEWS=true 를 넣으면 켜짐 (상품·리뷰 목록 등 나머지는 실제 백엔드 그대로)
-//   마이페이지에서 누른 수정·삭제(from = "myPage")만 예시 데이터에서 처리 → 상품 상세의 실제 리뷰는 id가 같아도 백엔드로 감
-//   끄려면 그 줄을 지우고 dev 서버 재시작
-const MOCK_MY_REVIEWS = USE_MOCK || import.meta.env.VITE_MOCK_MY_REVIEWS === "true";
+
+// 마이페이지 참여 내역도 이 값이 켜져 있으면 예시 주문을 씀 (예시 리뷰의 orderItemId가 예시 주문을 가리킴)
+export const MOCK_MY_REVIEWS = USE_MOCK || import.meta.env.VITE_MOCK_MY_REVIEWS === "true";
 
 // 어느 화면에서 부르는지: 상품 상세 리뷰 목록(product) / 마이페이지 작성한 리뷰(myPage)
 export type ReviewCaller = "product" | "myPage";
@@ -81,30 +79,40 @@ export async function deleteReview(reviewId: number, from: ReviewCaller = "produ
 //   400 COMMON_001 입력값 오류 / 400 REVIEW_003 구매 확정된 본인 주문 상품이 아님
 //   401 AUTH_002·003·005 로그인 문제 / 403 AUTH_004 일반 회원이 아님
 //   404 PRODUCT_001 상품 없음 / 409 REVIEW_002 이미 리뷰를 쓴 주문 상품
-//   from = "myPage": 시연 플래그가 켜져 있으면 수정·삭제와 같이 예시 데이터에 등록
-//   (등록은 백엔드, 수정은 예시 데이터로 갈라지면 방금 쓴 리뷰를 수정할 때 404가 나서 "삭제됨"으로 보임)
+
 export async function createReview(req: ReviewCreateRequest, from: ReviewCaller = "product"): Promise<number> {
     if (shouldMockFor(from)) return mockCreateReview(req);
     return apiPost<number>("/api/reviews", req);
 }
 
 // ---------------- 내 리뷰 목록 ----------------
-// ※ 백엔드에 아직 API가 없음 (리뷰 API는 상품별 목록·등록·수정·삭제뿐)
-//   → mock 모드에서만 목록을 주고, 실제 백엔드 모드에서는 null ("목록 없음": 화면이 방금 쓴 리뷰만 기억)
-//   백엔드에 API가 생기면(예: GET /api/reviews/me) 아래 null 자리에서 호출하고, 응답 필드를 MyReview에 맞추면 됨
+// 백엔드 MyReviewResponse 기준
 export type MyReview = {
     reviewId: number;
     orderItemId: number; // 어느 주문 상품의 리뷰인지 (마이페이지 주문과 연결)
     productId: number;
+    productName?: string;
+    thumbnailUrl?: string | null;
     rating: number;
     content: string;
     createdAt: string;
     updatedAt: string;
 };
 
-export async function fetchMyReviews(): Promise<MyReview[] | null> {
+// 마이페이지는 주문마다 "리뷰 작성 여부"를 이 목록으로 정하므로, 페이지를 나누지 않고 한 번에 불러옴 (백엔드 최대 100)
+export const MY_REVIEW_PAGE_SIZE = 100;
+
+// GET /api/reviews/me (USER만) → 200 + data: PageResponse<MyReviewResponse>, 최신순(id 내림차순) 고정
+// 실패: 401 AUTH_002·003·005 / 403 AUTH_004 일반 회원이 아님
+export async function fetchMyReviews(signal?: AbortSignal): Promise<MyReview[]> {
     if (MOCK_MY_REVIEWS) return mockFetchMyReviews();
-    return null;
+    const data = await apiGet<Page<MyReview> | MyReview[]>(
+        "/api/reviews/me",
+        { page: 0, size: MY_REVIEW_PAGE_SIZE },
+        signal,
+        { auth: true }
+    );
+    return toPage(data).content;
 }
 
 // "2026-11-20T10:00:00" → "2026.11.20"
