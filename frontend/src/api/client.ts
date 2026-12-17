@@ -166,14 +166,51 @@ export function getErrorMessage(error: unknown, overrides: Record<string, string
 }
 
 // 로그인 토큰 (Authorization: Bearer xxx)
-// 로그인(Login 화면)·소셜 로그인 뒤 localStorage "accessToken"·"refreshToken"에 저장하면 요청에 자동으로 붙음
+// 로그인(Login 화면)·소셜 로그인 뒤 "accessToken"·"refreshToken"으로 저장하면 요청에 자동으로 붙음
+// "로그인 상태 유지"를 체크했으면 localStorage(브라우저를 닫아도 남음), 아니면 sessionStorage(이 탭을 닫으면 사라짐)
+// 읽을 때는 둘 다 확인한다 (sessionStorage 먼저)
 const TOKEN_KEY = "accessToken";
-export function getAccessToken(): string | null {
+const REFRESH_KEY = "refreshToken";
+function readToken(key: string): string | null {
     try {
-        return localStorage.getItem(TOKEN_KEY);
+        return sessionStorage.getItem(key) ?? localStorage.getItem(key);
     } catch {
         return null;
     }
+}
+export function getAccessToken(): string | null {
+    return readToken(TOKEN_KEY);
+}
+export function getRefreshToken(): string | null {
+    return readToken(REFRESH_KEY);
+}
+// 지금 토큰이 localStorage(로그인 상태 유지)에 있는지: 재발급한 토큰을 같은 곳에 저장할 때 씀
+function isRemembered(): boolean {
+    try {
+        return sessionStorage.getItem(REFRESH_KEY) === null && localStorage.getItem(REFRESH_KEY) !== null;
+    } catch {
+        return false;
+    }
+}
+// JWT 만료 시각(ms). 읽을 수 없으면 null
+function tokenExpiresAt(token: string | null): number | null {
+    if (!token) return null;
+    try {
+        const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const { exp } = JSON.parse(atob(payload)) as { exp?: number };
+        return typeof exp === "number" ? exp * 1000 : null;
+    } catch {
+        return null;
+    }
+}
+// 로그인 상태로 볼 수 있는지: Access Token이 살아 있거나, 만료됐어도 Refresh Token이 살아 있으면 true
+// (Access는 15분이라 잠깐 쉬면 만료되지만 다음 요청 때 자동 재발급되므로 로그인 상태로 보여 줌. 화면 표시용)
+export function hasValidSession(): boolean {
+    const now = Date.now();
+    const accessExp = tokenExpiresAt(getAccessToken());
+    if (getAccessToken() && (accessExp === null || accessExp > now)) return true;
+    const refreshExp = tokenExpiresAt(getRefreshToken());
+    return refreshExp !== null && refreshExp > now;
 }
 
 // 예시 데이터(mock) 모드에서 "나"로 보는 회원 id (로그인 화면이 없어서 토큰 없이도 내 리뷰 수정·삭제를 확인할 수 있게)
@@ -203,8 +240,9 @@ export function isAdminSession(): boolean {
     if (!token) return USE_MOCK;
     try {
         const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-        const { role, exp } = JSON.parse(atob(payload)) as { role?: string; exp?: number };
-        return role === "ADMIN" && (exp === undefined || exp * 1000 > Date.now());
+        const { role } = JSON.parse(atob(payload)) as { role?: string };
+        // Access가 만료됐어도 Refresh가 살아 있으면 다음 요청 때 재발급되므로 버튼은 그대로 보여 줌
+        return role === "ADMIN" && hasValidSession();
     } catch {
         return false;
     }
@@ -220,9 +258,18 @@ type QueryParams = Record<string, string | number | boolean | undefined | null>;
 // 지운 뒤 AUTH_CHANGED_EVENT를 보내 상단 메뉴의 로그인 표시(useIsLoggedIn)를 바로 바꿈
 export const AUTH_CHANGED_EVENT = "auth-changed";
 // 로그인 성공 뒤: 두 토큰 저장 + AUTH_CHANGED_EVENT로 상단 메뉴의 로그인 표시를 바로 바꿈
-export function saveTokens(accessToken: string, refreshToken: string) {
-    localStorage.setItem(TOKEN_KEY, accessToken);
-    localStorage.setItem("refreshToken", refreshToken);
+// rememberMe(로그인 상태 유지)면 localStorage, 아니면 sessionStorage. 반대쪽에 남은 예전 토큰은 지움
+export function saveTokens(accessToken: string, refreshToken: string, rememberMe = false) {
+    try {
+        const keep = rememberMe ? localStorage : sessionStorage;
+        const other = rememberMe ? sessionStorage : localStorage;
+        other.removeItem(TOKEN_KEY);
+        other.removeItem(REFRESH_KEY);
+        keep.setItem(TOKEN_KEY, accessToken);
+        keep.setItem(REFRESH_KEY, refreshToken);
+    } catch {
+        // 저장소를 못 쓰는 환경이면 로그인 상태를 유지할 수 없음
+    }
     window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }
 
@@ -233,12 +280,85 @@ export function isLoginRequiredError(error: unknown): boolean {
 
 export function clearTokens() {
     try {
-        localStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem("refreshToken");
+        for (const storage of [localStorage, sessionStorage]) {
+            storage.removeItem(TOKEN_KEY);
+            storage.removeItem(REFRESH_KEY);
+        }
     } catch {
         // 저장소를 못 쓰는 환경이면 지울 것도 없음
     }
     window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+}
+
+// ===== Access Token 자동 재발급 =====
+// 토큰을 붙인 요청이 401 AUTH_002(토큰 만료)면 /api/auth/reissue를 한 번 부르고 원래 요청을 다시 보냄
+// - 같은 탭에서 여러 요청이 동시에 만료돼도 재발급은 한 번만 (reissuing 공유)
+// - 다른 탭이 먼저 재발급해 내 Refresh Token이 이미 쓰였으면, 저장소에 새로 저장된 토큰으로 다시 시도
+// - 재발급 실패 또는 401 AUTH_003(잘못된 토큰): 토큰을 지우고 로그인 화면(/login?redirect=지금주소)으로
+// - 통신 오류로 재발급을 못 하면 토큰은 그대로 두고 원래 401을 돌려줌
+// 로그인·재발급·로그아웃·소셜 로그인 요청은 대상이 아님
+const NO_REISSUE_PATHS = ["/api/auth/login", "/api/auth/reissue", "/api/auth/logout", "/api/auth/social/"];
+type ReissueResult = "ok" | "failed" | "network";
+let reissuing: Promise<ReissueResult> | null = null;
+
+function reissueTokens(): Promise<ReissueResult> {
+    if (!reissuing) {
+        reissuing = (async (): Promise<ReissueResult> => {
+            const refreshToken = getRefreshToken();
+            if (!refreshToken) return "failed";
+            const remember = isRemembered();
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/auth/reissue`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ refreshToken }),
+                });
+                const json = (await res.json().catch(() => null)) as Partial<ApiResponse<{ accessToken: string; refreshToken: string }>> | null;
+                if (res.ok && json?.success !== false && json?.data?.accessToken && json.data.refreshToken) {
+                    saveTokens(json.data.accessToken, json.data.refreshToken, remember);
+                    return "ok";
+                }
+            } catch {
+                return "network";
+            }
+            const latest = getRefreshToken();
+            return latest !== null && latest !== refreshToken ? "ok" : "failed";
+        })().finally(() => {
+            reissuing = null;
+        });
+    }
+    return reissuing;
+}
+
+function goLoginAfterSessionEnd() {
+    clearTokens();
+    const { pathname, search } = window.location;
+    if (pathname === "/login") return;
+    window.location.assign(`/login?redirect=${encodeURIComponent(pathname + search)}`);
+}
+
+// withToken: 로그인 토큰을 붙일지. 401 AUTH_002면 재발급 후 한 번만 다시 보냄
+async function fetchWithAuth(path: string, init: RequestInit, withToken: boolean): Promise<Response> {
+    const send = () => {
+        const token = withToken ? getAccessToken() : null;
+        const headers = new Headers(init.headers);
+        if (token) headers.set("Authorization", `Bearer ${token}`);
+        return { token, response: fetch(`${API_BASE_URL}${path}`, { ...init, headers }) };
+    };
+    const first = send();
+    const res = await first.response;
+    if (res.status !== 401 || !first.token || NO_REISSUE_PATHS.some((p) => path.startsWith(p))) return res;
+
+    const code = ((await res.clone().json().catch(() => null)) as { code?: string } | null)?.code;
+    if (code === ERROR_CODE.TOKEN_EXPIRED) {
+        const result = await reissueTokens();
+        if (result === "ok") return send().response;
+        if (result === "network") return res;
+        goLoginAfterSessionEnd();
+    } else if (code === ERROR_CODE.TOKEN_INVALID) {
+        goLoginAfterSessionEnd();
+    }
+    return res;
 }
 
 // GET 요청: 값이 비어 있는 파라미터는 보내지 않고, 응답 { success, code, message, data } 에서 data만 돌려줌
@@ -250,11 +370,7 @@ export async function apiGet<T>(path: string, params: QueryParams = {}, signal?:
     }
     const qs = query.toString();
 
-    const token = options.auth ? getAccessToken() : null;
-    const res = await fetch(`${API_BASE_URL}${path}${qs ? `?${qs}` : ""}`, {
-        signal,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
+    const res = await fetchWithAuth(`${path}${qs ? `?${qs}` : ""}`, { signal }, options.auth === true);
     // 에러 본문이 JSON이 아니어도 status로 처리할 수 있게 함
     const body = (await res.json().catch(() => null)) as Partial<ApiResponse<T>> | null;
 
@@ -268,16 +384,12 @@ export async function apiGet<T>(path: string, params: QueryParams = {}, signal?:
 // POST·PATCH·DELETE 요청 (JSON 본문, 로그인 토큰이 있으면 같이 보냄). 응답 처리는 apiGet과 같음
 // 성공은 200/201 모두 res.ok 로 처리
 async function apiSend<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-    const token = getAccessToken();
-    const res = await fetch(`${API_BASE_URL}${path}`, {
+    const res = await fetchWithAuth(path, {
         method,
-        headers: {
-            ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: body !== undefined ? { "Content-Type": "application/json" } : {},
         body: body !== undefined ? JSON.stringify(body) : undefined,
         signal,
-    });
+    }, true);
     const json = (await res.json().catch(() => null)) as Partial<ApiResponse<T>> | null;
     if (!res.ok || !json || json.success === false) {
         throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`, json?.data ?? undefined);
@@ -287,13 +399,7 @@ async function apiSend<T>(method: "POST" | "PATCH" | "DELETE", path: string, bod
 
 // 파일 업로드 (multipart/form-data). Content-Type은 브라우저가 boundary와 함께 넣으므로 직접 지정하지 않음
 export async function apiPostForm<T>(path: string, form: FormData, signal?: AbortSignal): Promise<T> {
-    const token = getAccessToken();
-    const res = await fetch(`${API_BASE_URL}${path}`, {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: form,
-        signal,
-    });
+    const res = await fetchWithAuth(path, { method: "POST", body: form, signal }, true);
     const json = (await res.json().catch(() => null)) as Partial<ApiResponse<T>> | null;
     if (!res.ok || !json || json.success === false) {
         throw new ApiError(res.status, json?.code ?? "", json?.message ?? `요청에 실패했어요. (${res.status})`, json?.data ?? undefined);

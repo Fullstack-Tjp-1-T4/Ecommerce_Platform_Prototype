@@ -160,7 +160,7 @@ class AuthServiceTest {
 
             assertThat(response.accessToken()).isEqualTo("new-access");
             assertThat(response.refreshToken()).isEqualTo("new-refresh");
-            verify(tokenStore).saveRefreshToken(1L, "new-refresh", Duration.ofDays(14));
+            verify(tokenStore).saveRefreshToken(1L, "new-refresh", Duration.ofMinutes(30));
             verify(loginAttemptService).reset("a@test.com", IP);
         }
     }
@@ -212,7 +212,7 @@ class AuthServiceTest {
             TokenResponse response = authService.reissue("old-refresh");
 
             assertThat(response.refreshToken()).isEqualTo("new-refresh");
-            verify(tokenStore).saveRefreshToken(1L, "new-refresh", Duration.ofDays(14));
+            verify(tokenStore).saveRefreshToken(1L, "new-refresh", Duration.ofMinutes(30));
         }
     }
 
@@ -259,11 +259,14 @@ class AuthServiceTest {
 
     private void stubIssueTokens(String accessToken, String refreshToken) {
         given(jwtProvider.createAccessToken(1L, Role.USER)).willReturn(accessToken);
-        given(jwtProvider.createRefreshToken(1L)).willReturn(refreshToken);
-        given(jwtProvider.getRefreshTokenValidity()).willReturn(Duration.ofDays(14));
+        given(jwtProvider.createRefreshToken(1L, false)).willReturn(refreshToken);
+        given(jwtProvider.getRefreshTokenValidity(false)).willReturn(Duration.ofMinutes(30));
         Claims accessClaims = mock(Claims.class);
         given(accessClaims.getExpiration()).willReturn(new Date(1_000L));
         given(jwtProvider.parseAccessToken(accessToken)).willReturn(accessClaims);
+        Claims newRefreshClaims = mock(Claims.class);
+        given(newRefreshClaims.getExpiration()).willReturn(new Date(2_000L));
+        given(jwtProvider.parseRefreshToken(refreshToken)).willReturn(newRefreshClaims);
     }
 
     static void assertErrorCode(ThrowingCallable call, ErrorCode expected) {
