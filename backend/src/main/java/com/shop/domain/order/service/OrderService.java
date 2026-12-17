@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -105,7 +106,12 @@ public class OrderService {
 
     /** 내 주문 목록 */
     public PageResponse<OrderSummaryResponse> getMyOrders(Long memberId, Pageable pageable) {
-        return PageResponse.from(orderRepository.findByMemberId(memberId, pageable).map(OrderSummaryResponse::from));
+        Page<Order> orders = orderRepository.findByMemberId(memberId, pageable);
+        if (orders.hasContent()) {
+            // 주문 상품·공동구매·상품을 한 번에 채운다 (주문마다 따로 조회하지 않게). 결과는 위 orders의 엔티티에 채워진다
+            orderRepository.findAllWithItemsByIdIn(orders.map(Order::getId).getContent());
+        }
+        return PageResponse.from(orders.map(OrderSummaryResponse::from));
     }
 
     /** 주문 상세 (본인 주문만, 아니면 ORDER_004) */
