@@ -67,7 +67,7 @@ class DevJwtSecretGuardTest {
         return new ApplicationContextRunner()
                 .withInitializer(context -> context.getEnvironment().setActiveProfiles(profiles))
                 .withBean(JwtProperties.class,
-                        () -> new JwtProperties(secret, Duration.ofMinutes(30), Duration.ofDays(14)))
+                        () -> new JwtProperties(secret, Duration.ofMinutes(15), Duration.ofMinutes(30), Duration.ofDays(7)))
                 .withUserConfiguration(GuardConfig.class);
     }
 

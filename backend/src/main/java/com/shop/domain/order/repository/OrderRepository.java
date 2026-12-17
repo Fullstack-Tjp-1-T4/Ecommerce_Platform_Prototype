@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -50,4 +51,24 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             + "   and (g.deliveredAt is null or g.deliveredAt > :deliveredBefore))"
             + " order by o.id")
     List<Long> findAutoConfirmTargetIds(@Param("deliveredBefore") LocalDateTime deliveredBefore);
+    /**
+     * 개인통관고유부호 삭제 대상 (CustomsCodeRetentionService). 통관부호가 남아 있는 주문 중
+     * 취소·승인 실패 주문 전부, 또는 결제 완료·구매 확정 주문 중 남은 상품이 있고 남은 상품의 공동구매가
+     * 모두 기준 시각(deliveredBefore) 이전에 배송 완료된 주문.
+     */
+    @Query("select o.id from Order o where o.customsCode is not null and ("
+            + " o.status in (com.shop.domain.order.entity.OrderStatus.CANCELED, com.shop.domain.order.entity.OrderStatus.FAILED)"
+            + " or (o.status in (com.shop.domain.order.entity.OrderStatus.PAID, com.shop.domain.order.entity.OrderStatus.CONFIRMED)"
+            + "   and exists (select i.id from OrderItem i where i.order = o"
+            + "     and i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED)"
+            + "   and not exists (select i2.id from OrderItem i2 join i2.groupBuy g where i2.order = o"
+            + "     and i2.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"
+            + "     and (g.deliveredAt is null or g.deliveredAt > :deliveredBefore))))"
+            + " order by o.id")
+    List<Long> findCustomsCodePurgeTargetIds(@Param("deliveredBefore") LocalDateTime deliveredBefore);
+
+    /** 개인통관고유부호를 null로 지운다 */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Order o set o.customsCode = null where o.id in :orderIds")
+    int clearCustomsCode(@Param("orderIds") List<Long> orderIds);
 }

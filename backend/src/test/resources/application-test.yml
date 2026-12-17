@@ -40,3 +40,6 @@ app:
       # 카카오도 같음: 실제 키를 쓰지 않는다
       client-id: ""
       client-secret: ""
+  customs-code:
+    # 테스트 전용 고정 키 (application.yml non-production-keys[1]과 같은 값. 운영에서는 시작 거부)
+    encryption-key: oJ+f1ks/4ZvjnIt+npcWURoaWQEVdexfWyW3jgNkNac=
