@@ -14,12 +14,13 @@ import org.springframework.http.HttpStatus;
 class ReviewErrorCodeTest {
 
     @Test
-    @DisplayName("REVIEW_001 404 · 002 409 · 003 400(구매 확정 전) · 004 403")
+    @DisplayName("REVIEW_001 404 · 002 409 · 003 400(구매 확정 전) · 004 403 · 005 404(리뷰 사진 없음)")
     void codesMatchDesign() {
         assertCode(ReviewErrorCode.REVIEW_NOT_FOUND, HttpStatus.NOT_FOUND, "REVIEW_001");
         assertCode(ReviewErrorCode.DUPLICATE_REVIEW, HttpStatus.CONFLICT, "REVIEW_002");
         assertCode(ReviewErrorCode.NOT_PURCHASE_CONFIRMED, HttpStatus.BAD_REQUEST, "REVIEW_003");
         assertCode(ReviewErrorCode.NOT_REVIEW_WRITER, HttpStatus.FORBIDDEN, "REVIEW_004");
+        assertCode(ReviewErrorCode.REVIEW_IMAGE_NOT_FOUND, HttpStatus.NOT_FOUND, "REVIEW_005");
     }
 
     private void assertCode(ReviewErrorCode errorCode, HttpStatus status, String code) {

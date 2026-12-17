@@ -211,4 +211,29 @@ class SwaggerDocsTest {
                     .as(schema).contains("확정 배송비", "예상값", "null");
         }
     }
+
+    @Test
+    @DisplayName("20-1. 리뷰 사진 API: 업로드(multipart files)·삭제, 로그인 자물쇠, 5장·형식·REVIEW_004/005 설명")
+    void reviewImageApiDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode paths = objectMapper.readTree(body).at("/paths");
+
+        JsonNode upload = paths.at("/~1api~1reviews~1{reviewId}~1images/post");
+        assertThat(upload.isMissingNode()).isFalse();
+        assertThat(upload.has("security")).as("전역 bearerAuth(자물쇠) 유지").isFalse();
+        assertThat(upload.get("tags").get(0).asText()).isEqualTo("Review");
+        assertThat(upload.at("/requestBody/content/multipart~1form-data/schema/properties/files").isMissingNode())
+                .isFalse();
+        assertThat(upload.get("description").asText()).contains("5장", "jpg", "5MB", "POST /api/reviews");
+        assertThat(upload.at("/responses/400/description").asText()).contains("PRODUCT_002", "PRODUCT_003", "COMMON_001");
+        assertThat(upload.at("/responses/403/description").asText()).contains("REVIEW_004");
+        assertThat(upload.at("/responses/404/description").asText()).contains("REVIEW_001");
+
+        JsonNode delete = paths.at("/~1api~1reviews~1{reviewId}~1images~1{imageId}/delete");
+        assertThat(delete.isMissingNode()).isFalse();
+        assertThat(delete.has("security")).isFalse();
+        assertThat(delete.at("/responses/403/description").asText()).contains("REVIEW_004");
+        assertThat(delete.at("/responses/404/description").asText()).contains("REVIEW_001", "REVIEW_005");
+    }
 }
