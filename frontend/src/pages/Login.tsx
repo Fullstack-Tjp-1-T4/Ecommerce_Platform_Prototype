@@ -11,7 +11,9 @@ export default function Login() {
   const savedId = localStorage.getItem(SAVED_ID_KEY) ?? '';
   const [userId, setUserId] = useState(savedId);
   const [userPw, setUserPw] = useState('');
-  const [keepLogin, setKeepLogin] = useState(savedId !== '');
+  const [keepLogin, setKeepLogin] = useState(true);
+  // 이메일·비밀번호 칸은 처음엔 숨기고, [로그인]을 누르면 펼침
+  const [showEmailForm, setShowEmailForm] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
@@ -36,6 +38,11 @@ export default function Login() {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
+
+    if (!showEmailForm) {
+      setShowEmailForm(true);
+      return;
+    }
 
     const id = userId.trim();
     if (!id) {
@@ -83,26 +90,33 @@ export default function Login() {
 
         <form className="login-box" onSubmit={handleSubmit} noValidate>
           <div className="fields">
-            <input
-              type="text"
-              placeholder="이메일 입력"
-              autoComplete="username"
-              value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-            />
-            <input
-              type="password"
-              placeholder="비밀번호 입력"
-              autoComplete="current-password"
-              value={userPw}
-              onChange={(e) => setUserPw(e.target.value)}
-            />
             <button type="button" className="social-btn kakao" onClick={() => handleSocialLogin('kakao')}>
               카카오로 로그인
             </button>
             <button type="button" className="social-btn google" onClick={() => handleSocialLogin('google')}>
               구글로 로그인
             </button>
+            {showEmailForm && (
+              <>
+                <input
+                  type="text"
+                  autoFocus
+                  aria-label="이메일"
+                  placeholder="이메일 입력"
+                  autoComplete="username"
+                  value={userId}
+                  onChange={(e) => setUserId(e.target.value)}
+                />
+                <input
+                  type="password"
+                  aria-label="비밀번호"
+                  placeholder="비밀번호 입력"
+                  autoComplete="current-password"
+                  value={userPw}
+                  onChange={(e) => setUserPw(e.target.value)}
+                />
+              </>
+            )}
           </div>
 
           <label className="keep-login">
@@ -126,13 +140,12 @@ export default function Login() {
               {submitting ? '로그인 중...' : '로그인'}
             </button>
           </div>
-        </form>
 
-        <nav className="links">
-          <Link to="/find-id">아이디 찾기</Link>
-          <Link to="/find-password">비밀번호 찾기</Link>
-          <Link to="/signup">회원가입</Link>
-        </nav>
+          <nav className="links" aria-label="계정 찾기와 회원가입">
+            <Link to="/find-id">이메일로 찾기</Link>
+            <Link to="/signup">회원가입</Link>
+          </nav>
+        </form>
       </main>
     </div>
   );

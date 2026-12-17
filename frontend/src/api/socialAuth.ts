@@ -6,9 +6,8 @@ import { safeRedirectPath } from "./auth";
 //   2) 로그인하면 /oauth/{provider}/callback?code=...&state=... 로 돌아옴 (SocialCallback 화면)
 //   3) completeSocialLogin: code를 백엔드에 보내고 우리 서비스 토큰을 받아 저장
 //
-// ※ 3)의 백엔드 API는 아직 없음 → 아래 모양으로 팀장(회원·인증 담당)과 정해야 함
-//    POST /api/auth/social/{provider}  { code, redirectUri }  → 로그인과 같은 TokenResponse
-//    처음 온 회원이면 가입 처리까지 하고 토큰을 줌
+//     POST /api/auth/social/{provider}  { code, redirectUri }  → 로그인과 같은 TokenResponse
+//     처음 온 회원이면 백엔드가 가입 처리까지 하고 토큰을 줌 (백엔드 SocialAuthService)
 // ※ Client Secret은 절대 프론트에 넣지 않음 (VITE_ 값은 누구나 볼 수 있음) → 백엔드 .env에만
 
 export type SocialProvider = "kakao" | "google";
