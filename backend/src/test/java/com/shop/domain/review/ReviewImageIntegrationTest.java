@@ -320,6 +320,48 @@ class ReviewImageIntegrationTest {
     }
 
     @Test
+    @DisplayName("12. 리뷰 삭제 → 사진 행과 실제 파일 모두 삭제, 상품 평점·리뷰 수 갱신(기존 동작 유지), 다른 리뷰 사진은 그대로")
+    void deleteReviewRemovesImages() throws Exception {
+        JsonNode mine = data(upload(myToken, myReview.getId(), jpgs(3)).andExpect(status().isOk()));
+        JsonNode others = data(upload(otherToken, otherReview.getId(), jpgs(1)).andExpect(status().isOk()));
+
+        mockMvc.perform(delete("/api/reviews/{reviewId}", myReview.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + myToken))
+                .andExpect(status().isOk());
+
+        assertThat(reviewRepository.existsById(myReview.getId())).isFalse();
+        assertThat(reviewImageRepository.countByReviewId(myReview.getId())).isZero();
+        for (JsonNode image : mine) {
+            assertThat(stored(image.get("imageUrl").asText())).doesNotExist();
+        }
+        assertThat(storedFiles(myReview.getId())).isEmpty();
+        assertThat(reviewImageRepository.countByReviewId(otherReview.getId())).isEqualTo(1);
+        assertThat(stored(others.get(0).get("imageUrl").asText())).exists();
+        mockMvc.perform(get("/api/products/{productId}", product.getId()))
+                .andExpect(jsonPath("$.data.reviewCount").value(1))
+                .andExpect(jsonPath("$.data.avgRating").value(4.0));
+    }
+
+    @Test
+    @DisplayName("12-1. 사진 없는 리뷰 삭제, 남의 리뷰 삭제 시도(403 REVIEW_004 → 사진·파일 그대로)도 기존대로 동작")
+    void deleteReviewWithoutImagesAndOthers() throws Exception {
+        JsonNode others = data(upload(otherToken, otherReview.getId(), jpgs(2)).andExpect(status().isOk()));
+
+        mockMvc.perform(delete("/api/reviews/{reviewId}", otherReview.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + myToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("REVIEW_004"));
+        assertThat(reviewImageRepository.countByReviewId(otherReview.getId())).isEqualTo(2);
+        assertThat(storedFiles(otherReview.getId())).hasSize(2);
+
+        mockMvc.perform(delete("/api/reviews/{reviewId}", myReview.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + myToken))
+                .andExpect(status().isOk());
+        assertThat(reviewRepository.existsById(myReview.getId())).isFalse();
+        assertThat(stored(others.get(0).get("imageUrl").asText())).exists();
+    }
+
+    @Test
     @DisplayName("14. 커밋 뒤 실제 파일 삭제가 실패해도 DB 삭제는 유지되고 200, 경고 로그만 남음")
     void fileDeleteFailureKeepsDbDelete() throws Exception {
         JsonNode images = data(upload(myToken, myReview.getId(), jpgs(1)).andExpect(status().isOk()));

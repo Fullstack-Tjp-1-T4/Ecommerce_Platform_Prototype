@@ -88,6 +88,22 @@ public class ReviewImageService {
         return imagesOf(reviewId);
     }
 
+    /**
+     * 리뷰를 지우기 전에 부른다: 그 리뷰의 사진 행을 모두 지우고(review_image → review FK 순서),
+     * 실제 파일은 커밋 뒤에 지운다. 리뷰 삭제가 롤백되면 사진 행도 같이 롤백되고 파일도 남는다.
+     */
+    @Transactional
+    public void deleteAllOfReview(Long reviewId) {
+        List<ReviewImage> images = reviewImageRepository.findByReviewIdOrderBySortOrderAscIdAsc(reviewId);
+        if (images.isEmpty()) {
+            return;
+        }
+        // 일괄 삭제(deleteAllInBatch)는 영속성 컨텍스트에 남은 사진이 지워진 리뷰를 가리켜 flush가 실패하므로,
+        // 엔티티로 지운다 (리뷰당 최대 5장이라 DELETE도 최대 5번). 지운 순서대로 사진 → 리뷰 순으로 실행된다.
+        reviewImageRepository.deleteAll(images);
+        images.forEach(image -> deleteFileAfterCommit(image.getImageUrl()));
+    }
+
     private List<ReviewImageResponse> imagesOf(Long reviewId) {
         return reviewImageRepository.findByReviewIdOrderBySortOrderAscIdAsc(reviewId).stream()
                 .map(ReviewImageResponse::from)

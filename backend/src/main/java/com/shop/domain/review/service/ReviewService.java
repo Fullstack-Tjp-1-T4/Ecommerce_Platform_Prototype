@@ -40,6 +40,7 @@ public class ReviewService {
     private final MemberService memberService;
     private final ProductService productService;
     private final OrderService orderService;
+    private final ReviewImageService reviewImageService;
 
     /** 리뷰 등록 (구매 확정된 본인 주문 상품, 주문 상품당 1개). 반환값은 reviewId */
     @Transactional
@@ -93,11 +94,12 @@ public class ReviewService {
                 .get(review.getOrderItemId()));
     }
 
-    /** 리뷰 삭제 (본인만) */
+    /** 리뷰 삭제 (본인만). 리뷰 사진 행을 먼저 지우고, 실제 사진 파일은 커밋 뒤에 지운다 */
     @Transactional
     public void deleteReview(Long memberId, Long reviewId) {
         Review review = findOwnedReview(memberId, reviewId);
         Product product = review.getProduct();
+        reviewImageService.deleteAllOfReview(review.getId());
         reviewRepository.delete(review);
         refreshProductRating(product);
     }
