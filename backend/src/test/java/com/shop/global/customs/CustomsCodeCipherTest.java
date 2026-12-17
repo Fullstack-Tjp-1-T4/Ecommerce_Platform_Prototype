@@ -55,8 +55,10 @@ class CustomsCodeCipherTest {
     void tamperedOrForeignCiphertextFailsWithoutValueInMessage() {
         CustomsCodeCipher cipher = cipher(KEY);
         String stored = cipher.encrypt(CODE);
-        char last = stored.charAt(stored.length() - 2);
-        String tampered = stored.substring(0, stored.length() - 2) + (last == 'A' ? 'B' : 'A') + stored.charAt(stored.length() - 1);
+        // 암호문 바이트 하나를 뒤집는다 (Base64 끝 문자만 바꾸면 패딩 비트만 바뀌어 같은 바이트가 될 수 있다)
+        byte[] bytes = Base64.getDecoder().decode(stored.substring(3));
+        bytes[20] ^= 0x01;
+        String tampered = "v1:" + Base64.getEncoder().encodeToString(bytes);
 
         assertThatThrownBy(() -> cipher.decrypt(tampered))
                 .isInstanceOf(IllegalStateException.class)
