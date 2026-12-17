@@ -2,7 +2,8 @@ import { apiGet, apiPost } from "./client";
 import { toPage, type GroupBuyStatus, type Page } from "./products";
 import type { OrderStatus } from "./orders";
 
-// 마이페이지 참여 내역용 주문 API: 내 주문 목록 조회 + 구매 확정
+// 마이페이지 참여 내역용 주문 API: 내 주문 목록 조회 + 주문 상세(배송 조회의 통관부호) + 구매 확정
+// 주문 생성·결제·취소는 주문 담당 쪽(orders.ts, 주문 화면)에서 함
 
 // 백엔드 OrderItemResponse 기준
 export type OrderItem = {
@@ -44,8 +45,39 @@ export type OrderSummary = {
     items: OrderItem[]; // orderItemId 오름차순, 취소된 상품 포함
 };
 
+// 백엔드 OrderDetailResponse 기준 (필요한 필드만)
+// 목록(OrderSummary)에 없는 개인통관고유부호는 상세에만 있음
+export type OrderDetail = {
+    orderId: number;
+    orderNumber: string;
+    orderName: string;
+    status: OrderStatus;
+    orderedAt: string;
+    confirmedAt: string | null;
+    maskedCustomsCode: string | null; // 개인통관고유부호 마스킹 값 (원문은 서버가 주지 않음). 미입력·보관 기간 지나 삭제면 null
+    items: OrderItem[];
+};
+
 // 마이페이지는 참여 내역 전체로 리뷰 작성 여부·누적 절감액을 계산하므로 한 번에 불러옴
 export const MY_ORDER_PAGE_SIZE = 100;
+
+// GET /api/orders/me 첫 페이지만 (주문 내역 화면 OrderHistory.tsx가 씀)
+export async function fetchMyOrderSummaries(signal?: AbortSignal): Promise<OrderSummary[]> {
+    const data = await apiGet<Page<OrderSummary> | OrderSummary[]>(
+        "/api/orders/me",
+        { page: 0, size: MY_ORDER_PAGE_SIZE, sort: "id,desc" },
+        signal,
+        { auth: true }
+    );
+    return toPage(data).content;
+}
+
+// GET /api/orders/{orderId} (본인 주문만) → 200 + data: OrderDetailResponse
+// 마이페이지 배송 조회는 [조회]를 누른 주문 1건만 불러 개인통관고유부호를 보여줌 / 주문 내역 화면(OrderHistory.tsx)도 씀
+// 실패: 401 AUTH_002·003·005 / 403 ORDER_004 본인 주문 아님 / 404 ORDER_001 주문 없음
+export async function fetchMyOrderDetail(orderId: number, signal?: AbortSignal): Promise<OrderDetail> {
+    return apiGet<OrderDetail>(`/api/orders/${orderId}`, {}, signal, { auth: true });
+}
 
 // GET /api/orders/me (로그인) → 200 + data: PageResponse<OrderSummaryResponse>, 최근 주문 순
 // 주문마다 items가 들어 있어서 주문 상세·공동구매 상세를 따로 부르지 않음

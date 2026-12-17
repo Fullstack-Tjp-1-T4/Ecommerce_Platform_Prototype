@@ -1,0 +1,325 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: #F7F5FF;
+    font-family: "Pretendard", "Malgun Gothic", sans-serif;
+}
+
+a {
+    color: #000;
+    text-decoration: none;
+}
+
+button {
+    font-family: inherit;
+    cursor: pointer;
+}
+
+/* ===== 헤더 ===== */
+.header {
+    display: flex;
+    align-items: center;
+    height: 100px;
+    padding: 0 64px 0 62px;
+    background-color: #FFFFFF;
+}
+
+.logo {
+    width: 203px;
+    font-size: 54px;
+    font-weight: 300;
+    line-height: 1;
+}
+
+.search {
+    display: flex;
+    align-items: center;
+    width: 636px;
+    height: 52px;
+    padding: 0 10px;
+    border-radius: 6px;
+    background-color: #F7F5FF;
+}
+
+.search-icon {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+}
+
+.search input {
+    flex: 1;
+    margin-left: 21px;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: 20px;
+    font-weight: 300;
+}
+
+.search input::placeholder {
+    color: #6D6880;
+}
+
+.menu {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    margin-left: auto;
+}
+
+.menu a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #333333;
+    font-size: 15px;
+    font-weight: 300;
+}
+
+.menu svg {
+    width: 26px;
+    height: 26px;
+    color: #000000;
+}
+
+/* ===== 본문 ===== */
+.main {
+    width: 1200px;
+    margin: 0 auto;
+    padding-bottom: 80px;
+}
+
+
+/* =========================================================
+   반응형
+   - 1100px 이하: 태블릿 (헤더 여백 축소, 고정 너비 해제)
+   - 768px 이하: 모바일 (헤더 2줄, 글자/높이 축소)
+   ========================================================= */
+
+/* 공통: 고정 너비를 유연하게 */
+.logo {
+    flex-shrink: 0;
+}
+
+.search {
+    flex: 0 1 636px;
+    width: auto;
+    min-width: 0;
+}
+
+.menu a {
+    white-space: nowrap;
+}
+
+.main {
+    width: min(1200px, calc(100% - 48px));
+}
+
+@media (max-width: 1100px) {
+    .header {
+        gap: 24px;
+        padding: 0 24px;
+    }
+
+    .logo {
+        width: auto;
+        font-size: 44px;
+    }
+
+    .search {
+        flex: 1 1 auto;
+    }
+
+    .menu {
+        gap: 20px;
+    }
+}
+
+@media (max-width: 768px) {
+    /* 헤더: 1줄 = 로고 + 메뉴, 2줄 = 검색창 */
+    .header {
+        flex-wrap: wrap;
+        height: auto;
+        padding: 14px 16px;
+        gap: 12px;
+    }
+
+    .logo {
+        font-size: 34px;
+    }
+
+    .menu {
+        gap: 14px;
+    }
+
+    .menu a {
+        gap: 6px;
+        font-size: 13px;
+    }
+
+    .menu svg {
+        width: 22px;
+        height: 22px;
+    }
+
+    .search {
+        order: 3;
+        flex: 1 1 100%;
+        height: 44px;
+    }
+
+    .search-icon {
+        width: 24px;
+        height: 24px;
+    }
+
+    .search input {
+        margin-left: 10px;
+        font-size: 16px;
+    }
+
+    .main {
+        width: calc(100% - 32px);
+    }
+}
+
+/* ===== 주문 내역 ===== */
+.main {
+    padding-top: 58px;
+}
+
+.history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 34px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.history-item {
+    position: relative;
+    display: flex;
+    gap: 32px;
+    min-height: 284px;
+    padding: 28px 20px 28px 44px;
+    background-color: #FFFFFF;
+}
+
+.item-img {
+    width: 217px;
+    height: 212px;
+    border-radius: 8px;
+    background-color: #F2F2F2;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.item-info {
+    padding-top: 20px;
+}
+
+.item-name {
+    margin: 0;
+    font-size: 22px;
+}
+
+.item-price {
+    margin: 22px 0 0;
+    font-size: 22px;
+    font-weight: 600;
+}
+
+.item-status {
+    position: absolute;
+    right: 20px;
+    bottom: 18px;
+    margin: 0;
+    font-size: 22px;
+}
+
+/* ===== 구매하기 ===== */
+.buy-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 150px;
+    margin-top: 33px;
+    background-color: #000000;
+    color: #FFFFFF;
+    font-size: 34px;
+}
+
+.buy-btn:hover {
+    background-color: #222222;
+}
+
+@media (max-width: 1100px) {
+    .buy-btn {
+        height: 110px;
+        font-size: 28px;
+    }
+}
+
+@media (max-width: 768px) {
+    .main {
+        padding-top: 24px;
+        padding-bottom: 40px;
+    }
+
+    .history-list {
+        gap: 16px;
+    }
+
+    .history-item {
+        gap: 16px;
+        min-height: 0;
+        padding: 16px 16px 48px;
+    }
+
+    .item-img {
+        width: 110px;
+        height: 108px;
+    }
+
+    .item-info {
+        padding-top: 4px;
+    }
+
+    .item-name,
+    .item-price {
+        font-size: 16px;
+    }
+
+    .item-price {
+        margin-top: 10px;
+    }
+
+    .item-status {
+        right: 16px;
+        bottom: 14px;
+        font-size: 15px;
+    }
+
+    .buy-btn {
+        height: 64px;
+        margin-top: 20px;
+        font-size: 20px;
+    }
+}
+
+/* 화면에는 안 보이고 스크린리더만 읽는 제목 */
+.blind {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}

@@ -50,6 +50,8 @@ export type MyOrder = {
   endAt: string;
   // 지금 [구매 확정]을 누를 수 있는지: 결제 완료이고 같은 주문의 남은 상품이 모두 배송 완료 (백엔드 isConfirmable과 같은 조건)
   confirmable: boolean;
+  // 개인통관고유부호는 목록 응답(/api/orders/me)에 없어서 여기 두지 않음
+  //   → 배송 조회(ShippingLookup)에서 [조회]를 누른 주문만 GET /api/orders/{orderId}로 불러 표시
 };
 
 // 화면용: 상태 문구·날짜·진행 단계 (구매확정이면 확정일, 아니면 참여일)

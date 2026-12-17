@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import AddressSearchDialog, { type SelectedAddress } from '../components/AddressSearchDialog';
 import OrderItemImage from '../components/OrderItemImage';
 import { readCart } from './cartStorage';
+import { CUSTOMS_CODE_REQUIRED, isValidCustomsCode, keepCustomsCode, normalizeCustomsCode } from './customsCodeMemory';
 import './CheckoutPage.css';
 
 type PaymentMethod = '토스 페이' | '카드2';
@@ -18,6 +19,7 @@ type OrderForm = {
   addressDetail: string;
   receiver: string;
   receiverPhone: string;
+  customsCode: string; // 개인통관고유부호 (저장하지 않음)
 };
 
 const PAYMENT_METHODS: PaymentMethod[] = ['토스 페이', '카드2'];
@@ -34,6 +36,7 @@ const emptyForm: OrderForm = {
   addressDetail: '',
   receiver: '',
   receiverPhone: '',
+  customsCode: '',
 };
 
 export default function CheckoutPage() {
@@ -44,6 +47,18 @@ export default function CheckoutPage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false); // 주소 검색을 못 불러오면 직접 입력
   const addressDetailRef = useRef<HTMLInputElement>(null);
+  const customsCodeRef = useRef<HTMLInputElement>(null);
+  const [customsCodeChecked, setCustomsCodeChecked] = useState(false); // 칸을 벗어나거나 [다음]을 누른 뒤부터 오류를 보여줌
+
+  // 개인통관고유부호: 입력했으면 형식 검사, 비었으면 필수 설정일 때만 오류
+  const customsCode = normalizeCustomsCode(form.customsCode);
+  let customsCodeError = '';
+  if (customsCode === '') {
+    if (CUSTOMS_CODE_REQUIRED) customsCodeError = '개인통관고유부호를 입력해 주세요.';
+  } else if (!isValidCustomsCode(customsCode)) {
+    customsCodeError = '개인통관고유부호는 P와 숫자 12자리로 입력해 주세요.';
+  }
+  const showCustomsCodeError = customsCodeChecked && customsCodeError !== '';
 
   // 주문할 상품: 공동구매 상세에서 왔으면(?groupBuyId=) 그 상품만, 장바구니에서 왔으면 담긴 상품 모두
   const [params] = useSearchParams();
@@ -93,6 +108,11 @@ export default function CheckoutPage() {
       setError(`${missing[1]}을(를) 입력해 주세요.`);
       return;
     }
+    if (customsCodeError) {
+      setCustomsCodeChecked(true); // 안내는 입력칸 바로 아래에 나옴
+      customsCodeRef.current?.focus();
+      return;
+    }
     if (!payment) {
       setError('결제 수단을 선택해 주세요.');
       return;
@@ -105,6 +125,8 @@ export default function CheckoutPage() {
       (zipCode ? `(${zipCode}) ` : '') + form.address.trim() + (addressDetail ? `, ${addressDetail}` : '');
 
     // 다음 단계: 주문 요약 화면 (상품·결제 수단·배송 정보를 같이 넘김. 주문 생성·결제는 주문 요약에서 함)
+    // 개인통관고유부호는 방문 기록에 남지 않게 state에 넣지 않고 메모리로만 전달
+    keepCustomsCode(customsCode);
     navigate('/order-summary', {
       state: {
         items,
@@ -112,6 +134,7 @@ export default function CheckoutPage() {
         receiverName: form.receiver.trim(),
         receiverPhone: form.receiverPhone.trim(),
         address: fullAddress,
+        hasCustomsCode: customsCode !== '',
       },
     });
   };
@@ -251,6 +274,44 @@ export default function CheckoutPage() {
                       주소 검색을 불러오지 못했어요. 주소를 직접 입력해 주세요.
                     </p>
                   )}
+                </div>
+
+                <div className="field field-wide">
+                  <label className="field-label" htmlFor="customsCode">
+                    개인통관고유부호{' '}
+                    {CUSTOMS_CODE_REQUIRED ? <span className="required-mark" aria-hidden="true">*</span> : '(선택)'}
+                  </label>
+                  <input
+                    ref={customsCodeRef}
+                    id="customsCode"
+                    className="field-input"
+                    type="text"
+                    name="customsCode"
+                    autoComplete="off"
+                    placeholder="P로 시작하는 13자리 (예: P123456789012)"
+                    aria-required={CUSTOMS_CODE_REQUIRED}
+                    aria-invalid={showCustomsCodeError}
+                    aria-describedby={showCustomsCodeError ? 'customsCodeError customsCodeHelp' : 'customsCodeHelp'}
+                    value={form.customsCode}
+                    onChange={handleChange}
+                    onBlur={() => customsCode && setCustomsCodeChecked(true)}
+                  />
+                  {showCustomsCodeError && (
+                    <p id="customsCodeError" className="customs-error" role="alert">
+                      {customsCodeError}
+                    </p>
+                  )}
+                  <p id="customsCodeHelp" className="customs-help">
+                    받는 분 이름과 부호 명의자가 같아야 해요
+                  </p>
+                  <a
+                    className="customs-link"
+                    href="https://unipass.customs.go.kr"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    부호가 없으신가요? 관세청에서 발급받기
+                  </a>
                 </div>
               </div>
             </section>
