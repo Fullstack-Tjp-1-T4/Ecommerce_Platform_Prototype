@@ -38,6 +38,6 @@ class JwtProviderKeyTest {
     }
 
     private static JwtProvider provider(String secret) {
-        return new JwtProvider(new JwtProperties(secret, Duration.ofMinutes(30), Duration.ofDays(14)));
+        return new JwtProvider(new JwtProperties(secret, Duration.ofMinutes(15), Duration.ofMinutes(30), Duration.ofDays(7)));
     }
 }

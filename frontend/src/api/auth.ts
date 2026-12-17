@@ -3,15 +3,16 @@ import { ApiError, apiPost, clearTokens, getAccessToken, saveTokens, USE_MOCK } 
 type TokenResponse = { accessToken: string; refreshToken: string };
 
 // 로그인 (POST /api/auth/login): 성공하면 두 토큰을 저장하고 상단 메뉴 로그인 표시를 바로 바꿈
+// rememberMe(로그인 상태 유지): true면 Refresh 7일 + localStorage, false면 30분 + sessionStorage
 // 실패는 ApiError (AUTH_001 이메일·비밀번호 불일치, AUTH_006 5번 실패 10분 잠금, COMMON_001 입력값 오류)
 // 예시 데이터 모드(USE_MOCK)에서는 서버가 없으니 로그인할 수 없음
-export async function login(email: string, password: string): Promise<void> {
+export async function login(email: string, password: string, rememberMe = false): Promise<void> {
     if (USE_MOCK) {
         throw new ApiError(503, "", "백엔드 주소(VITE_API_BASE_URL)가 없어 로그인할 수 없어요.");
     }
     clearTokens(); // 예전(만료된) 토큰이 로그인 요청에 같이 붙지 않게
-    const tokens = await apiPost<TokenResponse>("/api/auth/login", { email, password });
-    saveTokens(tokens.accessToken, tokens.refreshToken);
+    const tokens = await apiPost<TokenResponse>("/api/auth/login", { email, password, rememberMe });
+    saveTokens(tokens.accessToken, tokens.refreshToken, rememberMe);
 }
 
 // 로그인 뒤 돌아갈 주소: 우리 사이트 안 주소(/로 시작, //·/\ 제외)만 허용. 아니면 null

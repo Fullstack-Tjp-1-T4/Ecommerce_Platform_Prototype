@@ -63,8 +63,11 @@ app:
   jwt:
     # 32바이트(영문·숫자 32자) 이상. 비어 있거나 짧으면 서버가 시작되지 않는다.
     secret: ${JWT_SECRET:}
-    access-token-validity: 30m
-    refresh-token-validity: 14d
+    # Access 15분. Refresh는 로그인 상태 유지 안 함 30분 / 유지 7일. 재발급(/api/auth/reissue) 때 Refresh도 새로 발급하므로
+    # 쓰는 동안은 계속 연장되고, 유지 안 함이면 30분 동안 아무 요청이 없을 때 로그아웃된다. 유지 여부는 재발급해도 이어진다
+    access-token-validity: ${JWT_ACCESS_TOKEN_VALIDITY:15m}
+    refresh-token-validity: ${JWT_REFRESH_TOKEN_VALIDITY:30m}
+    refresh-token-remember-validity: ${JWT_REFRESH_TOKEN_REMEMBER_VALIDITY:7d}
   login-attempt:
     # 같은 이메일+클라이언트 IP로 max-failures번 연속 실패하면 lock-duration 동안 로그인 차단 (AUTH_006, 429)
     max-failures: 5
@@ -147,6 +150,25 @@ app:
     # 업로드 파일 저장 폴더 (서버 실행 폴더 기준, 기본 ./uploads → backend/uploads, .gitignore에 있음).
     # 저장한 파일은 GET /uploads/** 로 열린다 (FileStorageConfig). 배포 때 S3로 바꾸면 이 값은 안 쓴다 (C21)
     upload-dir: ${FILE_UPLOAD_DIR:./uploads}
+  customs-code:
+    # 개인통관고유부호 AES-256-GCM 암호화 키 (Base64 32바이트, global/customs/CustomsCodeCipher).
+    # 로컬은 아래 개발용 공개 키를 그대로 써서 .env 수정 없이 켜진다. 운영(prod)은 application-prod.yml에서
+    # CUSTOMS_CODE_ENCRYPTION_KEY가 필수이고, 아래 non-production-keys와 같은 키면 서버 시작을 거부한다.
+    # 키를 바꾸면 이미 저장한 통관부호를 읽지 못하므로 운영 키는 바꾸지 않는다.
+    encryption-key: ${CUSTOMS_CODE_ENCRYPTION_KEY:kv+Ohv5UaE2EzXsqFgJ491vwwXkDJNfzCEHVT5pmC1U=}
+    # 저장소에 공개된 키 (운영 사용 금지): [0] 개발용(위 기본값), [1] 테스트용(application-test.yml)
+    non-production-keys:
+      - kv+Ohv5UaE2EzXsqFgJ491vwwXkDJNfzCEHVT5pmC1U=
+      - oJ+f1ks/4ZvjnIt+npcWURoaWQEVdexfWyW3jgNkNac=
+  order:
+    # 주문 때 개인통관고유부호를 필수로 받을지. 지금은 프론트 입력칸 전이라 선택(false). 필수인데 없으면 ORDER_010(400)
+    customs-code-required: ${CUSTOMS_CODE_REQUIRED:false}
+    customs-code-retention:
+      # 개인통관고유부호 삭제 스케줄러 (CustomsCodeRetentionScheduler). 기본 켜짐.
+      # 취소·실패 주문은 다음 실행 때 바로, 결제·확정 주문은 남은 상품의 마지막 배송 완료(deliveredAt) + period 뒤 null로 지운다
+      enabled: ${CUSTOMS_CODE_RETENTION_ENABLED:true}
+      cron: "0 0 4 * * *"
+      period: P30D
 
 logging:
   level:

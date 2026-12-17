@@ -5,6 +5,7 @@
 #   self-hosted runner(team4-ec2)를 쓰는 워크플로는 backend-deploy와 이 파일 둘뿐이어야 한다.
 # - VITE_API_BASE_URL은 비워서 빌드한다 → 같은 도메인의 /api, /uploads 를 호출 (Caddy가 백엔드 :8080으로 넘김)
 # - VITE_GOOGLE_CLIENT_ID(구글 로그인 버튼)도 같은 Variables에서 읽는다 (공개돼도 되는 값, Client Secret은 백엔드 .env에만)
+# - VITE_KAKAO_REST_API_KEY(카카오 로그인 버튼)도 같은 Variables에서 읽는다 (인가 주소에 들어가는 공개 값, Client Secret은 백엔드 .env에만)
 # - VITE_TOSS_CLIENT_KEY는 저장소 Variables(Settings → Secrets and variables → Actions → Variables)의 VITE_TOSS_CLIENT_KEY를 쓴다.
 #   토스 클라이언트 키(test_ck_…)는 브라우저에 그대로 노출되는 공개 값이라 Secret이 아닌 Variable로 둔다. 비어 있으면 결제 화면은 임시 결제창으로 뜬다.
 # - 서버 쪽: /opt/team4/deploy-frontend.sh 가 /opt/team4/incoming-frontend/dist.tar.gz 를 받아 frontend.prev 백업 → 교체,
@@ -53,6 +54,7 @@ jobs:
           VITE_API_BASE_URL: ''
           VITE_TOSS_CLIENT_KEY: ${{ vars.VITE_TOSS_CLIENT_KEY }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          VITE_KAKAO_REST_API_KEY: ${{ vars.VITE_KAKAO_REST_API_KEY }}
         run: npm run build
 
       - name: dist 묶기 (tar.gz 하나)

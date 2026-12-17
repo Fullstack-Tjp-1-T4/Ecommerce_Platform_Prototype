@@ -20,8 +20,10 @@ import org.springframework.util.StringUtils;
 
 /**
  * JWT 발급·검증.
- * - Access Token: sub=memberId, role, type=access (30분)
- * - Refresh Token: sub=memberId, type=refresh (14일)
+ * - Access Token: sub=memberId, role, type=access (기본 15분)
+ * - Refresh Token: sub=memberId, type=refresh, rem=로그인 상태 유지 여부
+ *   (기본: 유지 안 함 30분 / 유지 7일). 재발급 때 rem을 그대로 이어 받아 같은 기간으로 다시 발급한다.
+ *   rem은 서명된 토큰 안에 있어서 바꿀 수 없고, rem이 없는 예전 토큰은 "유지 안 함"으로 본다.
  * 모든 토큰에 jti(고유 ID)를 넣어, 같은 초에 발급해도 토큰 문자열이 겹치지 않게 한다.
  */
 @Component
@@ -30,6 +32,7 @@ public class JwtProvider {
     public static final String BEARER_PREFIX = "Bearer ";
     private static final String CLAIM_ROLE = "role";
     private static final String CLAIM_TYPE = "type";
+    private static final String CLAIM_REMEMBER = "rem";
     private static final String TYPE_ACCESS = "access";
     private static final String TYPE_REFRESH = "refresh";
     /** HS256은 256비트(32바이트) 이상의 키가 필요하다 */
@@ -38,6 +41,7 @@ public class JwtProvider {
     private final SecretKey key;
     private final Duration accessTokenValidity;
     private final Duration refreshTokenValidity;
+    private final Duration refreshTokenRememberValidity;
 
     public JwtProvider(JwtProperties properties) {
         String secret = properties.secret();
@@ -56,6 +60,7 @@ public class JwtProvider {
         this.key = Keys.hmacShaKeyFor(secretBytes);
         this.accessTokenValidity = properties.accessTokenValidity();
         this.refreshTokenValidity = properties.refreshTokenValidity();
+        this.refreshTokenRememberValidity = properties.refreshTokenRememberValidity();
     }
 
     public String createAccessToken(Long memberId, Role role) {
@@ -70,13 +75,20 @@ public class JwtProvider {
                 .compact();
     }
 
+    /** "로그인 상태 유지" 안 함 Refresh Token */
     public String createRefreshToken(Long memberId) {
+        return createRefreshToken(memberId, false);
+    }
+
+    /** rememberMe면 유지 기간(기본 7일), 아니면 기본 기간(기본 30분) */
+    public String createRefreshToken(Long memberId, boolean rememberMe) {
         return Jwts.builder()
                 .subject(String.valueOf(memberId))
                 .claim(CLAIM_TYPE, TYPE_REFRESH)
+                .claim(CLAIM_REMEMBER, rememberMe)
                 .id(UUID.randomUUID().toString())
                 .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + refreshTokenValidity.toMillis()))
+                .expiration(new Date(System.currentTimeMillis() + getRefreshTokenValidity(rememberMe).toMillis()))
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();
     }
@@ -115,6 +127,15 @@ public class JwtProvider {
 
     public Duration getRefreshTokenValidity() {
         return refreshTokenValidity;
+    }
+
+    public Duration getRefreshTokenValidity(boolean rememberMe) {
+        return rememberMe ? refreshTokenRememberValidity : refreshTokenValidity;
+    }
+
+    /** Refresh Token의 "로그인 상태 유지" 여부 (rem이 없는 예전 토큰은 false) */
+    public boolean isRememberMe(Claims claims) {
+        return Boolean.TRUE.equals(claims.get(CLAIM_REMEMBER, Boolean.class));
     }
 
     /** "Authorization: Bearer xxx" 헤더에서 토큰만 꺼낸다. 없으면 null */

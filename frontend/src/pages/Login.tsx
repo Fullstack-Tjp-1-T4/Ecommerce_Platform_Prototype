@@ -11,7 +11,10 @@ export default function Login() {
   const savedId = localStorage.getItem(SAVED_ID_KEY) ?? '';
   const [userId, setUserId] = useState(savedId);
   const [userPw, setUserPw] = useState('');
+  // 아이디 저장: 다음에 이메일 칸을 미리 채움 (기본 체크)
   const [keepLogin, setKeepLogin] = useState(true);
+  // 로그인 상태 유지: 브라우저를 닫아도 7일 동안 로그인 유지 (기본 해제 → 30분 동안 아무것도 안 하면 로그아웃)
+  const [rememberMe, setRememberMe] = useState(false);
   // 이메일·비밀번호 칸은 처음엔 숨기고, [로그인]을 누르면 펼침
   const [showEmailForm, setShowEmailForm] = useState(false);
   const [error, setError] = useState('');
@@ -63,7 +66,7 @@ export default function Login() {
     if (submitting) return;
     setSubmitting(true);
     try {
-      await login(id, userPw);
+      await login(id, userPw, rememberMe);
       goBack();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -75,7 +78,7 @@ export default function Login() {
   const handleSocialLogin = (provider: SocialProvider) => {
     setError('');
     try {
-      startSocialLogin(provider, redirectTarget());
+      startSocialLogin(provider, redirectTarget(), rememberMe);
     } catch (e) {
       setError(e instanceof SocialLoginError ? e.message : '로그인 화면을 열 수 없어요. 다시 시도해 주세요.');
     }
@@ -119,15 +122,26 @@ export default function Login() {
             )}
           </div>
 
-          <label className="keep-login">
-            <input
-              type="checkbox"
-              checked={keepLogin}
-              onChange={(e) => setKeepLogin(e.target.checked)}
-            />
-            <span className="circle" aria-hidden="true" />
-            <span className="label-text">로그인 상태 유지</span>
-          </label>
+          <div className="login-options">
+            <label className="keep-login">
+              <input
+                type="checkbox"
+                checked={keepLogin}
+                onChange={(e) => setKeepLogin(e.target.checked)}
+              />
+              <span className="circle" aria-hidden="true" />
+              <span className="label-text">아이디 저장</span>
+            </label>
+            <label className="keep-login">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+              />
+              <span className="circle" aria-hidden="true" />
+              <span className="label-text">로그인 상태 유지</span>
+            </label>
+          </div>
 
           {error && (
             <p className="error" role="alert">

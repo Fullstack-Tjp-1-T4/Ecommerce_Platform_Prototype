@@ -1,18 +1,10 @@
 import { useSyncExternalStore } from "react";
-import { AUTH_CHANGED_EVENT, getAccessToken } from "../api/client";
+import { AUTH_CHANGED_EVENT, hasValidSession } from "../api/client";
 
-// 로그인 상태인지: 저장된 토큰(JWT)이 있고 아직 만료 전이면 true
+// 로그인 상태인지: Access Token이 살아 있거나, 만료됐어도 Refresh Token이 살아 있으면 true (다음 요청 때 자동 재발급)
 // 화면 표시에만 씀 (실제 권한 확인은 백엔드가 함)
 function isLoggedIn(): boolean {
-    const token = getAccessToken();
-    if (!token) return false;
-    try {
-        const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-        const { exp } = JSON.parse(atob(payload)) as { exp?: number };
-        return exp === undefined || exp * 1000 > Date.now();
-    } catch {
-        return false;
-    }
+    return hasValidSession();
 }
 
 // 이 탭에서 토큰이 지워지거나(AUTH_CHANGED_EVENT) 다른 탭에서 로그인·로그아웃하면(storage) 다시 확인

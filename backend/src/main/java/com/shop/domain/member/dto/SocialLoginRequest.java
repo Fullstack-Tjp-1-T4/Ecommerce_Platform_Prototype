@@ -15,11 +15,19 @@ public record SocialLoginRequest(
                 description = "로그인을 시작할 때 쓴 콜백 주소 (허용 목록에 있어야 함)")
         @NotBlank(message = "redirectUri가 없습니다.")
         @Size(max = 300, message = "redirectUri가 너무 깁니다.")
-        String redirectUri
+        String redirectUri,
+
+        @Schema(description = "로그인 상태 유지. true면 Refresh Token 7일, 없거나 false면 30분", example = "false")
+        boolean rememberMe
 ) {
+    /** 로그인 상태 유지 안 함 */
+    public SocialLoginRequest(String code, String redirectUri) {
+        this(code, redirectUri, false);
+    }
+
     /** 인가 코드가 로그에 찍히지 않게 */
     @Override
     public String toString() {
-        return "SocialLoginRequest[redirectUri=" + redirectUri + "]";
+        return "SocialLoginRequest[redirectUri=" + redirectUri + ", rememberMe=" + rememberMe + "]";
     }
 }
