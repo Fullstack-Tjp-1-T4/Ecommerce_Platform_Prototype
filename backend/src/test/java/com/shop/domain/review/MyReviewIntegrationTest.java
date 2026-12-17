@@ -150,7 +150,10 @@ class MyReviewIntegrationTest {
         // 본인 목록이라 작성자 정보는 넣지 않는다
         assertThat(item.has("memberId")).isFalse();
         assertThat(item.has("nickname")).isFalse();
-        assertThat(item.size()).isEqualTo(9);
+        // 테스트용 주문 상품 번호(1001)는 실제 주문 상품이 없어 절감액은 null
+        assertThat(item.has("savingAmount")).isTrue();
+        assertThat(item.get("savingAmount").isNull()).isTrue();
+        assertThat(item.size()).isEqualTo(10);
     }
 
     @Test
@@ -281,7 +284,7 @@ class MyReviewIntegrationTest {
     }
 
     @Test
-    @DisplayName("11. N+1 없음: 서로 다른 상품 리뷰 3개를 조회해도 SQL은 목록 1번 + 개수 1번, 상품 추가 조회 0번")
+    @DisplayName("11. N+1 없음: 서로 다른 상품 리뷰 3개를 조회해도 SQL은 목록 1번 + 개수 1번 + 주문 상품(절감액) 1번, 상품 추가 조회 0번")
     void noNPlusOne() {
         for (int i = 1; i <= 3; i++) {
             review(me, product("상품" + i, "/uploads/products/" + i + ".jpg"), 1000L + i, 5, "리뷰" + i);
@@ -290,13 +293,13 @@ class MyReviewIntegrationTest {
         statistics.setStatisticsEnabled(true);
         statistics.clear();
 
-        // size=2라 다음 페이지가 있어 개수 쿼리도 나간다 (목록 1 + 개수 1)
+        // size=2라 다음 페이지가 있어 개수 쿼리도 나간다 (목록 1 + 개수 1 + 절감액용 주문 상품 일괄 조회 1)
         PageResponse<MyReviewResponse> page = reviewService.getMyReviews(me.getId(), 0, 2);
 
         assertThat(page.content()).extracting(MyReviewResponse::productName).containsExactly("상품3", "상품2");
         assertThat(page.totalElements()).isEqualTo(3);
         assertThat(statistics.getEntityFetchCount()).as("LAZY 상품을 따로 불러온 횟수").isZero();
-        assertThat(statistics.getPrepareStatementCount()).as("실행한 SQL 수").isEqualTo(2);
+        assertThat(statistics.getPrepareStatementCount()).as("실행한 SQL 수").isEqualTo(3);
     }
 
     @Test

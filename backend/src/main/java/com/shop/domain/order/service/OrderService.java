@@ -12,6 +12,7 @@ import com.shop.domain.order.dto.OrderDetailResponse;
 import com.shop.domain.order.dto.OrderItemRequest;
 import com.shop.domain.order.dto.OrderSummaryResponse;
 import com.shop.domain.order.entity.Order;
+import com.shop.domain.order.entity.OrderItem;
 import com.shop.domain.order.entity.OrderStatus;
 import com.shop.domain.order.exception.OrderErrorCode;
 import com.shop.domain.order.repository.OrderItemRepository;
@@ -29,8 +30,11 @@ import com.shop.global.response.PageResponse;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
@@ -208,6 +212,22 @@ public class OrderService {
                 .filter(item -> productId.equals(item.getGroupBuy().getProduct().getId()))
                 .filter(item -> item.isActive() && item.getOrder().getStatus() == OrderStatus.CONFIRMED)
                 .isPresent();
+    }
+
+    /**
+     * 주문 상품별 배송비 절감액 (리뷰 응답의 savingAmount, 백엔드B ReviewService에서 호출). OrderItem.getSavingAmount() 규칙 그대로.
+     * 주문 상품 ID 목록을 한 번에 조회한다 (리뷰마다 따로 조회하지 않게).
+     * 없는 주문 상품 ID는 결과에 넣지 않는다 (get하면 null). 값이 null인 항목(취소·실패)도 있다.
+     */
+    public Map<Long, Integer> getSavingAmounts(Collection<Long> orderItemIds) {
+        Map<Long, Integer> savings = new HashMap<>();
+        if (orderItemIds == null || orderItemIds.isEmpty()) {
+            return savings;
+        }
+        for (OrderItem item : orderItemRepository.findAllWithOrderAndGroupBuyByIdIn(orderItemIds)) {
+            savings.put(item.getId(), item.getSavingAmount());
+        }
+        return savings;
     }
 
     private Order findOwnedOrderForUpdate(Long memberId, Long orderId) {

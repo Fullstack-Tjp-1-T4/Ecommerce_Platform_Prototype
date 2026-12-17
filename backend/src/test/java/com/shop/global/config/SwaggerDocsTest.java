@@ -198,4 +198,17 @@ class SwaggerDocsTest {
         assertThat(docs.at("/components/schemas/OrderSummaryResponse/properties/items").isMissingNode()).isFalse();
         assertThat(docs.at("/paths/~1api~1orders~1me/get/description").asText()).contains("items", "예상값");
     }
+
+    @Test
+    @DisplayName("리뷰 절감 인증: ReviewResponse·MyReviewResponse에 savingAmount 설명 (확정 배송비 기준, 예상값, null 조건)")
+    void reviewSavingAmountDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode schemas = objectMapper.readTree(body).at("/components/schemas");
+
+        for (String schema : new String[] {"ReviewResponse", "MyReviewResponse"}) {
+            assertThat(schemas.at("/" + schema + "/properties/savingAmount/description").asText())
+                    .as(schema).contains("확정 배송비", "예상값", "null");
+        }
+    }
 }
