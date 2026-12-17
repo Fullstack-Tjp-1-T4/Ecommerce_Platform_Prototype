@@ -73,12 +73,16 @@ const page = res.data.data; // { content, page, size, totalElements, totalPages,
 - 재발급(`POST /api/auth/reissue` `{ refreshToken }`)도 `data`가 같은 모양입니다. 두 토큰 모두 새 값으로 바꿔 저장합니다.
 - 회원 정보(닉네임·권한 등)는 로그인 응답에 없습니다. 로그인 후 `GET /api/members/me`로 받습니다.
 
-| 토큰 | 유효 시간 | 권장 저장 위치 |
+| 토큰 | 유효 시간 | 이 프로젝트 저장 위치 (`client.ts saveTokens`) |
 |---|---|---|
-| Access Token | 30분 | **메모리** (Pinia·Zustand 같은 상태, 또는 모듈 변수). 새로고침하면 사라지므로 Refresh로 다시 받습니다 |
-| Refresh Token | 14일 | `localStorage` (새로고침·재방문 후에도 로그인 유지) |
+| Access Token | 15분 | Refresh와 같은 곳 |
+| Refresh Token | 로그인 상태 유지 안 함 **30분** / 유지 **7일** | 유지 안 함: `sessionStorage` (탭을 닫으면 로그아웃) / 유지: `localStorage` |
 
-- `accessTokenExpiresIn`은 만료 **시각**(epoch 밀리초)입니다. 남은 시간이 아닙니다.
+- 로그인·소셜 로그인 요청에 `rememberMe`(true/false, 없으면 false)를 보냅니다. 재발급해도 처음 선택이 이어집니다 (Refresh Token 안의 `rem`).
+- 재발급 때 Refresh Token도 새로 나오므로, 쓰는 동안은 계속 연장되고 유지 안 함이면 30분 동안 요청이 없을 때 로그아웃됩니다.
+- 기간은 서버 환경변수 `JWT_ACCESS_TOKEN_VALIDITY`·`JWT_REFRESH_TOKEN_VALIDITY`·`JWT_REFRESH_TOKEN_REMEMBER_VALIDITY`로 바꿀 수 있습니다.
+- `accessTokenExpiresIn`·`refreshTokenExpiresIn`은 만료 **시각**(epoch 밀리초)입니다. 남은 시간이 아닙니다.
+- 이 프로젝트 프론트(`client.ts`)는 401 `AUTH_002`(토큰 만료)를 받으면 `/api/auth/reissue`를 한 번 부르고 원래 요청을 다시 보냅니다. 재발급도 실패하면 토큰을 지우고 `/login?redirect=…`로 보냅니다.
 - `localStorage`는 XSS(악성 스크립트)에 읽힐 수 있습니다. **`v-html`·`dangerouslySetInnerHTML`로 사용자 입력을 그리지 마세요.** (httpOnly 쿠키 방식은 서버 변경이 필요해서 지금은 쓰지 않습니다)
 - 새로고침 직후에는 Access Token이 없으니, 앱 시작 시 Refresh Token이 있으면 `/api/auth/reissue`를 한 번 부르고 시작합니다.
 - 로그인 실패는 이메일이 없든 비밀번호가 틀리든 모두 `AUTH_001`입니다. "이메일 또는 비밀번호가 일치하지 않습니다." 한 문장만 보여 주세요.

@@ -62,10 +62,13 @@ public class AuthService {
             throw new CustomException(MemberErrorCode.LOGIN_FAILED);
         }
         loginAttemptService.reset(request.email(), clientIp);
-        return issueTokens(member);
+        return issueTokens(member, request.rememberMe());
     }
 
-    /** Refresh Token으로 Access·Refresh 둘 다 새로 발급 (기존 Refresh Token은 더 이상 못 씀) */
+    /**
+     * Refresh Token으로 Access·Refresh 둘 다 새로 발급 (기존 Refresh Token은 더 이상 못 씀).
+     * 처음 로그인 때의 "로그인 상태 유지" 여부(토큰의 rem)를 그대로 이어서 같은 기간으로 발급한다.
+     */
     public TokenResponse reissue(String refreshToken) {
         Claims claims = jwtProvider.parseRefreshToken(refreshToken);
         Long memberId = jwtProvider.getMemberId(claims);
@@ -79,7 +82,7 @@ public class AuthService {
         Member member = memberRepository.findById(memberId)
                 .filter(m -> !m.isDeleted())
                 .orElseThrow(() -> new CustomException(MemberErrorCode.INVALID_TOKEN));
-        return issueTokens(member);
+        return issueTokens(member, jwtProvider.isRememberMe(claims));
     }
 
     /** Refresh Token 삭제 + 현재 Access Token을 남은 시간 동안 블랙리스트에 등록 */
@@ -92,12 +95,19 @@ public class AuthService {
     }
 
     /** Access·Refresh Token 발급 (일반 로그인·소셜 로그인 공통) */
+    /** 로그인 상태 유지 안 함으로 발급 */
     public TokenResponse issueTokens(Member member) {
+        return issueTokens(member, false);
+    }
+
+    /** Access·Refresh 발급. rememberMe면 Refresh Token을 유지 기간(기본 7일)으로, 아니면 기본 기간(기본 30분)으로 */
+    public TokenResponse issueTokens(Member member, boolean rememberMe) {
         String accessToken = jwtProvider.createAccessToken(member.getId(), member.getRole());
-        String refreshToken = jwtProvider.createRefreshToken(member.getId());
-        tokenStore.saveRefreshToken(member.getId(), refreshToken, jwtProvider.getRefreshTokenValidity());
+        String refreshToken = jwtProvider.createRefreshToken(member.getId(), rememberMe);
+        tokenStore.saveRefreshToken(member.getId(), refreshToken, jwtProvider.getRefreshTokenValidity(rememberMe));
 
         long accessTokenExpiresIn = jwtProvider.parseAccessToken(accessToken).getExpiration().getTime();
-        return TokenResponse.of(accessToken, refreshToken, accessTokenExpiresIn);
+        long refreshTokenExpiresIn = jwtProvider.parseRefreshToken(refreshToken).getExpiration().getTime();
+        return TokenResponse.of(accessToken, refreshToken, accessTokenExpiresIn, refreshTokenExpiresIn);
     }
 }

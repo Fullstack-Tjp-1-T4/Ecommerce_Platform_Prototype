@@ -63,8 +63,11 @@ app:
   jwt:
     # 32바이트(영문·숫자 32자) 이상. 비어 있거나 짧으면 서버가 시작되지 않는다.
     secret: ${JWT_SECRET:}
-    access-token-validity: 30m
-    refresh-token-validity: 14d
+    # Access 15분. Refresh는 로그인 상태 유지 안 함 30분 / 유지 7일. 재발급(/api/auth/reissue) 때 Refresh도 새로 발급하므로
+    # 쓰는 동안은 계속 연장되고, 유지 안 함이면 30분 동안 아무 요청이 없을 때 로그아웃된다. 유지 여부는 재발급해도 이어진다
+    access-token-validity: ${JWT_ACCESS_TOKEN_VALIDITY:15m}
+    refresh-token-validity: ${JWT_REFRESH_TOKEN_VALIDITY:30m}
+    refresh-token-remember-validity: ${JWT_REFRESH_TOKEN_REMEMBER_VALIDITY:7d}
   login-attempt:
     # 같은 이메일+클라이언트 IP로 max-failures번 연속 실패하면 lock-duration 동안 로그인 차단 (AUTH_006, 429)
     max-failures: 5

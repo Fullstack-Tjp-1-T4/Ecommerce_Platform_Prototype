@@ -102,7 +102,19 @@
   background: #e3f2fd;
 }
 
-/* 로그인 상태 유지 (켜면 파란 동그라미) */
+/* 아이디 저장 · 로그인 상태 유지 (나란히) */
+.login-page .login-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin-top: 33px;
+}
+
+.login-page .login-options .keep-login {
+  margin-top: 0;
+}
+
+/* 체크박스 (켜면 파란 동그라미) */
 .login-page .keep-login {
   position: relative;
   display: flex;

@@ -53,7 +53,7 @@ public class SocialAuthService {
             default -> throw new CustomException(CommonErrorCode.NOT_FOUND);
         };
         Member member = transactionTemplate.execute(status -> findOrCreateMember(user));
-        return authService.issueTokens(member);
+        return authService.issueTokens(member, request.rememberMe());
     }
 
     private SocialUser fetchGoogleUser(SocialLoginRequest request) {
