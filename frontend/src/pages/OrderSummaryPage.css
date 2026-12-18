@@ -6,7 +6,7 @@
 .order-summary-screen {
   --blue: var(--shop-accent);
   --blue-dark: var(--color-primary-dark);
-  --bg: var(--shop-surface-2);
+  --bg: var(--shop-bg); /* 메인·마이페이지와 같은 흰 배경 */
   --text: var(--shop-ink);
   --muted: var(--shop-muted);
   min-height: 100vh;
@@ -117,7 +117,7 @@
   background: #fff;
   border: 1px solid var(--shop-line);
   border-radius: 16px;
-  box-shadow: 0 8px 24px rgba(20, 20, 19, 0.06);
+  box-shadow: 0 8px 24px rgba(15, 35, 75, 0.08); /* 메인 필터 패널과 같은 푸른빛 그림자 */
 }
 
 .order-summary-screen .order-row {
@@ -229,5 +229,107 @@
   }
   .order-summary-screen .order-price-box {
     padding: 20px;
+  }
+}
+
+/* ===== 메인·마이페이지와 같은 색감 =====
+   본문(.order-summary-main) 안에서만 shop.css 변수를 index.css의 테마 색(푸른빛 회색)으로 바꿈
+   → 테두리 #DCE6F0, 글자 #1F1B2E, 회색 #6B6880 (헤더는 메인과 똑같이 그대로) */
+.order-summary-screen .order-summary-main {
+  --shop-line: var(--color-line);
+  --shop-line-strong: #c5d3e2;
+  --shop-ink: var(--color-ink);
+  --shop-ink-2: #3a3650;
+  --shop-muted: var(--color-muted);
+  --shop-faint: #8a86a0;
+  --shop-surface: #f7f5ff;
+  --shop-surface-2: #f8fbfe;
+  --shop-accent: var(--color-primary);
+  --shop-accent-soft: var(--color-sky-light);
+  --text: var(--color-ink);
+  --muted: var(--color-muted);
+  --blue: var(--color-primary);
+  color: var(--color-ink);
+}
+
+/* ===== 마이페이지와 같은 모양 =====
+   마이페이지처럼: 작은 제목(20px), 모서리 10px·그림자 없는 카드, 결제 수단은 연보라 칩 */
+.order-summary-screen .order-summary-main {
+  padding-top: 24px;
+}
+
+.order-summary-screen .order-title {
+  margin-bottom: 16px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+/* 왼쪽 상품 카드 (장바구니 목록과 같은 모양: 연보라 머리글 + 상품 줄) */
+.order-summary-screen .order-list {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+}
+
+.order-summary-screen .order-list-header {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--color-line);
+  font-size: 14px;
+  font-weight: 700;
+  color: #3a3650;
+  background: #f7f5ff;
+}
+
+/* 카드는 .order-list가 맡으므로 목록 자체는 테두리 없이 */
+.order-summary-screen .order-list .order-items {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.order-summary-screen .order-price-box {
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+/* 결제 수단: 연보라 칩 */
+.order-summary-screen .order-row.payment-row dd {
+  padding: 2px 12px;
+  font-size: 13px;
+  color: var(--color-primary);
+  background: #f7f5ff;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+}
+
+/* 총 결제 금액: 장바구니·주문서와 같은 네이비 박스 + 큰 흰 숫자 */
+.order-summary-screen .order-row.total-row {
+  align-items: center;
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: var(--color-primary);
+}
+
+.order-summary-screen .order-row.total-row dt {
+  font-size: 13px;
+  color: #fff;
+}
+
+.order-summary-screen .order-row.total-row dd {
+  font-size: 24px;
+  font-weight: 800;
+  color: #fff;
+}
+
+@media (max-width: 767px) {
+  .order-summary-screen .order-list-header {
+    padding: 0 16px;
   }
 }

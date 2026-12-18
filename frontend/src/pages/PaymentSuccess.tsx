@@ -5,6 +5,7 @@ import { getErrorMessage } from "../api/client";
 import { confirmPayment, type PaymentConfirmResponse } from "../api/orders";
 import { clearPendingPayment, markPurchased, readPendingPayment, won, type PendingPayment } from "./paymentStorage";
 import { removeFromCart } from "./cartStorage";
+import "./shop.css";
 import "./Payment.css";
 
 // 결제 승인 화면 (토스 successUrl). docs/frontend-payment-guide.md 4장·6장
@@ -84,7 +85,7 @@ export default function PaymentSuccess() {
   return (
     <>
       <PageHeader />
-      <div className="payment-page">
+      <div className="payment-page shop">
         <main className="main">
           <section className="result">
             <h2 className="summary-title">
