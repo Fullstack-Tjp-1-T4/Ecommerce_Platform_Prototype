@@ -107,7 +107,7 @@ export default function PaymentSuccess() {
               )}
             </div>
             {state === "ok" && (
-              <Link to="/orders" className="buy-btn result-btn">주문 내역 보기</Link>
+              <Link to="/mypage" className="buy-btn result-btn">주문 내역 보기</Link>
             )}
             {state === "fail" && (
               <Link to={retryPath} className="buy-btn result-btn">다시 주문하기</Link>

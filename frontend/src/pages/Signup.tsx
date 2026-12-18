@@ -1,10 +1,14 @@
 import { useState } from 'react';
+import PcHeader from '../components/PcHeader';
+import { MobileHeader } from '../components/MobileLayout';
+import useIsMobile from '../hooks/useIsMobile';
+import './shop.css';
 import './Signup.css';
-import { Link } from 'react-router-dom';
 import { SocialLoginError, startSocialLogin, type SocialProvider } from '../api/socialAuth';
 import SignupTerms from '../components/SignupTerms';
 
 export default function Signup() {
+  const isMobile = useIsMobile(); // 메인과 같은 헤더 (PC/모바일)
   const [error, setError] = useState('');
   const [agreed, setAgreed] = useState(false);
 
@@ -23,12 +27,9 @@ export default function Signup() {
   };
 
   return (
-    <div className="signup-page">
+    <div className="signup-page shop">
+      {isMobile ? <MobileHeader logo /> : <PcHeader showCategory={false} />}
       <main className="login-wrap">
-        <h1 className="logo">
-          <Link to="/">로고</Link>
-        </h1>
-
         <section className="login-box find-box">
           <h2 className="find-title">회원가입 하기</h2>
           <p className="find-desc">방법을 골라주세요</p>
