@@ -1,6 +1,7 @@
 package com.shop.domain.order.repository;
 
 import com.shop.domain.order.entity.Order;
+import com.shop.domain.order.entity.OrderStatus;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -33,6 +34,12 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     /** 내 주문 목록 (정렬은 Pageable로) */
     Page<Order> findByMemberId(Long memberId, Pageable pageable);
+
+    /**
+     * 내 주문 목록 중 주문 상태가 statuses에 든 것만 (정렬은 Pageable로).
+     * 개수(count) 쿼리에도 같은 조건이 들어가 totalElements·hasNext가 거른 결과 기준이 된다.
+     */
+    Page<Order> findByMemberIdAndStatusIn(Long memberId, Collection<OrderStatus> statuses, Pageable pageable);
 
     /**
      * 주문들의 주문 상품·공동구매·상품을 한 번에 불러온다 (내 주문 목록의 N+1 방지).

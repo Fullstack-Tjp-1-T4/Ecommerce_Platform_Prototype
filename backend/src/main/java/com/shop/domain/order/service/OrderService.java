@@ -31,15 +31,18 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -54,6 +57,8 @@ public class OrderService {
 
     /** 배송 완료 후 자동 구매 확정까지 기다리는 날 수 (12장 C5) */
     public static final int AUTO_CONFIRM_DAYS = 7;
+    /** 내 주문 목록 한 페이지 최대 개수 (더 크게 요청하면 100으로 맞춤, 이 API에서만) */
+    public static final int MY_ORDER_MAX_SIZE = 100;
 
     private static final DateTimeFormatter ORDER_NUMBER_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     /** 주문 번호 끝에 붙는 랜덤 문자 (헷갈리는 0·O·1·I는 뺐다) */
@@ -108,14 +113,45 @@ public class OrderService {
         return OrderCreateResponse.from(order);
     }
 
-    /** 내 주문 목록 */
+    /** 내 주문 목록 (상태로 거르지 않음) */
     public PageResponse<OrderSummaryResponse> getMyOrders(Long memberId, Pageable pageable) {
-        Page<Order> orders = orderRepository.findByMemberId(memberId, pageable);
+        return getMyOrders(memberId, null, pageable);
+    }
+
+    /**
+     * 내 주문 목록. statuses가 비어 있으면(null·빈 목록·null 값만) 거르지 않고 예전과 같은 쿼리를 쓴다.
+     * 거르기는 DB 쿼리에서 하므로 페이지·개수(totalElements)가 거른 결과 기준이다.
+     * 한 페이지 크기는 최대 100 (넘으면 100으로 맞춤).
+     */
+    public PageResponse<OrderSummaryResponse> getMyOrders(Long memberId, Collection<OrderStatus> statuses,
+                                                          Pageable pageable) {
+        Pageable limited = limitMyOrderPageSize(pageable);
+        Set<OrderStatus> filter = statusFilter(statuses);
+        Page<Order> orders = filter.isEmpty()
+                ? orderRepository.findByMemberId(memberId, limited)
+                : orderRepository.findByMemberIdAndStatusIn(memberId, filter, limited);
         if (orders.hasContent()) {
             // 주문 상품·공동구매·상품을 한 번에 채운다 (주문마다 따로 조회하지 않게). 결과는 위 orders의 엔티티에 채워진다
             orderRepository.findAllWithItemsByIdIn(orders.map(Order::getId).getContent());
         }
         return PageResponse.from(orders.map(OrderSummaryResponse::from));
+    }
+
+    /** 한 페이지 크기가 100을 넘으면 100으로 맞춘다 (페이지 번호·정렬은 그대로) */
+    static Pageable limitMyOrderPageSize(Pageable pageable) {
+        if (pageable.isUnpaged() || pageable.getPageSize() <= MY_ORDER_MAX_SIZE) {
+            return pageable;
+        }
+        return PageRequest.of(pageable.getPageNumber(), MY_ORDER_MAX_SIZE, pageable.getSort());
+    }
+
+    /** 거를 주문 상태 (null 값은 빼고 중복 제거). 비어 있으면 거르지 않는다 */
+    private static Set<OrderStatus> statusFilter(Collection<OrderStatus> statuses) {
+        Set<OrderStatus> filter = EnumSet.noneOf(OrderStatus.class);
+        if (statuses != null) {
+            statuses.stream().filter(Objects::nonNull).forEach(filter::add);
+        }
+        return filter;
     }
 
     /** 주문 상세 (본인 주문만, 아니면 ORDER_004) */
