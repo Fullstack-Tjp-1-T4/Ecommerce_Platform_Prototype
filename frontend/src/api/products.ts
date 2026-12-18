@@ -29,6 +29,24 @@ export function isPastEnd(endAt: string, now = new Date()) {
     return new Date(endAt).getTime() <= now.getTime();
 }
 
+// 목표 인원을 채웠지만 아직 모집 중인지 (상품상세 진행막대 · 마이페이지 참여 내역이 같이 씀)
+// 백엔드는 목표를 채워도 바로 닫지 않고, 마감 시각이 지나거나 한정 수량이 다 팔릴 때만 닫음 → 그 전까지는 계속 참여 가능
+// 남은 수량을 모르는 곳(참여 내역)은 remainingQuantity를 빼고 부름 (다 팔리면 백엔드가 바로 닫으므로 status로 걸러짐)
+export const GOAL_REACHED_TEXT = "목표 달성! 마감 전까지는 참여 가능";
+
+export function isGoalReachedOpen(
+    g: { status: GroupBuyStatus; endAt: string; participantCount: number; targetCount: number; remainingQuantity?: number },
+    now = new Date()
+): boolean {
+    return (
+        g.status === "OPEN" &&
+        !isPastEnd(g.endAt, now) &&
+        g.targetCount > 0 &&
+        g.participantCount >= g.targetCount &&
+        (g.remainingQuantity == null || g.remainingQuantity > 0)
+    );
+}
+
 // 인원 구간별 1인 배송비 한 줄 (백엔드 ShippingFeeTierResponse) — 10명 미만 / 10~19명 / 20명 이상 세 줄
 export type ShippingFeeTier = {
     minParticipants: number;          // 구간 시작 인원
