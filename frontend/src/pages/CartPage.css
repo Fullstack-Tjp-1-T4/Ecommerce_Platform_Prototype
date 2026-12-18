@@ -1,91 +1,104 @@
 /* ===== 장바구니 페이지 ===== */
+/* 메인 화면과 같은 디자인: 위에 공통 헤더, 글꼴·색은 shop.css의 .shop 변수,
+   흰 카드 + 연한 테두리. 네이비는 버튼·강조에만 씀 */
 
 /* 모든 규칙을 .cart-screen 안으로 한정해서 다른 페이지와 섞이지 않게 함 */
 .cart-screen {
-  --blue: var(--color-primary); /* 사이트 공통 네이비 (index.css) */
-  --bg: #f7fafb;
-  --text: #111;
+  --blue: var(--shop-accent);
+  --blue-dark: var(--color-primary-dark);
+  --border: var(--shop-line-strong);
+  --bg: var(--shop-bg); /* 메인·마이페이지와 같은 흰 배경 */
+  --text: var(--shop-ink);
+  --muted: var(--shop-muted);
   min-height: 100vh;
   background: var(--bg);
-  font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
   color: var(--text);
 }
 
-.cart-screen * {
+.cart-screen .cart-main,
+.cart-screen .cart-main * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
+/* 헤더와 같은 가운데 폭 (.site-container와 같은 값) */
 .cart-screen .cart-main {
-  width: 1053px;
-  max-width: calc(100% - 48px);
+  width: 100%;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 107px 0 64px;
+  padding: 48px 40px 80px;
 }
 
 /* 제목 */
 .cart-screen .cart-title {
-  font-size: 38px;
-  font-weight: 700;
-  line-height: 1;
-  margin-bottom: 10px;
+  margin-bottom: 24px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .cart-screen .cart-layout {
   display: flex;
   align-items: flex-start;
-  gap: 34px;
+  gap: 32px;
 }
 
-/* ===== 왼쪽: 상품 목록 ===== */
+/* ===== 왼쪽: 상품 목록 (흰 카드) ===== */
 .cart-screen .cart-list {
-  flex: 0 1 638px;
+  flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden; /* 안쪽 띠·상품도 둥근 모서리에 맞춰 잘림 */
-  border-radius: 16px; /* 오른쪽 합계 박스와 같게 */
+  overflow: hidden; /* 안쪽 머리글·상품도 둥근 모서리에 맞춰 잘림 */
+  background: #fff;
+  border: 1px solid var(--shop-line);
+  border-radius: 16px;
 }
 
-/* 네이비 띠 (머리글) */
+/* 머리글 줄 */
 .cart-screen .cart-bar {
-  height: 40px;
-  background: var(--blue);
-  border: 1px solid var(--blue);
-  color: #fff;
+  height: 52px;
+  border-bottom: 1px solid var(--shop-line);
 }
 
 .cart-screen .cart-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0 16px;
-  font-size: 24px;
+  padding: 0 24px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--shop-ink-2);
 }
 
 /* 상품 사이 얇은 구분선 */
 .cart-screen .cart-divider {
   height: 1px;
-  background: var(--color-line);
+  margin: 0 24px;
+  background: var(--shop-line);
 }
 
 /* 상품 한 줄 */
 .cart-screen .cart-item {
   display: flex;
-  min-height: 160px;
-  background: #fff;
+  gap: 20px;
+  padding: 24px;
 }
 
 .cart-screen .cart-item-image {
-  flex: 0 0 157px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 38px;
+  flex: 0 0 104px;
+}
+
+.cart-screen .cart-item-image img,
+.cart-screen .cart-item-image span {
+  width: 104px;
+  height: 104px;
+  border-radius: var(--shop-radius);
+  background: var(--shop-surface);
 }
 
 .cart-screen .cart-item-image img {
-  width: 100px;
-  height: 100px;
+  display: block;
   object-fit: contain;
 }
 
@@ -93,29 +106,28 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100px;
-  height: 100px;
-  border-radius: 6px;
-  background: #eef3f7;
-  color: #999;
+  color: var(--shop-faint);
   font-size: 13px;
 }
 
 .cart-screen .cart-item-info {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
-  padding: 46px 25px 10px 0;
 }
 
 .cart-screen .cart-item-name {
-  font-size: 18px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .cart-screen .cart-item-price {
+  margin-top: 8px;
   text-align: right;
-  font-size: 14px;
-  font-weight: 700;
-  margin-top: 21px;
+  font-size: 17px;
+  font-weight: 800;
 }
 
 /* 갯수 선택 + 삭제 */
@@ -123,18 +135,23 @@
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 10px;
-  margin-top: 21px;
+  gap: 14px;
+  margin-top: auto;
+  padding-top: 12px;
 }
 
 .cart-screen .cart-item-remove {
   border: none;
   background: none;
-  color: #777;
+  color: var(--muted);
   font-size: 14px;
   font-family: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+
+.cart-screen .cart-item-remove:hover:not(:disabled) {
+  color: #c62828;
 }
 
 .cart-screen .cart-item-qty {
@@ -142,30 +159,32 @@
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
-  font-size: 16px;
+  font-size: 14px;
+  color: var(--muted);
 }
 
 .cart-screen .cart-item-qty select {
-  width: 84px;
+  width: 80px;
   height: 36px;
   padding: 0 28px 0 12px;
-  border: 1px solid #c5d3e2;
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--shop-radius);
   /* 오른쪽 화살표 */
   background:
-    linear-gradient(45deg, transparent 50%, #555 50%) right 15px center / 5px 5px no-repeat,
-    linear-gradient(-45deg, transparent 50%, #555 50%) right 10px center / 5px 5px no-repeat,
+    linear-gradient(45deg, transparent 50%, #73726d 50%) right 15px center / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, #73726d 50%) right 10px center / 5px 5px no-repeat,
     #fff;
-  color: inherit;
-  font-size: 16px;
+  color: var(--text);
+  font-size: 15px;
   font-family: inherit;
   cursor: pointer;
   appearance: none;
 }
 
 .cart-screen .cart-item-qty select:focus-visible {
-  outline: 3px solid rgba(30, 76, 154, 0.35);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--shop-accent-soft);
 }
 
 /* 지금 주문할 수 없는 상품 (모집 종료·남은 수량 없음) */
@@ -177,76 +196,81 @@
 
 .cart-screen .cart-item-note {
   margin-top: 6px;
-  color: #c0392b;
+  color: #c62828;
   font-size: 13px;
 }
 
 /* 불러오는 중·로그인 안내 */
 .cart-screen .cart-message {
-  padding: 48px 16px;
-  background: #fff;
+  padding: 56px 16px;
   text-align: center;
-  font-size: 16px;
+  font-size: 15px;
+  color: var(--muted);
 }
 
 .cart-screen .cart-message a,
 .cart-screen .cart-message button {
   display: inline-block;
   margin-top: 16px;
-  padding: 10px 20px;
+  padding: 12px 24px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--shop-radius);
   background: var(--blue);
   color: #fff;
   font-size: 15px;
+  font-weight: 700;
   font-family: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .cart-screen .cart-error {
-  margin-top: 16px;
-  color: #c0392b;
+  margin-top: 12px;
+  color: #c62828;
   font-size: 14px;
 }
 
-/* ===== 오른쪽: 합계 박스 ===== */
+/* ===== 오른쪽: 합계 카드 (스크롤해도 따라옴) ===== */
 .cart-screen .cart-summary {
-  flex: 0 0 380px;
-  min-height: 341px;
-  margin-top: 8px;
-  padding: 32px 43px;
-  border: 1px solid var(--blue);
-  border-radius: 16px;
+  position: sticky;
+  top: 24px;
+  flex: 0 0 360px;
+  padding: 28px;
   background: #fff;
+  border: 1px solid var(--shop-line);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(20, 20, 19, 0.06);
 }
 
 .cart-screen .cart-summary-label {
-  font-size: 24px;
-  font-weight: 500;
+  font-size: 15px;
+  color: var(--muted);
 }
 
 .cart-screen .cart-summary-price {
-  font-size: 22px;
-  font-weight: 500;
-  margin-top: 37px;
+  margin-top: 8px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 .cart-screen .cart-checkout {
   width: 100%;
-  height: 50px;
-  margin-top: 34px;
-  border: 1px solid var(--blue);
-  border-radius: 6px;
+  height: 52px;
+  margin-top: 24px;
+  border: none;
+  border-radius: var(--shop-radius);
   background: var(--blue);
   color: #fff;
-  font-size: 18px;
+  font-size: 16px;
+  font-weight: 700;
   font-family: inherit;
   cursor: pointer;
   transition: background 0.2s;
 }
 
-.cart-screen .cart-checkout:hover {
-  background: var(--color-primary-dark);
+.cart-screen .cart-checkout:hover:not(:disabled) {
+  background: var(--blue-dark);
 }
 
 .cart-screen .cart-checkout:disabled {
@@ -254,11 +278,11 @@
   cursor: not-allowed;
 }
 
-/* 화면이 좁을 때: 합계 박스를 아래로 */
-@media (max-width: 1100px) {
+/* 화면이 좁을 때: 합계 카드를 아래로 */
+@media (max-width: 1000px) {
   .cart-screen .cart-layout {
     flex-direction: column;
-    gap: 24px;
+    gap: 20px;
   }
   .cart-screen .cart-list,
   .cart-screen .cart-summary {
@@ -266,23 +290,107 @@
     width: 100%;
   }
   .cart-screen .cart-summary {
-    min-height: 0;
+    position: static;
   }
 }
 
-/* 모바일: 머리글이 띠를 넘지 않고, 갯수·삭제가 한 줄에 들어가게 */
-@media (max-width: 520px) {
+/* 모바일: 여백을 줄이고, 갯수·삭제가 한 줄에 들어가게 */
+@media (max-width: 767px) {
+  .cart-screen .cart-main {
+    padding: 24px 16px 48px;
+  }
+  .cart-screen .cart-title {
+    font-size: 22px;
+    margin-bottom: 16px;
+  }
   .cart-screen .cart-header {
-    font-size: 16px;
+    padding: 0 16px;
+  }
+  .cart-screen .cart-divider {
+    margin: 0 16px;
+  }
+  .cart-screen .cart-item {
+    gap: 14px;
+    padding: 16px;
   }
   .cart-screen .cart-item-image {
-    flex-basis: 120px;
+    flex-basis: 80px;
   }
-  .cart-screen .cart-item-info {
-    padding-right: 14px;
+  .cart-screen .cart-item-image img,
+  .cart-screen .cart-item-image span {
+    width: 80px;
+    height: 80px;
   }
   .cart-screen .cart-item-qty,
   .cart-screen .cart-item-remove {
     white-space: nowrap;
   }
+  .cart-screen .cart-summary {
+    padding: 20px;
+  }
+}
+
+/* ===== 메인·마이페이지와 같은 색감 =====
+   본문(.cart-main) 안에서만 shop.css 변수를 index.css의 테마 색(푸른빛 회색)으로 바꿈
+   → 테두리 #DCE6F0, 글자 #1F1B2E, 회색 #6B6880 (헤더는 메인과 똑같이 그대로) */
+.cart-screen .cart-main {
+  --shop-line: var(--color-line);
+  --shop-line-strong: #c5d3e2;
+  --shop-ink: var(--color-ink);
+  --shop-ink-2: #3a3650;
+  --shop-muted: var(--color-muted);
+  --shop-faint: #8a86a0;
+  --shop-surface: #f7f5ff;
+  --shop-surface-2: #f8fbfe;
+  --shop-accent: var(--color-primary);
+  --shop-accent-soft: var(--color-sky-light);
+  --text: var(--color-ink);
+  --muted: var(--color-muted);
+  --border: #c5d3e2;
+  --blue: var(--color-primary);
+  color: var(--color-ink);
+}
+
+/* ===== 마이페이지와 같은 모양 =====
+   작은 제목(20px), 모서리 10px·그림자 없는 카드, 머리글은 연보라(#f7f5ff),
+   합계 금액은 마이페이지 "절약 금액" 배너처럼 네이비 박스 */
+.cart-screen .cart-main {
+  padding-top: 24px;
+}
+
+.cart-screen .cart-title {
+  margin-bottom: 16px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.cart-screen .cart-list,
+.cart-screen .cart-summary {
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+/* 목록 머리글: 연보라 바탕 */
+.cart-screen .cart-header {
+  font-size: 14px;
+  color: #3a3650;
+  background: #f7f5ff;
+}
+
+/* 합계 금액: 네이비 박스 */
+.cart-screen .cart-summary-label {
+  font-size: 14px;
+}
+
+.cart-screen .cart-summary-price {
+  margin-top: 10px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  font-size: 26px;
+  color: #fff;
+  background: var(--color-primary);
+}
+
+.cart-screen .cart-checkout {
+  margin-top: 16px;
 }

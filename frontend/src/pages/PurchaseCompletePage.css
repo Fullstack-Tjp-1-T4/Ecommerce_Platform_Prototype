@@ -1,76 +1,118 @@
 /* ===== 결제 완료 (구매상품) 페이지 ===== */
+/* 메인 화면과 같은 디자인: 위에 공통 헤더, 흰 배경, 글꼴·색은 shop.css의 .shop 변수,
+   흰 카드 + 연한 테두리. 네이비는 버튼·강조에만 씀 */
 
 /* 모든 규칙을 .purchase-screen 안으로 한정해서 다른 페이지와 섞이지 않게 함 */
 .purchase-screen {
-  --bg: #f7fafb;
-  --text: #111;
   min-height: 100vh;
-  background: var(--bg);
-  font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
-  color: var(--text);
+  background: var(--shop-bg);
+  color: var(--shop-ink);
 }
 
-.purchase-screen * {
+.purchase-screen .purchase-page,
+.purchase-screen .purchase-page * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
+/* 헤더와 같은 가운데 폭 (.site-container와 같은 값) */
 .purchase-screen .purchase-page {
-  width: 995px;
-  max-width: calc(100% - 48px);
+  width: 100%;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 42px 0 64px;
+  padding: 48px 40px 80px;
 }
 
 /* 제목 */
 .purchase-screen .purchase-title {
-  font-size: 37px;
+  margin-bottom: 24px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+/* 결제 결과 (결제 승인 뒤 PaymentSuccess에서 넘어왔을 때) */
+.purchase-screen .purchase-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin-bottom: 24px;
+  padding: 20px 24px;
+  border: 1px solid var(--shop-line);
+  border-radius: 16px;
+  background: var(--shop-surface-2);
+  font-size: 15px;
+}
+
+.purchase-screen .purchase-result div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.purchase-screen .purchase-result dt {
+  font-size: 13px;
+  color: var(--shop-muted);
+}
+
+.purchase-screen .purchase-result dd {
   font-weight: 700;
-  color: #0b2545;
-  line-height: 1.2;
-  margin-bottom: 3px;
+  overflow-wrap: anywhere;
 }
 
-/* 목록 전체 박스 */
+/* 마지막(결제 금액)은 네이비로 강조 */
+.purchase-screen .purchase-result div:last-child dd {
+  color: var(--shop-accent);
+}
+
+/* 목록 전체 (흰 카드) */
 .purchase-screen .purchase-list {
-  border: 1px solid #64b5f6;
+  overflow: hidden;
   background: #fff;
+  border: 1px solid var(--shop-line);
+  border-radius: 16px;
 }
 
-/* 파란 띠 (머리글, 상품 사이 구분선) */
+/* 머리글 줄, 상품 사이 구분선 */
 .purchase-screen .purchase-bar {
-  height: 63px;
-  background: #5ab0f6;
+  height: 1px;
+  margin: 0 24px;
+  background: var(--shop-line);
 }
 
 .purchase-screen .purchase-header {
   display: flex;
   align-items: center;
-  padding: 0 9px 5px;
-  font-size: 24px;
+  height: 52px;
+  margin: 0;
+  padding: 0 24px;
+  background: transparent;
+  border-bottom: 1px solid var(--shop-line);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--shop-ink-2);
 }
 
 /* 상품 한 줄 */
 .purchase-screen .purchase-item {
-  position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 35px;
-  min-height: 248px;
-  padding: 40px 19px 40px 46px;
+  gap: 20px;
+  padding: 24px;
 }
 
 .purchase-screen .purchase-item-image {
-  flex: 0 0 162px;
-  height: 162px;
-  border: 1px solid #64b5f6;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  flex: 0 0 104px;
+  height: 104px;
+  overflow: hidden;
+  border-radius: var(--shop-radius);
+  background: var(--shop-surface);
 }
 
 .purchase-screen .purchase-item-image img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -79,91 +121,146 @@
 .purchase-screen .purchase-item-image span {
   width: 100%;
   height: 100%;
-  color: #999;
   font-size: 13px;
 }
 
 .purchase-screen .purchase-item-info {
-  padding-top: 32px;
+  flex: 1;
+  min-width: 0;
 }
 
 .purchase-screen .purchase-item-name {
-  font-size: 18px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .purchase-screen .purchase-item-detail {
-  font-size: 13px;
-  margin-top: 14px;
-  padding-left: 3px;
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 700;
 }
 
-/* 구매 완료 날짜 (오른쪽 아래) */
+/* 구매 완료 날짜 (오른쪽) */
 .purchase-screen .purchase-item-date {
-  position: absolute;
-  right: 19px;
-  bottom: 14px;
-  font-size: 18px;
+  flex-shrink: 0;
+  align-self: flex-end;
+  font-size: 13px;
+  color: var(--shop-muted);
 }
 
-/* 화면이 좁을 때 */
-@media (max-width: 700px) {
-  .purchase-screen .purchase-item {
-    flex-direction: column;
-    gap: 16px;
-    padding: 24px 16px 56px;
-  }
-  .purchase-screen .purchase-item-image {
-    width: 162px;
-  }
-  .purchase-screen .purchase-item-info {
-    padding-top: 0;
-  }
-  .purchase-screen .purchase-header {
-    font-size: 22px;
-  }
-}
-
-/* 메인으로 돌아가기 (주문 요약의 결제하기 버튼과 같은 모양) */
+/* 메인으로 돌아가기 */
 .purchase-screen .purchase-home {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 253px;
+  width: 360px;
   max-width: 100%;
-  height: 50px;
+  height: 52px;
   margin: 32px auto 0;
-  border: 1px solid #1565c0;
-  border-radius: 6px;
-  background: #90caf9;
-  color: #111;
-  font-size: 18px;
+  border-radius: var(--shop-radius);
+  background: var(--shop-accent);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
   text-decoration: none;
   transition: background 0.2s;
 }
 
 .purchase-screen .purchase-home:hover {
-  background: #6fb8f5;
+  background: var(--color-primary-dark);
 }
 
-/* 결제 결과 (결제 승인 뒤 PaymentSuccess에서 넘어왔을 때) */
+/* 모바일: 여백·사진을 줄이고 날짜는 상품 정보 아래로 */
+@media (max-width: 767px) {
+  .purchase-screen .purchase-page {
+    padding: 24px 16px 48px;
+  }
+  .purchase-screen .purchase-title {
+    margin-bottom: 16px;
+    font-size: 24px;
+  }
+  .purchase-screen .purchase-header {
+    padding: 0 16px;
+  }
+  .purchase-screen .purchase-bar {
+    margin: 0 16px;
+  }
+  .purchase-screen .purchase-item {
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 16px;
+  }
+  .purchase-screen .purchase-item-image {
+    flex: 0 0 80px;
+    height: 80px;
+  }
+  .purchase-screen .purchase-item-date {
+    flex-basis: 100%;
+    text-align: right;
+  }
+}
+
+/* ===== 마이페이지와 같은 색감·모양 =====
+   본문(.purchase-screen .purchase-page) 안에서만 shop.css 변수를 index.css의 테마 색(푸른빛 회색)으로 바꿈
+   → 테두리 #DCE6F0, 글자 #1F1B2E, 회색 #6B6880, 연보라 #f7f5ff (헤더는 메인과 똑같이 그대로)
+   카드는 마이페이지처럼 모서리 10px·그림자 없음 */
+.purchase-screen .purchase-page {
+  --shop-line: var(--color-line);
+  --shop-line-strong: #c5d3e2;
+  --shop-ink: var(--color-ink);
+  --shop-ink-2: #3a3650;
+  --shop-muted: var(--color-muted);
+  --shop-faint: #8a86a0;
+  --shop-surface: #f7f5ff;
+  --shop-surface-2: #f8fbfe;
+  --shop-accent: var(--color-primary);
+  --shop-accent-soft: var(--color-sky-light);
+  --blue: var(--color-primary);
+  --blue-dark: var(--color-primary-dark);
+  --border: #c5d3e2;
+  --text: var(--color-ink);
+  --muted: var(--color-muted);
+  color: var(--color-ink);
+}
+
+.purchase-screen .purchase-page {
+  padding-top: 24px;
+}
+
+.purchase-screen .purchase-title {
+  margin-bottom: 16px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.purchase-screen .purchase-list,
 .purchase-screen .purchase-result {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 13px 0 19px;
-  padding: 16px 19px;
-  border: 1px solid #5ab0f6;
   border-radius: 10px;
-  background: #fff;
-  font-size: 14px;
 }
 
-.purchase-screen .purchase-result div {
-  display: flex;
-  gap: 13px;
+/* 결제 결과: 마이페이지 절약 금액 배너처럼 네이비 박스 + 흰 글씨 */
+.purchase-screen .purchase-result {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
 }
 
 .purchase-screen .purchase-result dt {
-  width: 80px;
-  color: #666;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.purchase-screen .purchase-result dd,
+.purchase-screen .purchase-result div:last-child dd {
+  color: #fff;
+}
+
+.purchase-screen .purchase-result div:last-child dd {
+  font-size: 20px;
+}
+
+/* 목록 머리글: 연보라 바탕 */
+.purchase-screen .purchase-header {
+  font-size: 14px;
+  color: #3a3650;
+  background: #f7f5ff;
 }

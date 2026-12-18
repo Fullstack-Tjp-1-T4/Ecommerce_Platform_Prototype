@@ -16,6 +16,8 @@ import {
   conditionText,
   ddayText,
   fetchProductDetail,
+  GOAL_REACHED_TEXT,
+  isGoalReachedOpen,
   recruitText,
   shippingCompareText,
   type ProductDetail as ProductDetailData,
@@ -160,6 +162,8 @@ function ProductDetailView({ productId }: { productId: number }) {
   const recruit = g ? recruitText(g) : null;
   const canJoin = recruit === "모집 중";
   const percent = g ? Math.min(Math.round(g.achievementRate), 100) : 0;
+  // 목표 인원을 채웠어도 마감 시각·수량 소진 전까지는 계속 모집 중 → 진행막대 아래에 안내
+  const goalReached = g ? isGoalReachedOpen(g) : false;
   const rating = Number(product.avgRating) || 0;
 
   // 카테고리 · 상태 · 원산지는 한 줄 글자로, 모집 상태만 표시(색)로 구분
@@ -182,6 +186,7 @@ function ProductDetailView({ productId }: { productId: number }) {
         <strong>{percent}%</strong> · {g.participantCount}/{g.targetCount}명 모집
         {!isMobile && ` · 남은 수량 ${g.remainingQuantity}개`} · {ddayText(g)}
       </p>
+      {goalReached && <p className="detail-progress-goal">{GOAL_REACHED_TEXT}</p>}
     </>
   );
 

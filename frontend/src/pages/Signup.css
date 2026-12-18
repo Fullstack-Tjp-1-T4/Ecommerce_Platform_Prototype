@@ -1,133 +1,128 @@
 /* ===== 회원가입 페이지 ===== */
+/* 로그인 화면과 같은 디자인: 위에 공통 헤더, 글꼴·색은 shop.css의 .shop 변수, 가운데 흰 카드 */
 
 /* 모든 규칙을 .signup-page 안으로 한정해서 다른 페이지와 섞이지 않게 함 */
 .signup-page {
-  --blue: #2196f3;
-  --border: #6f95cf;
-  --bg: #f8fcfd;
-  --text: #111;
+  --blue: var(--shop-accent);
+  --border: var(--shop-line-strong);
+  --bg: var(--shop-bg); /* 메인·마이페이지와 같은 흰 배경 */
+  --text: var(--shop-ink);
+  --muted: var(--shop-muted);
   min-height: 100vh;
-  padding-bottom: 60px;
+  padding-bottom: 80px;
   background: var(--bg);
-  font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
   color: var(--text);
 }
 
-.signup-page * {
+.signup-page .login-wrap,
+.signup-page .login-wrap * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
 .signup-page .login-wrap {
-  width: 450px;
+  width: 440px;
   max-width: calc(100% - 32px);
   margin: 0 auto;
-  padding-top: 47px;
+  padding-top: 64px;
 }
 
-/* 로고 */
-.signup-page .logo {
-  text-align: center;
-  font-size: 44px;
-  font-weight: 600;
-  line-height: 1;
-  margin-bottom: 20px;
-}
-
-.signup-page .logo a {
-  color: inherit;
-  text-decoration: none;
-}
-
-/* 파란 테두리 박스 */
-.signup-page .login-box {
-  border: 1px solid var(--blue);
-  border-radius: 24px;
-  padding: 76px 51px 48px 50px;
-}
-
-/* 이 페이지 박스 (로그인 페이지 CSS와 섞여도 이 값이 적용되도록 .login-box.find-box로 지정) */
+/* 흰 카드 (로그인 페이지 CSS와 섞여도 이 값이 적용되도록 .login-box.find-box로 지정) */
 .signup-page .login-box.find-box {
-  padding: 76px 51px 48px 50px;
-  min-height: 450px;
+  padding: 36px 40px 32px;
+  background: #fff;
+  border: 1px solid var(--shop-line);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(20, 20, 19, 0.06);
 }
 
 /* 제목, 안내 문구 */
 .signup-page .find-title {
-  font-size: 22px;
-  font-weight: 700;
-  color: #6b5d5a;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
 }
 
 .signup-page .find-desc {
-  font-size: 16px;
-  margin: 19px 0;
+  margin: 8px 0 24px;
+  font-size: 15px;
+  color: var(--muted);
 }
 
 /* 카카오 / 구글 버튼 */
 .signup-page .social-buttons {
   display: flex;
   flex-direction: column;
-  gap: 19px;
+  gap: 12px;
 }
 
 .signup-page .social-btn {
   width: 100%;
-  height: 48px;
-  border-radius: 10px;
-  font-size: 16px;
+  height: 50px;
+  border: 1px solid var(--border);
+  border-radius: var(--shop-radius);
+  font-size: 15px;
   font-weight: 700;
   font-family: inherit;
-  color: #111;
+  color: var(--text);
   cursor: pointer;
   transition: filter 0.2s, background 0.2s;
 }
 
+.signup-page .social-btn:hover {
+  filter: brightness(0.97);
+}
+
+/* 카카오는 공식 노란색 유지 */
 .signup-page .social-btn.kakao {
-  background: #ffe500;
-  border: 1px solid var(--border);
+  border-color: #fee500;
+  background: #fee500;
+  color: rgba(0, 0, 0, 0.85);
 }
 
-.signup-page .social-btn.kakao:hover {
-  filter: brightness(0.96);
-}
-
+/* 구글은 흰 바탕 + 테두리 */
 .signup-page .social-btn.google {
-  background: #e3f2fd;
-  border: 1px solid var(--border);
-}
-
-.signup-page .social-btn.google:hover {
-  filter: brightness(0.96);
+  background: #fff;
 }
 
 /* 소셜 로그인 오류 안내 */
 .signup-page .social-error {
-  margin-top: 14px;
+  margin-top: 12px;
   font-size: 14px;
-  color: #b42318;
+  color: #c62828;
 }
 
 .signup-page .social-retry {
   display: inline-block;
   margin-top: 16px;
-  font-size: 16px;
+  font-size: 14px;
   color: var(--blue);
   text-decoration: underline;
 }
 
 /* 하단 문구 */
 .signup-page .signup-bottom {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--shop-line);
   text-align: center;
-  font-size: 16px;
-  margin-top: 28px;
+  font-size: 14px;
+  color: var(--muted);
 }
 
-/* 모바일 대응 */
-@media (max-width: 520px) {
+/* 모바일: 카드 테두리·그림자 없이 화면 폭 그대로 */
+@media (max-width: 767px) {
+  .signup-page {
+    background: #fff;
+  }
+  .signup-page .login-wrap {
+    padding-top: 32px;
+  }
   .signup-page .login-box.find-box {
-    min-height: 0;
-    padding: 40px 20px;
+    padding: 0;
+    border: none;
+    box-shadow: none;
   }
 }

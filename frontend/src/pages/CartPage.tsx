@@ -4,6 +4,10 @@ import { loginPath } from '../api/auth';
 import { CART_ERRORS, deleteCartItem, fetchCart, updateCartQuantity, type CartEntry } from '../api/cart';
 import { ApiError, getErrorMessage, isAbortError, isLoginRequiredError } from '../api/client';
 import OrderItemImage from '../components/OrderItemImage';
+import PcHeader from '../components/PcHeader';
+import { MobileHeader } from '../components/MobileLayout';
+import useIsMobile from '../hooks/useIsMobile';
+import './shop.css';
 import './CartPage.css';
 
 // 한 번에 고를 수 있는 최대 수량 (상품의 1인 최대·남은 수량이 더 작으면 그 값)
@@ -15,6 +19,7 @@ const quantityLimit = (item: CartEntry) => Math.max(Math.min(item.maxQuantity, M
 const formatPrice = (value: number) => `${value.toLocaleString('ko-KR')}원`;
 
 export default function CartPage() {
+  const isMobile = useIsMobile(); // 메인과 같은 헤더 (PC/모바일)
   const navigate = useNavigate();
   const [items, setItems] = useState<CartEntry[]>([]);
   const [status, setStatus] = useState<'loading' | 'ok' | 'login' | 'error'>('loading');
@@ -81,7 +86,8 @@ export default function CartPage() {
   };
 
   return (
-    <div className="cart-screen">
+    <div className="cart-screen shop">
+      {isMobile ? <MobileHeader logo /> : <PcHeader showCategory={false} />}
       <main className="cart-main">
         <h1 className="cart-title">장바구니</h1>
 
@@ -175,7 +181,7 @@ export default function CartPage() {
 
           {/* 오른쪽: 합계 */}
           <aside className="cart-summary">
-            <p className="cart-summary-label">소개({totalCount}개 항목)</p>
+            <p className="cart-summary-label">소계({totalCount}개 항목)</p>
             <p className="cart-summary-price">{formatPrice(totalPrice)}</p>
             <button
               type="button"
