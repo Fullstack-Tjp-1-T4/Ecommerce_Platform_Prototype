@@ -10,6 +10,7 @@ export type ReviewTarget = {
   image: string;          // 상품 사진 ("/uploads/..." 상대 주소도 그대로 넘기면 됨)
   shippingSolo: number;   // 개별 배송비
   shippingGroup: number;  // 공동구매 실제 배송비
+  saving?: number;        // 서버 savingAmount (있으면 이 값을 씀 → 리뷰 목록의 절감 인증 금액과 같음)
 };
 
 
@@ -43,7 +44,7 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
   }, [photos]);
   useEffect(() => () => photosRef.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
 
-  const saving = target.shippingSolo - target.shippingGroup;
+  const saving = target.saving ?? target.shippingSolo - target.shippingGroup;
   const canSubmit = rating > 0 && content.trim().length > 0 && !submitting;
   const submitLabel = submitting ? "등록 중..." : "리뷰 등록";
   const errorBox = errorMessage && (

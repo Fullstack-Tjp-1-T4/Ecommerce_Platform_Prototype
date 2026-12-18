@@ -8,6 +8,7 @@ import PcHeader from "../components/PcHeader";
 import { MobileHeader, MobileTabBar } from "../components/MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
 import { fetchMyInfo } from "../api/members";
+import { getErrorMessage } from "../api/client";
 import { useMyOrders, type OrderStatus } from "../components/mypage/useMyOrders";
 import ParticipationList from "../components/mypage/ParticipationList";
 import MyReviewList from "../components/mypage/MyReviewList";
@@ -72,9 +73,28 @@ export default function MyPage() {
     setWritingId(null);
   }
 
-  const { orders, markReviewed, unmarkReviewed, changeReview } = useMyOrders();
+  const { orders, loading, error, reload, confirmOrder, markReviewed, unmarkReviewed, changeReview } = useMyOrders();
   const reviewedOrders = orders.filter((o) => o.reviewed);
   const writingOrder = orders.find((o) => o.id === writingId);
+
+  // 구매 확정: 주문 단위 (같은 주문의 상품이 모두 확정) → 확정되면 [리뷰 작성]이 열림
+  const [confirmingOrderId, setConfirmingOrderId] = useState<number | null>(null);
+  const handleConfirm = async (orderId: number) => {
+    if (confirmingOrderId !== null) return;
+    if (!window.confirm("구매를 확정할까요? 확정하면 취소·환불을 요청할 수 없어요.")) return;
+    setConfirmingOrderId(orderId);
+    setNotice(null);
+    try {
+      await confirmOrder(orderId);
+      setNotice({ kind: "success", text: "구매를 확정했어요. 이제 리뷰를 작성할 수 있어요." });
+    } catch (e) {
+      // 409 ORDER_006(배송 완료 전 · 이미 확정) 등: 서버 상태와 맞추려고 목록을 다시 불러옴
+      setNotice({ kind: "info", text: getErrorMessage(e) });
+      reload();
+    } finally {
+      setConfirmingOrderId(null);
+    }
+  };
 
   // 프로필 카드: 내 정보(GET /api/members/me)의 닉네임·이메일. 못 불러오면(로그인 안 함 등) 예시 값 그대로
   const [profile, setProfile] = useState(user);
@@ -161,7 +181,7 @@ export default function MyPage() {
   );
 
   const myReviewList = (
-    <MyReviewList orders={reviewedOrders} onChanged={changeReview} onDeleted={unmarkReviewed} onNotice={setNotice} />
+    <MyReviewList orders={reviewedOrders} loading={loading} onChanged={changeReview} onDeleted={unmarkReviewed} onNotice={setNotice} />
   );
 
   // 참여한 공동구매 내역: 제목·탭(전체/참여중/구매확정)은 여기, 목록은 ParticipationList
@@ -170,6 +190,11 @@ export default function MyPage() {
     <ParticipationList
       orders={visibleOrders}
       filtered={tab !== "전체"}
+      loading={loading}
+      error={error}
+      onRetry={reload}
+      confirmingOrderId={confirmingOrderId}
+      onConfirm={handleConfirm}
       onWriteReview={openReview}
       onTrackShipping={() => setMenu("배송지 관리")}
     />
