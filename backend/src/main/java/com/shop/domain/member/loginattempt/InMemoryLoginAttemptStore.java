@@ -38,6 +38,18 @@ public class InMemoryLoginAttemptStore implements LoginAttemptStore {
     }
 
     @Override
+    public int incrementWithinWindow(String key, Duration window) {
+        Instant now = clock.instant();
+        if (store.size() > CLEANUP_THRESHOLD) {
+            store.values().removeIf(entry -> !now.isBefore(entry.expiresAt()));
+        }
+        Entry updated = store.compute(key, (k, old) -> (old == null || !now.isBefore(old.expiresAt()))
+                ? new Entry(1, now.plus(window))
+                : new Entry(old.count() + 1, old.expiresAt())); // 만료 시각은 첫 요청 기준 그대로
+        return updated.count();
+    }
+
+    @Override
     public int getFailureCount(String key) {
         Entry entry = store.get(key);
         if (entry == null) {

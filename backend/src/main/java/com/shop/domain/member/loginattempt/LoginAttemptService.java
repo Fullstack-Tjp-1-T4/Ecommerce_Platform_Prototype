@@ -15,9 +15,9 @@ import org.springframework.stereotype.Service;
  * - 로그인에 성공하면 그 이메일+IP 기록을 초기화
  * - 차단 중에는 비밀번호를 확인하지 않고, 실패 횟수도 늘리지 않는다 (차단 시간이 계속 늘어나지 않게)
  *
- * clientIp는 컨트롤러에서 request.getRemoteAddr()로 받는다. X-Forwarded-For는 클라이언트가 마음대로 넣을 수 있어 지금은 쓰지 않는다.
- * TODO(배포): Nginx·로드밸런서 뒤에 두면 getRemoteAddr()가 모두 프록시 IP가 된다.
- *  그때는 프록시 설정과 함께 server.forward-headers-strategy 또는 신뢰할 프록시의 X-Forwarded-For만 쓰도록 정한다.
+ * clientIp는 컨트롤러에서 request.getRemoteAddr()로 받는다. 코드에서 X-Forwarded-For를 직접 읽지 않는다 (클라이언트가 마음대로 넣을 수 있음).
+ * 운영(prod)은 Caddy 뒤라 server.forward-headers-strategy=native: Tomcat이 내부 주소(127.x 등)에서 온 요청의
+ * X-Forwarded-For만 믿고 getRemoteAddr()를 실제 접속 IP로 바꾼다. (Caddy는 클라이언트가 보낸 X-Forwarded-For를 버리고 다시 쓴다)
  */
 @Service
 @RequiredArgsConstructor
