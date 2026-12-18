@@ -35,7 +35,7 @@ public class SocialAuthService {
     static final String KAKAO_FALLBACK_NICKNAME = "카카오회원";
 
     /** 이메일을 받지 못한 카카오 회원의 이메일 도메인 (실제로 메일이 가지 않는 주소) */
-    static final String KAKAO_EMAIL_DOMAIN = "@kakao.local";
+    public static final String KAKAO_EMAIL_DOMAIN = "@kakao.local";
 
     private final GoogleOAuthProperties googleProperties;
     private final GoogleOAuthClient googleOAuthClient;
