@@ -2,18 +2,20 @@ import { Link } from "react-router-dom";
 import { Image as ImageIcon } from "lucide-react";
 import "./mypage-participation.css";
 import { ApiError, ERROR_CODE, getErrorMessage } from "../../api/client";
-import { groupBuyDday } from "../../api/products";
+import { GOAL_REACHED_TEXT, groupBuyDday } from "../../api/products";
 import type { MyOrderView, Stage } from "./useMyOrders";
 
 // 마이페이지 > 참여한 공동구매 목록
 //   카드 1장 = 주문 상품 1개: 사진 · 진행 상태 · 이름 · 날짜 · 아낀 배송비 · 지금 할 일 버튼 1개
 //   모집 중이면 모집 현황(현재/목표 인원 · 마감까지 남은 날)도 보여줌
+//   목표 인원을 채웠어도 마감 시각·수량 소진 전까진 OPEN → [목표달성] 뱃지 + "목표 달성! 마감 전까지는 참여 가능"
 //   진행 상태·모집 현황은 주문 응답(GET /api/orders/me)의 items[] 값 (useMyOrders의 stage·participantCount·targetCount·endAt)
 //   버튼: 배송 완료 → [구매 확정] / 구매 확정 → [리뷰 작성] / 배송중 → [배송 조회]
 
 const badgeColor: Record<Stage | "구매확정", string> = {
   참여중: "blue",
   모집중: "amber",
+  목표달성: "green",
   "공구 성사": "blue",
   배송중: "blue",
   배송완료: "green",
@@ -137,7 +139,7 @@ export default function ParticipationList({
                   </>
                 )}
               </p>
-              {stage === "모집중" && (
+              {(stage === "모집중" || stage === "목표달성") && (
                 <p className="order-meta">
                   <strong className="join-count">
                     {o.participantCount}/{o.targetCount}명
@@ -145,6 +147,7 @@ export default function ParticipationList({
                   · {deadlineText(o.endAt)}
                 </p>
               )}
+              {stage === "목표달성" && <p className="order-meta join-goal">{GOAL_REACHED_TEXT}</p>}
             </div>
 
             {confirmed ? (

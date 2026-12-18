@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { isAbortError, resolveImageUrl } from "../../api/client";
 import { confirmPurchase, fetchMyOrders, type OrderItem } from "../../api/myOrders";
-import type { GroupBuyStatus } from "../../api/products";
+import { isGoalReachedOpen, type GroupBuyStatus } from "../../api/products";
 import { fetchMyReviews, formatDate, MOCK_MY_REVIEWS, type MyReview } from "../../api/reviews";
 
 // 마이페이지 참여 내역 + 내 리뷰 상태 (참여 내역·리뷰 목록·리뷰 작성이 같이 씀)
@@ -16,8 +16,9 @@ export type OrderApiStatus = "PENDING" | "PAID" | "CONFIRMED" | "CANCELED" | "FA
 export type OrderStatus = "참여중" | "구매확정";
 
 // 참여 내역 카드의 진행 단계 (구매 확정 전)
-//   OPEN → 모집중, SUCCESS·NONE → 공구 성사, READY·SHIPPING → 배송중, DELIVERED → 배송완료
-export type Stage = "참여중" | "모집중" | "공구 성사" | "배송중" | "배송완료";
+//   OPEN → 모집중 (목표 인원을 채웠으면 목표달성), SUCCESS·NONE → 공구 성사, READY·SHIPPING → 배송중, DELIVERED → 배송완료
+//   목표달성: 아직 OPEN이라 마감 시각·수량 소진 전까지 다른 사람이 계속 참여할 수 있음
+export type Stage = "참여중" | "모집중" | "목표달성" | "공구 성사" | "배송중" | "배송완료";
 
 // 내가 쓴 리뷰 (reviewId: 수정 PATCH·삭제 DELETE /api/reviews/{reviewId}에 씀)
 export type MyOrderReview = { reviewId: number; rating: number; content: string; writtenAt: string };
@@ -50,15 +51,16 @@ export type MyOrder = {
   endAt: string;
   // 지금 [구매 확정]을 누를 수 있는지: 결제 완료이고 같은 주문의 남은 상품이 모두 배송 완료 (백엔드 isConfirmable과 같은 조건)
   confirmable: boolean;
-  // 개인통관고유부호는 목록 응답(/api/orders/me)에 없어서 여기 두지 않음
-  //   → 배송 조회(ShippingLookup)에서 [조회]를 누른 주문만 GET /api/orders/{orderId}로 불러 표시
 };
 
 // 화면용: 상태 문구·날짜·진행 단계 (구매확정이면 확정일, 아니면 참여일)
 export type MyOrderView = MyOrder & { status: OrderStatus; date: string; stage: Stage };
 
 function stageOf(o: MyOrder): Stage {
-  if (o.groupBuyStatus === "OPEN") return "모집중";
+  if (o.groupBuyStatus === "OPEN") {
+    const g = { status: o.groupBuyStatus, endAt: o.endAt, participantCount: o.participantCount, targetCount: o.targetCount };
+    return isGoalReachedOpen(g) ? "목표달성" : "모집중";
+  }
   if (o.groupBuyStatus !== "SUCCESS") return "참여중";
   if (o.shippingStatus === "DELIVERED") return "배송완료";
   if (o.shippingStatus === "READY" || o.shippingStatus === "SHIPPING") return "배송중";
