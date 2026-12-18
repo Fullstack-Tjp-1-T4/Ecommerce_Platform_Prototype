@@ -3,17 +3,18 @@ import { X } from "lucide-react";
 import { getErrorMessage, resolveImageUrl } from "../api/client";
 import {
     checkProductImage,
+    deleteProductImage,
     PRODUCT_IMAGE_MAX_COUNT,
     PRODUCT_UPDATE_ERRORS,
     uploadProductImages,
     type ProductImage,
 } from "../api/products";
 
-// 상품 수정 화면 > 상세 사진 (지금 올라간 사진 보기 + 여러 장 추가)
-// POST /api/admin/products/{productId}/images (한 번에 1~10장, jpg·png·webp, 장당 5MB)
+// 추가: POST /api/admin/products/{productId}/images (한 번에 1~10장, jpg·png·webp, 장당 5MB)
 //   기존 사진 뒤에 순서대로 붙고, 대표 사진이 없으면 첫 장이 대표 사진이 됨 / 하나라도 잘못되면 아무것도 저장 안 됨
-//   "수정 저장"과 따로 [N장 올리기]를 누르면 바로 저장
-// ※ 백엔드에 사진 삭제·순서 변경 API가 없어서, 올린 상세 사진은 이 화면에서 지울 수 없음 (올리기 전에 안내)
+//   삭제: DELETE /api/admin/products/{productId}/images/{imageId} → 응답 = 남은 사진 목록 (sortOrder 순)
+//   대표 사진을 지우면 남은 사진 중 첫 장이 대표 사진, 남은 게 없으면 대표 사진 없음 / "수정 저장"과 따로 바로 지움
+//   404 PRODUCT_004(이미 지워졌거나 다른 상품의 사진)면 안내만 함
 type Pending = { file: File; preview: string };
 
 type Props = {
@@ -21,11 +22,13 @@ type Props = {
     images: ProductImage[];          // 지금 올라가 있는 상세 사진 (sortOrder 순)
     thumbnailUrl: string | null;     // 대표 사진 (상세 사진 중 같은 주소에 "대표" 표시)
     onUploaded: (added: ProductImage[]) => void;
+    onDeleted: (deleted: ProductImage, remaining: ProductImage[]) => void;
 };
 
-export default function DetailPhotoUploader({ productId, images, thumbnailUrl, onUploaded }: Props) {
+export default function DetailPhotoUploader({ productId, images, thumbnailUrl, onUploaded, onDeleted }: Props) {
     const [pending, setPending] = useState<Pending[]>([]);
     const [uploading, setUploading] = useState(false);
+    const [deletingId, setDeletingId] = useState<number | null>(null);
     const [error, setError] = useState("");
     const [done, setDone] = useState("");
     const inputRef = useRef<HTMLInputElement>(null);
@@ -63,7 +66,7 @@ export default function DetailPhotoUploader({ productId, images, thumbnailUrl, o
 
     const upload = async () => {
         if (uploading || pending.length === 0) return;
-        if (!window.confirm(`사진 ${pending.length}장을 올릴까요?\n올린 상세 사진은 아직 이 화면에서 지울 수 없어요.`)) return;
+        if (!window.confirm(`사진 ${pending.length}장을 올릴까요?`)) return;
         setUploading(true);
         setError("");
         try {
@@ -80,6 +83,27 @@ export default function DetailPhotoUploader({ productId, images, thumbnailUrl, o
         }
     };
 
+    const remove = async (img: ProductImage, index: number) => {
+        if (deletingId !== null || uploading) return;
+        const isThumb = thumbnailUrl === img.imageUrl;
+        const message = isThumb
+            ? `대표 사진인 상세 사진 ${index + 1}을 지울까요?\n${images.length > 1 ? "남은 사진 중 첫 장이 대표 사진이 돼요." : "대표 사진이 없어져요."}`
+            : `상세 사진 ${index + 1}을 지울까요?`;
+        if (!window.confirm(`${message}\n지운 사진은 되돌릴 수 없어요.`)) return;
+        setDeletingId(img.imageId);
+        setError("");
+        setDone("");
+        try {
+            const remaining = await deleteProductImage(productId, img.imageId, images);
+            onDeleted(img, remaining);
+            setDone("사진을 지웠어요.");
+        } catch (e) {
+            setError(getErrorMessage(e, PRODUCT_UPDATE_ERRORS));
+        } finally {
+            setDeletingId(null);
+        }
+    };
+
     return (
         <div>
             <p className="admin-label !mb-1">
@@ -87,7 +111,7 @@ export default function DetailPhotoUploader({ productId, images, thumbnailUrl, o
             </p>
             <p className="mb-2 text-xs text-muted">
                 한 번에 {PRODUCT_IMAGE_MAX_COUNT}장까지(jpg·png·webp, 장당 5MB) 기존 사진 뒤에 추가돼요. 대표 사진이 없으면 첫 장이 대표 사진이 돼요.
-                올린 사진은 아직 지울 수 없어요.
+                사진의 X를 누르면 바로 지워져요.
             </p>
 
             {images.length > 0 && (
@@ -97,11 +121,20 @@ export default function DetailPhotoUploader({ productId, images, thumbnailUrl, o
                             <img
                                 src={resolveImageUrl(img.imageUrl)}
                                 alt={`상세 사진 ${i + 1}`}
-                                className="w-24 h-24 rounded-lg object-cover border border-line bg-surface"
+                                className={`w-24 h-24 rounded-lg object-cover border border-line bg-surface ${deletingId === img.imageId ? "opacity-40" : ""}`}
                             />
                             {thumbnailUrl && img.imageUrl === thumbnailUrl && (
                                 <span className="absolute left-1 top-1 px-1.5 py-0.5 rounded bg-primary text-white text-[10px] font-bold">대표</span>
                             )}
+                            <button
+                                type="button"
+                                aria-label={`상세 사진 ${i + 1} 지우기`}
+                                disabled={deletingId !== null || uploading}
+                                onClick={() => remove(img, i)}
+                                className="absolute -right-1.5 -top-1.5 w-5 h-5 rounded-full bg-ink text-white flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                            >
+                                <X size={12} />
+                            </button>
                         </li>
                     ))}
                 </ul>

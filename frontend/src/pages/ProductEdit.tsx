@@ -7,6 +7,7 @@ import { getErrorMessage, isAbortError, resolveImageUrl } from "../api/client";
 import {
     fetchProductDetail,
     PRODUCT_UPDATE_ERRORS,
+    thumbnailAfterDelete,
     updateProduct,
     type ProductDetail,
     type ProductUpdateRequest,
@@ -15,7 +16,7 @@ import {
 // 관리자 상품 수정 화면 (/admin/products/:productId)
 // 기존 값을 채워두고, 바뀐 값만 보냄 (빠진 값은 백엔드에서 그대로 유지)
 // 수정 API는 대표 사진(thumbnailUrl)만 받으므로 아래 사진 칸은 대표 사진 1장만 다룸. 지우면 ""를 보내 값을 지움
-// 상세 사진: DetailPhotoUploader로 여러 장 추가 (POST /images, "수정 저장"과 따로 바로 저장. 삭제 API가 없어 지우기는 없음)
+// 상세 사진: DetailPhotoUploader로 여러 장 추가(POST /images)·한 장씩 삭제(DELETE /images/{imageId}). 둘 다 "수정 저장"과 따로 바로 저장
 // 판매 상태: discontinued true = 단종 처리, false = 판매 재개 / 평점·리뷰 수는 보여주기만 함
 export default function ProductEdit() {
     const { productId: param } = useParams();
@@ -161,6 +162,22 @@ export default function ProductEdit() {
                                                       images: [...s.product.images, ...added],
                                                       // 백엔드와 같이: 대표 사진이 없었으면 첫 장이 대표 사진
                                                       thumbnailUrl: s.product.thumbnailUrl || added[0]?.imageUrl || null,
+                                                  },
+                                              }
+                                            : s
+                                    )
+                                }
+                                onDeleted={(deleted, remaining) =>
+                                    setState((s) =>
+                                        s.product
+                                            ? {
+                                                  ...s,
+                                                  error: null,
+                                                  product: {
+                                                      ...s.product,
+                                                      images: remaining,
+                                                      // 백엔드와 같이: 대표 사진을 지웠으면 남은 첫 장, 없으면 null
+                                                      thumbnailUrl: thumbnailAfterDelete(s.product.thumbnailUrl, deleted, remaining),
                                                   },
                                               }
                                             : s

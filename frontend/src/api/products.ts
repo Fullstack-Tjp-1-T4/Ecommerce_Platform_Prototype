@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost, apiPostForm, ApiError, ERROR_CODE, resolveImageUrl, USE_MOCK } from "./client";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm, ApiError, ERROR_CODE, resolveImageUrl, USE_MOCK } from "./client";
 
 // ---------------- 타입 ----------------
 // ※ 응답 필드 이름은 Swagger(GET /api/products, GET /api/categories)를 보고 맞춰야 함
@@ -27,6 +27,24 @@ export function shippingLabel(status: ShippingStatus | null | undefined): "배�
 // 마감 시각이 지났는지 (백엔드 스케줄러가 1분마다 마감 처리하므로 그 사이에 OPEN으로 올 수 있음)
 export function isPastEnd(endAt: string, now = new Date()) {
     return new Date(endAt).getTime() <= now.getTime();
+}
+
+// 목표 인원을 채웠지만 아직 모집 중인지 (상품상세 진행막대 · 마이페이지 참여 내역이 같이 씀)
+// 백엔드는 목표를 채워도 바로 닫지 않고, 마감 시각이 지나거나 한정 수량이 다 팔릴 때만 닫음 → 그 전까지는 계속 참여 가능
+// 남은 수량을 모르는 곳(참여 내역)은 remainingQuantity를 빼고 부름 (다 팔리면 백엔드가 바로 닫으므로 status로 걸러짐)
+export const GOAL_REACHED_TEXT = "목표 달성! 마감 전까지는 참여 가능";
+
+export function isGoalReachedOpen(
+    g: { status: GroupBuyStatus; endAt: string; participantCount: number; targetCount: number; remainingQuantity?: number },
+    now = new Date()
+): boolean {
+    return (
+        g.status === "OPEN" &&
+        !isPastEnd(g.endAt, now) &&
+        g.targetCount > 0 &&
+        g.participantCount >= g.targetCount &&
+        (g.remainingQuantity == null || g.remainingQuantity > 0)
+    );
 }
 
 // 인원 구간별 1인 배송비 한 줄 (백엔드 ShippingFeeTierResponse) — 10명 미만 / 10~19명 / 20명 이상 세 줄
@@ -509,6 +527,28 @@ export async function uploadProductImages(productId: number, files: File[], sign
     return apiPostForm<ProductImage[]>(productImagesPath(productId), form, signal);
 }
 
+// 상품 이미지 한 장 삭제: DELETE /api/admin/products/{productId}/images/{imageId} (관리자) → 200, data = 남은 이미지 목록 (sortOrder 순)
+// DB 기록과 업로드 폴더의 실제 파일을 같이 지움 (파일 삭제가 실패해도 기록은 지워짐)
+// 지운 이미지가 썸네일이면 남은 이미지 중 sortOrder가 가장 작은 것이 썸네일, 남은 게 없으면 썸네일 null
+// 남은 이미지의 sortOrder는 바뀌지 않음
+// 401 AUTH_005 / 403 AUTH_004 관리자만 / 404 PRODUCT_001 상품 없음 · PRODUCT_004 이미지 없음(없는 imageId이거나 다른 상품의 이미지)
+export async function deleteProductImage(
+    productId: number,
+    imageId: number,
+    current: ProductImage[],
+    signal?: AbortSignal
+): Promise<ProductImage[]> {
+    if (USE_MOCK) return current.filter((img) => img.imageId !== imageId);
+    return apiDelete<ProductImage[]>(`${productImagesPath(productId)}/${imageId}`, undefined, signal);
+}
+
+// 이미지를 지운 뒤의 썸네일 (백엔드와 같은 규칙): 지운 게 썸네일이었으면 남은 것 중 sortOrder가 가장 작은 것, 없으면 null
+export function thumbnailAfterDelete(thumbnailUrl: string | null, deleted: ProductImage, remaining: ProductImage[]): string | null {
+    if (thumbnailUrl !== deleted.imageUrl) return thumbnailUrl;
+    const first = [...remaining].sort((a, b) => a.sortOrder - b.sortOrder)[0];
+    return first?.imageUrl ?? null;
+}
+
 
 // ---------------- 상품 수정 (관리자) ----------------
 // ※ 경로는 Swagger를 보고 맞춰야 함 (등록 경로 뒤에 /{productId}를 붙인 PATCH로 가정)
@@ -540,6 +580,7 @@ export const PRODUCT_UPDATE_ERRORS: Record<string, string> = {
     [ERROR_CODE.ACCESS_DENIED]: "관리자만 상품을 수정할 수 있어요.",
     [ERROR_CODE.PRODUCT_NOT_FOUND]: "존재하지 않는 상품이에요. 이미 삭제됐을 수 있어요.",
     [ERROR_CODE.CATEGORY_NOT_FOUND]: "존재하지 않는 카테고리예요. 카테고리를 다시 선택해 주세요.",
+    [ERROR_CODE.PRODUCT_IMAGE_NOT_FOUND]: "이미 삭제됐거나 이 상품의 사진이 아니에요. 화면을 새로 고쳐 주세요.",
 };
 
 // ---------------- 상품 상세 ----------------
@@ -722,8 +763,12 @@ async function mockFetchProductDetail(productId: number): Promise<ProductDetail>
         categoryName: p.categoryName,
         name: p.name,
         description: mockDescriptions.get(p.productId) || null,
-        thumbnailUrl: p.thumbnailUrl,
-        images: [],
+        thumbnailUrl: p.thumbnailUrl || "/product.jpg",
+        // 관리자 상품 수정 화면에서 상세 사진 삭제를 눌러 볼 수 있게 예시 사진 2장 (public/ 폴더)
+        images: [
+            { imageId: 1, imageUrl: "/product.jpg", sortOrder: 1 },
+            { imageId: 2, imageUrl: "/product.png", sortOrder: 2 },
+        ],
         itemCondition: p.itemCondition,
         discontinued: p.discontinued,
         avgRating: p.avgRating,
