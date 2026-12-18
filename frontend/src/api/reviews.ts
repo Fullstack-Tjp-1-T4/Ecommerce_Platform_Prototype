@@ -12,9 +12,10 @@ export type ReviewItem = {
     content: string;
     createdAt: string;
     updatedAt: string;
-    // 아래는 아직 백엔드 응답에 없음 (추가되면 화면에 자동 표시)
+    // 배송비 절감액 (0보다 크면 ReviewList에 "배송비 ₩N 절감 인증" 표시, 주문 상품을 못 찾으면 null)
+    savingAmount?: number | null;
+    // 아직 백엔드 응답에 없음 (추가되면 화면에 자동 표시)
     imageUrls?: string[];
-    savingAmount?: number | null; // 배송비 절감액
 };
 
 // 백엔드 ReviewCreateRequest 기준
@@ -93,6 +94,7 @@ export type MyReview = {
     productId: number;
     productName?: string;
     thumbnailUrl?: string | null;
+    savingAmount?: number | null; // 배송비 절감액 (주문 응답의 savingAmount와 같은 값, 주문 상품을 못 찾으면 null)
     rating: number;
     content: string;
     createdAt: string;
