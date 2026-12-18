@@ -207,40 +207,45 @@ export default function OrderSummaryPage() {
           <h1 className="order-title">주문 요약</h1>
 
           <div className="order-box">
-            {/* 왼쪽: 주문 상품 */}
-            <ul className="order-items">
-              {items.map((item) => (
-                <li key={item.id} className="order-item">
-                  <div className="order-item-image">
-                    <OrderItemImage src={item.image} name={item.name} />
-                  </div>
-                  <div className="order-item-info">
-                    <p className="order-item-name">{item.name}</p>
-                    <p className="order-item-detail">
-                      {item.quantity}개 {formatPrice(item.price * item.quantity)}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {/* 왼쪽: 주문 상품 (장바구니 목록처럼 연보라 머리글 + 상품 줄) */}
+            <section className="order-list" aria-labelledby="order-list-title">
+              <h2 id="order-list-title" className="order-list-header">
+                주문 상품 {itemCount}개
+              </h2>
+              <ul className="order-items">
+                {items.map((item) => (
+                  <li key={item.id} className="order-item">
+                    <div className="order-item-image">
+                      <OrderItemImage src={item.image} name={item.name} />
+                    </div>
+                    <div className="order-item-info">
+                      <p className="order-item-name">{item.name}</p>
+                      <p className="order-item-detail">
+                        {item.quantity}개 {formatPrice(item.price * item.quantity)}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
 
-            {/* 오른쪽: 금액 요약 */}
+            {/* 오른쪽: 금액 요약 (주문서와 같은 이름, 총 결제 금액은 네이비 박스) */}
             <dl className="order-price-box">
               <div className="order-row">
-                <dt>항목({itemCount})</dt>
+                <dt>상품 금액 ({itemCount}개)</dt>
                 <dd>{formatPrice(itemsPrice)}</dd>
               </div>
               <div className="order-row">
-                <dt>주문</dt>
-                <dd>{formatPrice(orderPrice)}</dd>
-              </div>
-              <div className="order-row">
-                <dt>기타</dt>
+                <dt>배송비</dt>
                 <dd>{formatPrice(extraPrice)}</dd>
               </div>
               <div className="order-row payment-row">
-                <dt>결제 수단-</dt>
+                <dt>결제 수단</dt>
                 <dd>{selectedPayment ?? ''}</dd>
+              </div>
+              <div className="order-row total-row">
+                <dt>총 결제 금액</dt>
+                <dd>{formatPrice(orderPrice)}</dd>
               </div>
             </dl>
           </div>

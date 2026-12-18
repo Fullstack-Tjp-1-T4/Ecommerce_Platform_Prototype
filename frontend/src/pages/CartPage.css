@@ -7,7 +7,7 @@
   --blue: var(--shop-accent);
   --blue-dark: var(--color-primary-dark);
   --border: var(--shop-line-strong);
-  --bg: var(--shop-surface-2);
+  --bg: var(--shop-bg); /* 메인·마이페이지와 같은 흰 배경 */
   --text: var(--shop-ink);
   --muted: var(--shop-muted);
   min-height: 100vh;
@@ -328,4 +328,69 @@
   .cart-screen .cart-summary {
     padding: 20px;
   }
+}
+
+/* ===== 메인·마이페이지와 같은 색감 =====
+   본문(.cart-main) 안에서만 shop.css 변수를 index.css의 테마 색(푸른빛 회색)으로 바꿈
+   → 테두리 #DCE6F0, 글자 #1F1B2E, 회색 #6B6880 (헤더는 메인과 똑같이 그대로) */
+.cart-screen .cart-main {
+  --shop-line: var(--color-line);
+  --shop-line-strong: #c5d3e2;
+  --shop-ink: var(--color-ink);
+  --shop-ink-2: #3a3650;
+  --shop-muted: var(--color-muted);
+  --shop-faint: #8a86a0;
+  --shop-surface: #f7f5ff;
+  --shop-surface-2: #f8fbfe;
+  --shop-accent: var(--color-primary);
+  --shop-accent-soft: var(--color-sky-light);
+  --text: var(--color-ink);
+  --muted: var(--color-muted);
+  --border: #c5d3e2;
+  --blue: var(--color-primary);
+  color: var(--color-ink);
+}
+
+/* ===== 마이페이지와 같은 모양 =====
+   작은 제목(20px), 모서리 10px·그림자 없는 카드, 머리글은 연보라(#f7f5ff),
+   합계 금액은 마이페이지 "절약 금액" 배너처럼 네이비 박스 */
+.cart-screen .cart-main {
+  padding-top: 24px;
+}
+
+.cart-screen .cart-title {
+  margin-bottom: 16px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.cart-screen .cart-list,
+.cart-screen .cart-summary {
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+/* 목록 머리글: 연보라 바탕 */
+.cart-screen .cart-header {
+  font-size: 14px;
+  color: #3a3650;
+  background: #f7f5ff;
+}
+
+/* 합계 금액: 네이비 박스 */
+.cart-screen .cart-summary-label {
+  font-size: 14px;
+}
+
+.cart-screen .cart-summary-price {
+  margin-top: 10px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  font-size: 26px;
+  color: #fff;
+  background: var(--color-primary);
+}
+
+.cart-screen .cart-checkout {
+  margin-top: 16px;
 }

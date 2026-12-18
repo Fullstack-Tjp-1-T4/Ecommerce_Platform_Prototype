@@ -6,7 +6,7 @@
   --blue: var(--shop-accent);
   --blue-dark: var(--color-primary-dark);
   --border: var(--shop-line-strong);
-  --bg: var(--shop-surface-2);
+  --bg: var(--shop-bg); /* 메인·마이페이지와 같은 흰 배경 */
   --text: var(--shop-ink);
   --muted: var(--shop-muted);
   min-height: 100vh;

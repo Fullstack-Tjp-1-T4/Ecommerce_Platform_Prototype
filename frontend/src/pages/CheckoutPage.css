@@ -4,7 +4,7 @@
    메인 화면과 같은 디자인: 위에 공통 헤더, 글꼴·색은 shop.css의 .shop 변수 */
 .checkout-screen {
   min-height: 100vh;
-  background: var(--shop-surface-2);
+  background: var(--shop-bg); /* 메인·마이페이지와 같은 흰 배경 */
   color: var(--shop-ink);
 }
 
@@ -267,7 +267,7 @@
   position: sticky;
   top: 24px;
   padding: 28px 24px 24px;
-  box-shadow: 0 8px 24px rgba(20, 20, 19, 0.06);
+  box-shadow: 0 8px 24px rgba(15, 35, 75, 0.08); /* 메인 필터 패널과 같은 푸른빛 그림자 */
 }
 
 .checkout-screen .summary-items {
@@ -432,4 +432,90 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
+}
+
+/* ===== 메인·마이페이지와 같은 색감 =====
+   본문(.checkout-page) 안에서만 shop.css 변수를 index.css의 테마 색(푸른빛 회색)으로 바꿈
+   → 테두리 #DCE6F0, 글자 #1F1B2E, 회색 #6B6880 (헤더는 메인과 똑같이 그대로) */
+.checkout-screen .checkout-page {
+  --shop-line: var(--color-line);
+  --shop-line-strong: #c5d3e2;
+  --shop-ink: var(--color-ink);
+  --shop-ink-2: #3a3650;
+  --shop-muted: var(--color-muted);
+  --shop-faint: #8a86a0;
+  --shop-surface: #f7f5ff;
+  --shop-surface-2: #f8fbfe;
+  --shop-accent: var(--color-primary);
+  --shop-accent-soft: var(--color-sky-light);
+  color: var(--color-ink);
+}
+
+/* ===== 마이페이지와 같은 모양 =====
+   마이페이지처럼: 작은 제목(20px), 모서리 10px·그림자 없는 카드, 연보라(#f7f5ff) 칩,
+   선택하면 네이비 칩, 합계는 마이페이지 "절약 금액" 배너처럼 네이비 박스 */
+.checkout-screen .checkout-page {
+  padding-top: 24px;
+}
+
+.checkout-screen .checkout-title {
+  margin-bottom: 16px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.checkout-screen .checkout-card,
+.checkout-screen .checkout-summary {
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.checkout-screen .card-title {
+  font-size: 16px;
+}
+
+/* 결제 수단: 마이페이지 탭처럼 연보라 칩 → 선택하면 네이비 */
+.checkout-screen .payment-btn {
+  color: #3a3650;
+  background: #f7f5ff;
+  border-color: var(--color-line);
+}
+
+.checkout-screen .payment-btn.selected {
+  color: #fff;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.checkout-screen .payment-btn.selected .payment-dot {
+  border: 5px solid #fff;
+  background: var(--color-primary);
+}
+
+/* 면세 한도 안내: 연보라 바탕 */
+.checkout-screen .customs-duty-notice {
+  background: #f7f5ff;
+  border: 1px solid var(--color-line);
+}
+
+/* 총 주문 금액: 마이페이지 절약 금액 배너처럼 네이비 박스 */
+.checkout-screen .summary-row.total-row {
+  align-items: center;
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-top: none;
+  border-radius: 10px;
+  color: #fff;
+  background: var(--color-primary);
+}
+
+.checkout-screen .total-row dt {
+  font-size: 13px;
+  font-weight: 400;
+  color: #fff;
+}
+
+.checkout-screen .total-row dd {
+  font-size: 24px;
+  color: #fff;
 }

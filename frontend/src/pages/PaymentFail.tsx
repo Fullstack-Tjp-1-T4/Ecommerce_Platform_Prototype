@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import { clearPendingPayment, readPendingPayment } from "./paymentStorage";
+import "./shop.css";
 import "./Payment.css";
 
 export default function PaymentFail() {
@@ -26,7 +27,7 @@ export default function PaymentFail() {
   return (
     <>
       <PageHeader />
-      <div className="payment-page">
+      <div className="payment-page shop">
         <main className="main">
           <section className="result">
             <h2 className="summary-title">결제에 실패했습니다</h2>
