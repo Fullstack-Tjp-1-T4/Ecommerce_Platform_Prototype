@@ -2,6 +2,14 @@
 # 이 파일에는 실제 값을 쓰지 않는다. 모든 값은 ${...} 자리표시자이고, 배포 서버 환경변수로 넣는다.
 # 기본값(:...)이 없는 항목은 환경변수가 없으면 서버가 시작되지 않는다. (실수로 개발용 값으로 뜨는 것 방지)
 # 배포 서버에는 backend/.env 파일을 두지 않는다. (README "배포 전 체크리스트")
+server:
+  # Caddy(같은 서버)만 백엔드에 접속한다. 밖에서 8080으로 바로 들어오지 못하게 127.0.0.1에서만 듣는다
+  # (deploy.sh 헬스 체크·Caddy reverse_proxy 모두 localhost:8080)
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  # Caddy가 넘겨준 X-Forwarded-For로 실제 접속 IP를 쓴다 (로그인 잠금·계정 찾기 횟수 제한이 IP 기준)
+  # Tomcat은 내부 주소(127.x·10.x·192.168.x 등)에서 온 요청의 헤더만 믿는다
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:native}
+
 spring:
   datasource:
     url: ${DB_URL}

@@ -43,4 +43,18 @@ class InMemoryLoginAttemptStoreTest {
         assertThat(store.getFailureCount("a@test.com")).isZero();
         assertThat(store.getFailureCount("b@test.com")).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("incrementWithinWindow: 기간은 첫 요청부터 고정 (중간 요청이 늘리지 않음), 지나면 1부터 다시")
+    void fixedWindow() {
+        assertThat(store.incrementWithinWindow("FIND_ACCOUNT#1.1.1.1", TTL)).isEqualTo(1);
+        clock.advance(Duration.ofMinutes(9));
+        assertThat(store.incrementWithinWindow("FIND_ACCOUNT#1.1.1.1", TTL)).isEqualTo(2);
+        assertThat(store.getFailureCount("FIND_ACCOUNT#1.1.1.1")).isEqualTo(2);
+
+        clock.advance(Duration.ofMinutes(1)); // 첫 요청으로부터 10분 (마지막 요청으로부터는 1분)
+        assertThat(store.getFailureCount("FIND_ACCOUNT#1.1.1.1")).isZero();
+        assertThat(store.incrementWithinWindow("FIND_ACCOUNT#1.1.1.1", TTL)).isEqualTo(1);
+        assertThat(store.getFailureCount("FIND_ACCOUNT#2.2.2.2")).isZero();
+    }
 }
