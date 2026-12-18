@@ -3,6 +3,10 @@ import { Link } from 'react-router-dom';
 import { getErrorMessage } from '../api/client';
 import { findAccount, type SignupProvider } from '../api/findAccount';
 import FindAccountResult from '../components/FindAccountResult';
+import PcHeader from '../components/PcHeader';
+import { MobileHeader } from '../components/MobileLayout';
+import useIsMobile from '../hooks/useIsMobile';
+import './shop.css';
 import './FindId.css';
 
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
@@ -10,6 +14,7 @@ const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 // 이메일로 찾기 (로그인 화면의 [이메일로 찾기]에서 옴)
 // 등록된 이메일이면 결과 화면(FindAccountResult)으로 바뀜. 백엔드에 API가 아직 없으면 준비 중이라고 안내함
 export default function FindId() {
+  const isMobile = useIsMobile(); // 메인과 같은 헤더 (PC/모바일)
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<ReactNode>(null);
@@ -59,12 +64,9 @@ export default function FindId() {
   };
 
   return (
-    <div className="find-id-page">
+    <div className="find-id-page shop">
+      {isMobile ? <MobileHeader logo /> : <PcHeader showCategory={false} />}
       <main className="login-wrap">
-        <h1 className="logo">
-          <Link to="/">로고</Link>
-        </h1>
-
         {found ? (
           <FindAccountResult
             {...found}

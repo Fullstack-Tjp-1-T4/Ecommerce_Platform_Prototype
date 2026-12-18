@@ -3,6 +3,10 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { login, safeRedirectPath, type LoginLocationState } from '../api/auth';
 import { getErrorMessage } from '../api/client';
 import { SocialLoginError, startSocialLogin, type SocialProvider } from '../api/socialAuth';
+import PcHeader from '../components/PcHeader';
+import { MobileHeader } from '../components/MobileLayout';
+import useIsMobile from '../hooks/useIsMobile';
+import './shop.css';
 import './Login.css';
 
 const SAVED_ID_KEY = 'savedId';
@@ -18,6 +22,7 @@ export default function Login() {
   // 이메일·비밀번호 칸은 처음엔 숨기고, [로그인]을 누르면 펼침
   const [showEmailForm, setShowEmailForm] = useState(false);
   const [error, setError] = useState('');
+  const isMobile = useIsMobile(); // 메인과 같은 헤더 (PC/모바일)
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -85,11 +90,10 @@ export default function Login() {
   };
 
   return (
-    <div className="login-page">
+    <div className="login-page shop">
+      {isMobile ? <MobileHeader logo /> : <PcHeader showCategory={false} />}
       <main className="login-wrap">
-        <h1 className="logo">
-          <Link to="/">로고</Link>
-        </h1>
+        <h1 className="login-title">로그인</h1>
 
         <form className="login-box" onSubmit={handleSubmit} noValidate>
           <div className="fields">

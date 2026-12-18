@@ -14,6 +14,10 @@ import { removeFromCart, type CartItem } from './cartStorage';
 import { getCustomsCode } from './customsCodeMemory';
 import OrderItemImage from '../components/OrderItemImage';
 import type { PurchaseCompleteState } from './PaymentSuccess';
+import PcHeader from '../components/PcHeader';
+import { MobileHeader } from '../components/MobileLayout';
+import useIsMobile from '../hooks/useIsMobile';
+import './shop.css';
 import './OrderSummaryPage.css';
 
 // 주문 화면(/checkout)에서 넘어오는 값
@@ -38,6 +42,7 @@ const tossCardOption = (methodLabel: string) =>
 const formatPrice = (value: number) => `${value.toLocaleString('ko-KR')}원`;
 
 export default function OrderSummaryPage() {
+  const isMobile = useIsMobile(); // 메인과 같은 헤더 (PC/모바일)
   const navigate = useNavigate();
   const location = useLocation();
   const checkout = (location.state as CheckoutState | null) ?? {};
@@ -195,7 +200,8 @@ export default function OrderSummaryPage() {
   };
 
   return (
-    <div className="order-summary-screen">
+    <div className="order-summary-screen shop">
+      {isMobile ? <MobileHeader logo /> : <PcHeader showCategory={false} />}
       <main className="order-summary-main">
         <section className="order-card">
           <h1 className="order-title">주문 요약</h1>

@@ -384,8 +384,8 @@ a.gb-round:hover {
   height: 48px;
   font-size: 14px;
   font-weight: bold;
-  color: #1E4C9A;
-  border: 1px solid #1E4C9A;
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary);
   border-radius: 10px;
   background-color: white;
   cursor: pointer;
@@ -404,11 +404,11 @@ a.gb-round:hover {
 .gb-cart-notice {
   flex: 1 0 100%;
   font-size: 13px;
-  color: #1E4C9A;
+  color: var(--color-primary);
 }
 
 .gb-cart-notice.error {
-  color: #c0392b;
+  color: #c62828;
 }
 
 .gb-cart-notice a {
