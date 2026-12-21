@@ -11,7 +11,12 @@ import com.shop.global.exception.CommonErrorCode;
 import com.shop.global.exception.CustomException;
 import com.shop.global.file.FileStorageService;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,11 +26,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 상품 이미지 업로드·삭제 (관리자, R-04).
+ * 상품 이미지 업로드·삭제·순서 변경 (관리자, R-04).
  * 업로드: 1) 전부 검사 → 2) 저장 → 3) DB 저장. 하나라도 틀리면 아무것도 저장하지 않고,
  * 저장 뒤 DB 저장이 실패하면 저장한 파일을 지운다. 저장 위치는 FileStorageService가 정한다 (로컬 → 배포 때 S3).
  * 삭제: DB 기록을 지우고(썸네일이면 남은 첫 이미지로 교체), 커밋된 뒤에 실제 파일을 지운다.
- * 같은 상품의 이미지 작업(업로드·삭제)은 상품 행을 잠가(findProductForUpdate) 한 번에 하나씩 처리한다.
+ * 순서 변경: 사진 전체의 새 순서를 받아 sortOrder를 1부터 다시 매기고, 썸네일을 새 첫 사진으로 맞춘다.
+ * 같은 상품의 이미지 작업(업로드·삭제·순서 변경)은 상품 행을 잠가(findProductForUpdate) 한 번에 하나씩 처리한다.
  * 잠그지 않으면 같은 이미지를 동시에 지울 때 뒤 요청이 이미 지워진 행을 지우려다 500이 난다.
  */
 @Slf4j
@@ -91,6 +97,43 @@ public class ProductImageService {
         product.replaceThumbnailIfDeleted(deletedUrl, remaining.isEmpty() ? null : remaining.get(0).getImageUrl());
         deleteFileAfterCommit(deletedUrl);
         return remaining.stream().map(ProductImageResponse::from).toList();
+    }
+
+    /**
+     * 이 상품의 사진 전체를 받은 순서대로 다시 매기고(sortOrder 1..n), 새 순서의 사진 목록을 돌려준다.
+     * - 썸네일이 비었거나 이 상품의 사진 중 하나면 새 첫 사진으로 바꾼다 (사진 목록에 없는 외부 주소면 그대로).
+     * - 두 관리자가 동시에 바꾸면 상품 잠금으로 차례대로 처리되고, 나중 요청의 순서가 남는다.
+     * 검사 순서: 없는 상품 PRODUCT_001 → 빈 목록·null COMMON_001 → 중복 PRODUCT_005
+     *   → 없는 이미지·다른 상품의 이미지 PRODUCT_004 → 빠진 이미지 PRODUCT_006 (409, 화면이 오래됨).
+     *   다른 상품의 id가 섞이면 개수가 맞지 않아도 PRODUCT_006이 아니라 PRODUCT_004로 답한다.
+     */
+    @Transactional
+    public List<ProductImageResponse> reorderImages(Long productId, List<Long> imageIds) {
+        Product product = productService.findProductForUpdate(productId);
+        if (imageIds == null || imageIds.isEmpty() || imageIds.stream().anyMatch(Objects::isNull)) {
+            throw new CustomException(CommonErrorCode.INVALID_INPUT, "imageIds: 사진 순서를 1개 이상 보내 주세요.");
+        }
+        if (new HashSet<>(imageIds).size() != imageIds.size()) {
+            throw new CustomException(ProductErrorCode.PRODUCT_IMAGE_ORDER_DUPLICATED);
+        }
+
+        List<ProductImage> current = productImageRepository.findByProductIdOrderBySortOrderAsc(productId);
+        Map<Long, ProductImage> byId = current.stream()
+                .collect(Collectors.toMap(ProductImage::getId, Function.identity()));
+        if (!byId.keySet().containsAll(imageIds)) {
+            throw new CustomException(ProductErrorCode.PRODUCT_IMAGE_NOT_FOUND);
+        }
+        if (imageIds.size() != current.size()) {
+            throw new CustomException(ProductErrorCode.PRODUCT_IMAGE_ORDER_MISMATCH);
+        }
+
+        List<ProductImage> ordered = imageIds.stream().map(byId::get).toList();
+        for (int i = 0; i < ordered.size(); i++) {
+            ordered.get(i).changeSortOrder(i + 1);
+        }
+        product.replaceThumbnailOnReorder(current.stream().map(ProductImage::getImageUrl).toList(),
+                ordered.get(0).getImageUrl());
+        return ordered.stream().map(ProductImageResponse::from).toList();
     }
 
     /** 트랜잭션 안이면 커밋된 뒤에, 아니면 바로 지운다 */

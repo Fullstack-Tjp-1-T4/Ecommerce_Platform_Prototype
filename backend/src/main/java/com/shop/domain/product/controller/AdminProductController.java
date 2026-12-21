@@ -2,6 +2,7 @@ package com.shop.domain.product.controller;
 
 import com.shop.domain.product.dto.ProductCreateRequest;
 import com.shop.domain.product.dto.ProductDetailResponse;
+import com.shop.domain.product.dto.ProductImageReorderRequest;
 import com.shop.domain.product.dto.ProductImageResponse;
 import com.shop.domain.product.dto.ProductUpdateRequest;
 import com.shop.domain.product.service.ProductImageService;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -133,5 +135,39 @@ public class AdminProductController {
     public ApiResponse<List<ProductImageResponse>> deleteImage(@PathVariable Long productId,
                                                                @PathVariable Long imageId) {
         return ApiResponse.success(productImageService.deleteImage(productId, imageId));
+    }
+
+    @Operation(summary = "상품 이미지 순서 변경",
+            description = "이 상품의 사진 imageId <b>전체</b>를 원하는 순서대로 보냅니다. 예: {\"imageIds\": [15, 12, 13]}<br>"
+                    + "imageId는 상품 상세(GET /api/products/{productId})의 images[].imageId로 확인합니다.<br>"
+                    + "sortOrder는 보낸 순서대로 1부터 다시 매겨집니다 (삭제로 비었던 번호도 정리됨).<br>"
+                    + "썸네일이 비어 있거나 이 상품의 사진 중 하나였으면 새 첫 사진이 썸네일이 되어 "
+                    + "상품 목록·공동구매 목록의 썸네일도 바뀝니다. "
+                    + "수정 API로 넣은 외부 주소가 썸네일이면 그대로 둡니다.<br>"
+                    + "두 관리자가 동시에 바꾸면 차례대로 처리되고 나중 요청의 순서가 남습니다. "
+                    + "그 사이 사진이 추가·삭제됐으면 409 PRODUCT_006 또는 404 PRODUCT_004이므로 새로 고친 뒤 다시 보내 주세요.<br>"
+                    + "응답 data는 새 순서의 이미지 목록입니다 (삭제 API 응답과 같은 모양).")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "순서 변경 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "COMMON_001 imageIds 없음·빈 목록·null 포함 / PRODUCT_005 같은 imageId 중복",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = "AUTH_005 로그인 필요",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+                    description = "AUTH_004 관리자만 가능",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "PRODUCT_001 상품 없음 / PRODUCT_004 이미지 없음(없는 imageId이거나 다른 상품의 이미지)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+                    description = "PRODUCT_006 빠진 사진이 있음 (그 사이 사진이 추가됨: 새로 고친 뒤 다시 시도)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
+    @PutMapping("/{productId}/images/order")
+    public ApiResponse<List<ProductImageResponse>> reorderImages(@PathVariable Long productId,
+                                                                 @Valid @RequestBody ProductImageReorderRequest request) {
+        return ApiResponse.success(productImageService.reorderImages(productId, request.imageIds()));
     }
 }

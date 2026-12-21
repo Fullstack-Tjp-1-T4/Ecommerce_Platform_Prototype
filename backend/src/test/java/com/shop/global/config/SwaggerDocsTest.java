@@ -168,6 +168,23 @@ class SwaggerDocsTest {
     }
 
     @Test
+    @DisplayName("상품 이미지 순서 변경 API: PUT /images/order, 관리자 자물쇠, 400·404·409에 PRODUCT_005·001·004·006 설명")
+    void reorderImagesDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode operation = objectMapper.readTree(body)
+                .at("/paths/~1api~1admin~1products~1{productId}~1images~1order/put");
+
+        assertThat(operation.isMissingNode()).isFalse();
+        assertThat(operation.has("security")).as("전역 bearerAuth(자물쇠) 유지").isFalse();
+        assertThat(operation.at("/responses/400/description").asText()).contains("COMMON_001", "PRODUCT_005");
+        assertThat(operation.at("/responses/403/description").asText()).contains("AUTH_004");
+        assertThat(operation.at("/responses/404/description").asText()).contains("PRODUCT_001", "PRODUCT_004");
+        assertThat(operation.at("/responses/409/description").asText()).contains("PRODUCT_006");
+        assertThat(body).contains("ProductImageReorderRequest");
+    }
+
+    @Test
     @DisplayName("12. 내 리뷰 목록 API: GET /api/reviews/me, 로그인 자물쇠, page·size만 받고 sort 없음, 401·403 설명")
     void myReviewsDocs() throws Exception {
         String body = mockMvc.perform(get("/v3/api-docs"))

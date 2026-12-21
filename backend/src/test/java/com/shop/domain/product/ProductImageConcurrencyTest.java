@@ -104,6 +104,46 @@ class ProductImageConcurrencyTest {
         assertThat(thumbnailUrl()).isEqualTo("/uploads/test/b.jpg");
     }
 
+    @Test
+    @DisplayName("2. 순서 변경 중에 그 사진이 삭제됨 → 둘 다 성공(500 없음), 남은 사진 순서·썸네일이 맞다")
+    void reorderWhileDeleting() throws Exception {
+        PauseHook.pauseAfter("findByProductIdOrderBySortOrderAsc");
+        Long a = images.get(0).getId();
+        Long b = images.get(1).getId();
+        Long c = images.get(2).getId();
+
+        // a는 1번 → 3번으로 옮겨지므로, 잠금이 없으면 이미 지워진 a를 고치려다 실패한다
+        List<Object> results = race(
+                () -> productImageService.reorderImages(product.getId(), List.of(c, b, a)),
+                () -> productImageService.deleteImage(product.getId(), a));
+
+        assertThat(results).allSatisfy(result -> assertThat(result).as("두 요청 모두 성공").isInstanceOf(List.class));
+        assertThat(imageIdsInOrder()).containsExactly(c, b);
+        assertThat(sortOrders()).containsExactly(1, 2);
+        assertThat(thumbnailUrl()).isEqualTo("/uploads/test/c.jpg");
+    }
+
+    @Test
+    @DisplayName("3. 두 관리자가 동시에 순서 변경 → 둘 다 성공, 결과는 나중 요청의 순서 그대로 (섞이지 않음), 썸네일은 그 첫 사진")
+    void reorderTwiceConcurrently() throws Exception {
+        PauseHook.pauseAfter("findByProductIdOrderBySortOrderAsc");
+        Long a = images.get(0).getId();
+        Long b = images.get(1).getId();
+        Long c = images.get(2).getId();
+        List<Long> firstOrder = List.of(a, c, b);
+        List<Long> secondOrder = List.of(c, a, b);
+
+        // 첫 요청은 a를 그대로 1번에 두므로, 잠금이 없으면 두 번째 요청이 바꾼 a를 덮지 않아 순서가 섞인다
+        List<Object> results = race(
+                () -> productImageService.reorderImages(product.getId(), firstOrder),
+                () -> productImageService.reorderImages(product.getId(), secondOrder));
+
+        assertThat(results).allSatisfy(result -> assertThat(result).as("두 요청 모두 성공").isInstanceOf(List.class));
+        assertThat(sortOrders()).as("번호가 겹치지 않는다").containsExactly(1, 2, 3);
+        assertThat(imageIdsInOrder()).as("두 번째(나중) 요청의 순서").containsExactlyElementsOf(secondOrder);
+        assertThat(thumbnailUrl()).isEqualTo("/uploads/test/c.jpg");
+    }
+
     // ---- 경쟁 상황 만들기 ----
 
     /** 첫 번째 요청이 읽은 직후 두 번째 요청을 보낸다. 결과는 [첫 번째, 두 번째] (예외는 그대로 담는다) */
@@ -148,6 +188,11 @@ class ProductImageConcurrencyTest {
     List<Integer> sortOrders() {
         return productImageRepository.findByProductIdOrderBySortOrderAsc(product.getId()).stream()
                 .map(ProductImage::getSortOrder).toList();
+    }
+
+    List<Long> imageIdsInOrder() {
+        return productImageRepository.findByProductIdOrderBySortOrderAsc(product.getId()).stream()
+                .map(ProductImage::getId).toList();
     }
 
     String thumbnailUrl() {
