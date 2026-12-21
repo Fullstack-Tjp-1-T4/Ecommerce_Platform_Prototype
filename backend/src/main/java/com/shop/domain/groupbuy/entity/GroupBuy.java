@@ -143,7 +143,7 @@ public class GroupBuy {
                      int soloShippingFee, ShippingFeeTiers tiers, int targetCount, int maxCount, int maxPerMember,
                      LocalDateTime startAt, LocalDateTime endAt) {
         this.product = product;
-        this.originCountry = originCountry;
+        this.originCountry = originCountry == null ? null : originCountry.trim();
         this.itemPrice = itemPrice;
         this.totalShippingFee = totalShippingFee;
         this.soloShippingFee = soloShippingFee;
@@ -163,6 +163,7 @@ public class GroupBuy {
 
     /**
      * 공동구매 등록 (모집 중 상태, 참여 인원·판매 수량 0으로 시작).
+     * 원산지는 앞뒤 공백을 지우고 저장한다 (관리자 등록·자동 오픈 모두 이 메서드를 거친다).
      * 1인당 최대 구매 수량의 범위(1 ~ maxAllowedPerMember)와 구간 배송비 순서는 GroupBuyService가 등록 전에 확인한다.
      */
     public static GroupBuy create(Product product, String originCountry, int itemPrice, int totalShippingFee,

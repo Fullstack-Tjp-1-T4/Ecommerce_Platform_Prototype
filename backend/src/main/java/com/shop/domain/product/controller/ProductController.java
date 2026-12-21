@@ -61,7 +61,7 @@ public class ProductController {
     public ApiResponse<PageResponse<ProductListResponse>> getProducts(
             @Parameter(description = "상품명 검색어 (대소문자 무시)") @RequestParam(required = false) String keyword,
             @Parameter(description = "카테고리 ID (없는 ID면 404 CATEGORY_001)") @RequestParam(required = false) Long categoryId,
-            @Parameter(description = "원산지(대표 공동구매의 구매 국가). 한글 국가명과 정확히 같은 것만. 비우면 전체",
+            @Parameter(description = "원산지(대표 공동구매의 구매 국가). 값이 같은 것만 (부분 일치 안 함, 앞뒤 공백·대소문자 무시). 비우면 전체",
                     example = "일본") @RequestParam(required = false) String country,
             @Parameter(description = "상품 상태: NEW(신상) / USED(중고). 비우면 전체") @RequestParam(required = false) ItemCondition itemCondition,
             @Parameter(description = "단종 여부: true면 단종만, false면 판매 중만. 비우면 전체") @RequestParam(required = false) Boolean discontinued,
