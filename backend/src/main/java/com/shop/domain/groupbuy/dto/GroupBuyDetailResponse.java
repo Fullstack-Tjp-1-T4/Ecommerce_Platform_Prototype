@@ -43,7 +43,9 @@ public record GroupBuyDetailResponse(
         GroupBuyStatus status,
         ShippingStatus shippingStatus,
         LocalDateTime deliveredAt,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        @Schema(description = "제주·도서산간 배송 가능 여부 (기본 true)", example = "true")
+        boolean remoteAreaShippable
 ) {
     public static GroupBuyDetailResponse from(GroupBuy groupBuy) {
         return new GroupBuyDetailResponse(
@@ -74,7 +76,8 @@ public record GroupBuyDetailResponse(
                 groupBuy.getStatus(),
                 groupBuy.getShippingStatus(),
                 groupBuy.getDeliveredAt(),
-                groupBuy.getCreatedAt()
+                groupBuy.getCreatedAt(),
+                groupBuy.isRemoteAreaShippable()
         );
     }
 }

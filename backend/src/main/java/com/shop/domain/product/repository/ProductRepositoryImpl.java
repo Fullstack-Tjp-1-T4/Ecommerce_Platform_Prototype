@@ -17,6 +17,7 @@ import com.shop.domain.groupbuy.entity.GroupBuyStatus;
 import com.shop.domain.groupbuy.entity.QGroupBuy;
 import com.shop.domain.product.dto.ProductSearchCondition;
 import com.shop.domain.product.dto.ProductSortType;
+import com.shop.domain.product.dto.ShippingRegion;
 import com.shop.domain.product.entity.ItemCondition;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -83,7 +84,8 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
                 countryEq(condition.country()),
                 itemConditionEq(condition.itemCondition()),
                 discontinuedEq(condition.discontinued()),
-                groupBuyStatusEq(condition.groupBuyStatus(), now)
+                groupBuyStatusEq(condition.groupBuyStatus(), now),
+                shippingRegionEq(condition.shippingRegion())
         };
     }
 
@@ -103,6 +105,18 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
     private BooleanExpression countryEq(String country) {
         return country == null ? null
                 : groupBuy.originCountry.trim().lower().eq(country.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * 배송지 필터. REMOTE = 대표 공동구매(country 필터와 같은 기준)가 있고 제주·도서산간 배송 가능인 것 (공동구매 없는 상품은 빠짐).
+     * 열이 생기기 전 행(NULL, 보정 전)은 가능으로 본다. DOMESTIC·null은 조건 없음.
+     */
+    private BooleanExpression shippingRegionEq(ShippingRegion region) {
+        if (region != ShippingRegion.REMOTE) {
+            return null;
+        }
+        return groupBuy.id.isNotNull()
+                .and(groupBuy.remoteAreaShippable.isNull().or(groupBuy.remoteAreaShippable.isTrue()));
     }
 
     private BooleanExpression itemConditionEq(ItemCondition itemCondition) {

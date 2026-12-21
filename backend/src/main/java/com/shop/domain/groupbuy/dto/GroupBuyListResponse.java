@@ -38,7 +38,9 @@ public record GroupBuyListResponse(
         int maxPerMember,
         LocalDateTime startAt,
         LocalDateTime endAt,
-        GroupBuyStatus status
+        GroupBuyStatus status,
+        @Schema(description = "제주·도서산간 배송 가능 여부 (기본 true)", example = "true")
+        boolean remoteAreaShippable
 ) {
     public static GroupBuyListResponse from(GroupBuy groupBuy) {
         return new GroupBuyListResponse(
@@ -63,7 +65,8 @@ public record GroupBuyListResponse(
                 groupBuy.getMaxPerMember(),
                 groupBuy.getStartAt(),
                 groupBuy.getEndAt(),
-                groupBuy.getStatus()
+                groupBuy.getStatus(),
+                groupBuy.isRemoteAreaShippable()
         );
     }
 }
