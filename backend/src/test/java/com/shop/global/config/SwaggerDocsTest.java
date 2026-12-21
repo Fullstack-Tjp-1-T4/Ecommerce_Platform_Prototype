@@ -201,6 +201,33 @@ class SwaggerDocsTest {
     }
 
     @Test
+    @DisplayName("운송장 관리자 API: 목록 GET·일괄 등록 PUT·삭제 DELETE, 관리자 자물쇠, ORDER_011·ORDER_012·GROUP_BUY_001 설명")
+    void trackingDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode paths = objectMapper.readTree(body).get("paths");
+        JsonNode list = paths.at("/~1api~1admin~1group-buys~1{groupBuyId}~1shipments/get");
+        JsonNode register = paths.at("/~1api~1admin~1group-buys~1{groupBuyId}~1trackings/put");
+        JsonNode delete = paths.at("/~1api~1admin~1group-buys~1{groupBuyId}~1order-items~1{orderItemId}~1tracking/delete");
+
+        for (JsonNode operation : List.of(list, register, delete)) {
+            assertThat(operation.isMissingNode()).isFalse();
+            assertThat(operation.has("security")).as("전역 bearerAuth(자물쇠) 유지").isFalse();
+            assertThat(operation.get("tags").get(0).asText()).isEqualTo("Admin - Shipping");
+            assertThat(operation.at("/responses/403/description").asText()).contains("AUTH_004");
+            assertThat(operation.at("/responses/404/description").asText()).contains("GROUP_BUY_001");
+        }
+        assertThat(list.get("parameters").findValuesAsText("name")).contains("page", "size");
+        assertThat(register.at("/responses/400/description").asText()).contains("COMMON_001");
+        assertThat(register.at("/responses/404/description").asText()).contains("ORDER_012");
+        assertThat(register.at("/responses/409/description").asText()).contains("ORDER_011");
+        assertThat(register.get("description").asText()).contains("배송 단계는 바꾸지 않습니다");
+        assertThat(delete.at("/responses/404/description").asText()).contains("ORDER_012");
+        assertThat(delete.at("/responses/409/description").asText()).contains("ORDER_011");
+        assertThat(body).contains("TrackingRegisterRequest", "ShipmentListResponse");
+    }
+
+    @Test
     @DisplayName("12. 내 리뷰 목록 API: GET /api/reviews/me, 로그인 자물쇠, page·size만 받고 sort 없음, 401·403 설명")
     void myReviewsDocs() throws Exception {
         String body = mockMvc.perform(get("/v3/api-docs"))
