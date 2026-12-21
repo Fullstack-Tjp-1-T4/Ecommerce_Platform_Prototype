@@ -259,15 +259,15 @@ class ReviewSavingAmountIntegrationTest {
         PageResponse<ReviewResponse> productPage = reviewService.getReviews(product.getId(), firstTwo);
         assertThat(productPage.content()).extracting(ReviewResponse::savingAmount).containsExactly(29_000, 29_000);
         assertThat(statistics.getEntityFetchCount()).as("상품 리뷰 목록: LAZY 따로 불러온 횟수").isZero();
-        // 상품 확인 1 + 리뷰 목록 1 + 개수 1 + 주문 상품 1
-        assertThat(statistics.getPrepareStatementCount()).as("상품 리뷰 목록 SQL 수").isEqualTo(4);
+        // 상품 확인 1 + 리뷰 목록 1 + 개수 1 + 주문 상품 1 + 리뷰 사진 1
+        assertThat(statistics.getPrepareStatementCount()).as("상품 리뷰 목록 SQL 수").isEqualTo(5);
 
         statistics.clear();
         PageResponse<MyReviewResponse> myPage = reviewService.getMyReviews(me.getId(), 0, 2);
         assertThat(myPage.content()).extracting(MyReviewResponse::savingAmount).containsExactly(29_000, 29_000);
         assertThat(statistics.getEntityFetchCount()).as("내 리뷰 목록: LAZY 따로 불러온 횟수").isZero();
-        // 리뷰 목록 1 + 개수 1 + 주문 상품 1
-        assertThat(statistics.getPrepareStatementCount()).as("내 리뷰 목록 SQL 수").isEqualTo(3);
+        // 리뷰 목록 1 + 개수 1 + 주문 상품 1 + 리뷰 사진 1
+        assertThat(statistics.getPrepareStatementCount()).as("내 리뷰 목록 SQL 수").isEqualTo(4);
     }
 
     private ResultActions productReviews(Product product) throws Exception {
@@ -330,6 +330,7 @@ class ReviewSavingAmountIntegrationTest {
 
     /** FK 순서대로 지운다 (다른 통합 테스트가 남긴 데이터도 함께) */
     private void cleanUp() {
+        jdbcTemplate.update("delete from review_image");
         jdbcTemplate.update("delete from review");
         jdbcTemplate.update("delete from payment_log");
         jdbcTemplate.update("delete from payment");

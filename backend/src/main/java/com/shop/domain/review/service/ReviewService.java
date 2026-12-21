@@ -7,6 +7,7 @@ import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.service.ProductService;
 import com.shop.domain.review.dto.MyReviewResponse;
 import com.shop.domain.review.dto.ReviewCreateRequest;
+import com.shop.domain.review.dto.ReviewImageResponse;
 import com.shop.domain.review.dto.ReviewResponse;
 import com.shop.domain.review.dto.ReviewUpdateRequest;
 import com.shop.domain.review.entity.Review;
@@ -40,6 +41,7 @@ public class ReviewService {
     private final MemberService memberService;
     private final ProductService productService;
     private final OrderService orderService;
+    private final ReviewImageService reviewImageService;
 
     /** 리뷰 등록 (구매 확정된 본인 주문 상품, 주문 상품당 1개). 반환값은 reviewId */
     @Transactional
@@ -62,7 +64,9 @@ public class ReviewService {
         productService.findProduct(productId);
         Page<Review> reviews = reviewRepository.findAllByProductIdWithMember(productId, pageable);
         Map<Long, Integer> savings = savingAmounts(reviews);
-        return PageResponse.from(reviews.map(review -> ReviewResponse.from(review, savings.get(review.getOrderItemId()))));
+        Map<Long, List<ReviewImageResponse>> images = images(reviews);
+        return PageResponse.from(reviews.map(review -> ReviewResponse.from(review, savings.get(review.getOrderItemId()),
+                images.getOrDefault(review.getId(), List.of()))));
     }
 
     /**
@@ -73,7 +77,9 @@ public class ReviewService {
         Pageable pageable = PageRequest.of(Math.max(page, 0), myReviewPageSize(size), Sort.by(Sort.Direction.DESC, "id"));
         Page<Review> reviews = reviewRepository.findAllByMemberIdWithProduct(memberId, pageable);
         Map<Long, Integer> savings = savingAmounts(reviews);
-        return PageResponse.from(reviews.map(review -> MyReviewResponse.from(review, savings.get(review.getOrderItemId()))));
+        Map<Long, List<ReviewImageResponse>> images = images(reviews);
+        return PageResponse.from(reviews.map(review -> MyReviewResponse.from(review, savings.get(review.getOrderItemId()),
+                images.getOrDefault(review.getId(), List.of()))));
     }
 
     static int myReviewPageSize(int size) {
@@ -90,14 +96,16 @@ public class ReviewService {
         review.update(request.rating(), request.content());
         refreshProductRating(review.getProduct());
         return ReviewResponse.from(review, orderService.getSavingAmounts(List.of(review.getOrderItemId()))
-                .get(review.getOrderItemId()));
+                .get(review.getOrderItemId()), reviewImageService.getImages(List.of(review.getId()))
+                .getOrDefault(review.getId(), List.of()));
     }
 
-    /** 리뷰 삭제 (본인만) */
+    /** 리뷰 삭제 (본인만). 리뷰 사진 행을 먼저 지우고, 실제 사진 파일은 커밋 뒤에 지운다 */
     @Transactional
     public void deleteReview(Long memberId, Long reviewId) {
         Review review = findOwnedReview(memberId, reviewId);
         Product product = review.getProduct();
+        reviewImageService.deleteAllOfReview(review.getId());
         reviewRepository.delete(review);
         refreshProductRating(product);
     }
@@ -125,6 +133,11 @@ public class ReviewService {
     /** 리뷰 한 페이지의 배송비 절감액을 주문 상품 ID로 한 번에 구한다 (리뷰마다 주문 상품을 조회하지 않게) */
     private Map<Long, Integer> savingAmounts(Page<Review> reviews) {
         return orderService.getSavingAmounts(reviews.map(Review::getOrderItemId).toSet());
+    }
+
+    /** 리뷰 한 페이지의 사진을 리뷰 ID로 한 번에 구한다 (리뷰마다 사진을 조회하지 않게) */
+    private Map<Long, List<ReviewImageResponse>> images(Page<Review> reviews) {
+        return reviewImageService.getImages(reviews.map(Review::getId).toSet());
     }
 
     /** 상품의 평균 평점·리뷰 수를 리뷰 테이블에서 다시 계산해 반영한다. (조회 전 변경 내용은 자동 flush됨) */

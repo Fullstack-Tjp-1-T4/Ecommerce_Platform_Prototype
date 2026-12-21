@@ -5,15 +5,18 @@ import com.shop.domain.order.dto.OrderCreateRequest;
 import com.shop.domain.order.dto.OrderCreateResponse;
 import com.shop.domain.order.dto.OrderDetailResponse;
 import com.shop.domain.order.dto.OrderSummaryResponse;
+import com.shop.domain.order.entity.OrderStatus;
 import com.shop.domain.order.service.OrderService;
 import com.shop.global.response.ApiResponse;
 import com.shop.global.response.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 모든 API가 로그인 필요: 토큰 오류는 401 AUTH_002(만료) / AUTH_003(유효하지 않음) / AUTH_005(토큰 없음) */
@@ -67,13 +71,19 @@ public class OrderController {
     }
 
     @Operation(summary = "내 주문 목록",
-            description = "최근 주문 순입니다. page는 0부터 시작합니다 (size 기본 10).\n\n"
+            description = "최근 주문 순입니다. page는 0부터 시작합니다 (size 기본 10, 최대 100: 100보다 크면 100으로 맞춥니다).\n\n"
+                    + "status로 주문 상태를 거를 수 있습니다 (여러 개 가능: ?status=PAID&status=CONFIRMED 또는 "
+                    + "?status=PAID,CONFIRMED). 안 넣으면 모든 상태의 주문이 나옵니다. 페이지·totalElements는 거른 결과 기준이고, "
+                    + "없는 상태 값이면 400 COMMON_001입니다. 주문 단위로 거르므로 items에는 그 주문의 상품 줄이 모두 나옵니다.\n\n"
                     + "주문마다 items에 주문 상품 목록이 들어 있습니다 (공동구매 참여 인원·목표 인원·마감 시각, "
                     + "혼자 살 때 배송비, 배송비 절감액 savingAmount 포함). 마이페이지 참여 내역은 "
                     + "결제 완료(PAID)·구매 확정(CONFIRMED) 주문의 items를 펼쳐 쓰면 됩니다. "
                     + "savingAmount는 모집 중이면 예상값입니다.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "COMMON_001 status에 없는 주문 상태 값",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
                     description = "AUTH_002 / AUTH_003 / AUTH_005",
                     content = @Content(schema = @Schema(implementation = ApiResponse.class)))
@@ -81,8 +91,10 @@ public class OrderController {
     @GetMapping("/me")
     public ApiResponse<PageResponse<OrderSummaryResponse>> getMyOrders(
             @AuthenticationPrincipal Long memberId,
+            @Parameter(description = "주문 상태로 거르기 (선택, 여러 개 가능). 안 넣으면 전체")
+            @RequestParam(name = "status", required = false) List<OrderStatus> statuses,
             @ParameterObject @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ApiResponse.success(orderService.getMyOrders(memberId, pageable));
+        return ApiResponse.success(orderService.getMyOrders(memberId, statuses, pageable));
     }
 
     @Operation(summary = "주문 상세",
