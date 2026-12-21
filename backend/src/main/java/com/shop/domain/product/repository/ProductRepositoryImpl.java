@@ -6,6 +6,7 @@ import static com.shop.domain.product.entity.QProduct.product;
 
 import com.querydsl.core.Tuple;
 import com.querydsl.core.types.OrderSpecifier;
+import com.querydsl.core.types.Projections;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.CaseBuilder;
 import com.querydsl.core.types.dsl.NumberExpression;
@@ -54,6 +55,17 @@ public class ProductRepositoryImpl implements ProductRepositoryCustom {
                 .where(searchConditions(condition, now));
 
         return PageableExecutionUtils.getPage(content, pageable, countQuery::fetchOne);
+    }
+
+    @Override
+    public List<OriginCountryCount> countProductsByOriginCountry() {
+        // 상품 목록 country 필터의 개수 쿼리와 같은 기준 (상품 + 대표 공동구매)
+        return queryFactory
+                .select(Projections.constructor(OriginCountryCount.class, groupBuy.originCountry, product.count()))
+                .from(product)
+                .join(groupBuy).on(latestGroupBuyOfProduct())
+                .groupBy(groupBuy.originCountry)
+                .fetch();
     }
 
     /** 대표 공동구매 = 그 상품의 가장 최근(id가 가장 큰) 공동구매 1건 */

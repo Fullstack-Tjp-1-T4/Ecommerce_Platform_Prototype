@@ -1,6 +1,7 @@
 package com.shop.domain.product.controller;
 
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
+import com.shop.domain.product.dto.OriginCountryResponse;
 import com.shop.domain.product.dto.ProductDetailResponse;
 import com.shop.domain.product.dto.ProductListResponse;
 import com.shop.domain.product.dto.ProductSearchCondition;
@@ -16,7 +17,9 @@ import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -71,6 +74,19 @@ public class ProductController {
         ProductSearchCondition condition = new ProductSearchCondition(
                 keyword, categoryId, country, itemCondition, discontinued, groupBuyStatus, sortBy);
         return ApiResponse.success(productService.getProducts(condition, pageable));
+    }
+
+    @Operation(summary = "원산지 목록",
+            description = "상품 목록 원산지 필터에 쓸 원산지와 상품 수를 줍니다. 로그인 없이 부를 수 있고 페이지는 없습니다.<br>"
+                    + "상품 수는 상품의 가장 최근 공동구매 원산지 기준이며 공동구매 상태(모집 중·성공·실패)는 따지지 않습니다. "
+                    + "GET /api/products?country={name}의 totalElements와 같습니다.<br>"
+                    + "앞뒤 공백·대소문자만 다른 값은 하나로 합치고(가장 많이 쓰인 표기로 보여 줌), "
+                    + "가운데 띄어쓰기가 다른 값은 따로 나옵니다. 공동구매가 없는 상품, 상품이 없는 원산지는 나오지 않습니다.<br>"
+                    + "정렬은 이름 가나다순입니다 (영문이 한글보다 앞).")
+    @SecurityRequirements
+    @GetMapping("/origin-countries")
+    public ApiResponse<List<OriginCountryResponse>> getOriginCountries() {
+        return ApiResponse.success(productService.getOriginCountries());
     }
 
     @Operation(summary = "상품 상세")
