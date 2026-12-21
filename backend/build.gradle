@@ -77,6 +77,8 @@ tasks.named('test') {
     useJUnitPlatform()
     // -Xshare:off: Mockito 에이전트 로딩 시 나오는 JVM CDS 경고 제거
     jvmArgs '-Dfile.encoding=UTF-8', '-Xshare:off'
+    // 테스트가 많아 기본 512MB로는 부족함 (OutOfMemoryError 방지)
+    maxHeapSize = '1g'
 }
 
 // 실행 시에도 UTF-8 (콘솔 로그 한글 깨짐 방지)
