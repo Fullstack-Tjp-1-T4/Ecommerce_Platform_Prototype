@@ -4,11 +4,36 @@ import com.shop.domain.order.entity.OrderItem;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
+
+    /**
+     * 공동구매의 배송 대상 (관리자 운송장 입력 화면): 결제 완료·구매 확정 주문의 취소되지 않은 상품, 주문 상품 id 순.
+     * 수령인 정보가 있는 주문을 함께 불러온다 (N+1 방지). 정렬은 쿼리에 고정한다
+     */
+    @Query(value = "select i from OrderItem i join fetch i.order o where i.groupBuy.id = :groupBuyId"
+            + " and i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"
+            + " and o.status in (com.shop.domain.order.entity.OrderStatus.PAID,"
+            + " com.shop.domain.order.entity.OrderStatus.CONFIRMED)"
+            + " order by i.id",
+            countQuery = "select count(i) from OrderItem i join i.order o where i.groupBuy.id = :groupBuyId"
+                    + " and i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"
+                    + " and o.status in (com.shop.domain.order.entity.OrderStatus.PAID,"
+                    + " com.shop.domain.order.entity.OrderStatus.CONFIRMED)")
+    Page<OrderItem> findShipmentTargets(@Param("groupBuyId") Long groupBuyId, Pageable pageable);
+
+    /** 배송 대상 중 운송장을 아직 넣지 않은 수 */
+    @Query("select count(i) from OrderItem i join i.order o where i.groupBuy.id = :groupBuyId"
+            + " and i.status = com.shop.domain.order.entity.OrderItemStatus.ORDERED"
+            + " and o.status in (com.shop.domain.order.entity.OrderStatus.PAID,"
+            + " com.shop.domain.order.entity.OrderStatus.CONFIRMED)"
+            + " and i.trackingNumber is null")
+    long countMissingTracking(@Param("groupBuyId") Long groupBuyId);
 
     /** 여러 주문 상품을 주문·공동구매와 함께 한 번에 (리뷰 목록의 배송비 절감액 계산, N+1 방지) */
     @Query("select i from OrderItem i join fetch i.order join fetch i.groupBuy where i.id in :orderItemIds")
