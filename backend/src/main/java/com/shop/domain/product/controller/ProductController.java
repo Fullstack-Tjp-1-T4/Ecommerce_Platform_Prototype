@@ -6,6 +6,7 @@ import com.shop.domain.product.dto.ProductDetailResponse;
 import com.shop.domain.product.dto.ProductListResponse;
 import com.shop.domain.product.dto.ProductSearchCondition;
 import com.shop.domain.product.dto.ProductSortType;
+import com.shop.domain.product.dto.ShippingRegion;
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.service.ProductService;
 import com.shop.global.response.ApiResponse;
@@ -44,6 +45,7 @@ public class ProductController {
                     + "마감 임박순·남은 수량순에서 끝난 공동구매(마감 지남, 남은 수량순은 품절 포함)는 진행 중인 것 뒤로, "
                     + "공동구매 없는 상품은 맨 뒤로 갑니다.<br>"
                     + "원산지 필터 예: 일본 공동구매만 → ?country=일본<br>"
+                    + "배송지 필터 예: 제주·도서산간 배송 가능만 → ?shippingRegion=REMOTE (DOMESTIC이거나 빼면 전체)<br>"
                     + "상품 상태 필터는 itemCondition과 discontinued를 함께 씁니다. "
                     + "예: 중고 단종 상품 → ?itemCondition=USED&discontinued=true<br>"
                     + "groupBuy는 상품의 가장 최근 공동구매 1건이며, 공동구매가 없으면 null입니다.")
@@ -70,9 +72,12 @@ public class ProductController {
             @Parameter(description = "단종 여부: true면 단종만, false면 판매 중만. 비우면 전체") @RequestParam(required = false) Boolean discontinued,
             @Parameter(description = "대표 공동구매 상태. OPEN은 마감 시각이 아직 지나지 않은 것만") @RequestParam(required = false) GroupBuyStatus groupBuyStatus,
             @Parameter(description = "정렬 기준 (기본 LATEST)") @RequestParam(required = false) ProductSortType sortBy,
+            @Parameter(description = "배송지: DOMESTIC = 전체(조건 없음) / REMOTE = 대표 공동구매가 제주·도서산간 배송 가능인 상품만 "
+                    + "(공동구매 없는 상품은 빠짐). 비우면 전체, 그 밖의 값은 400 COMMON_001")
+            @RequestParam(required = false) ShippingRegion shippingRegion,
             @Parameter(hidden = true) @PageableDefault(size = 12) Pageable pageable) {
         ProductSearchCondition condition = new ProductSearchCondition(
-                keyword, categoryId, country, itemCondition, discontinued, groupBuyStatus, sortBy);
+                keyword, categoryId, country, itemCondition, discontinued, groupBuyStatus, sortBy, shippingRegion);
         return ApiResponse.success(productService.getProducts(condition, pageable));
     }
 

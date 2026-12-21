@@ -135,13 +135,22 @@ public class GroupBuy {
     @Column(name = "delivered_at")
     private LocalDateTime deliveredAt;
 
+    /**
+     * 제주·도서산간 배송 가능 여부 (기본 true). 안내·상품 목록 필터(shippingRegion=REMOTE)용이고 배송비·주문에는 쓰지 않는다.
+     * 열은 일부러 nullable이다: ddl-auto: update가 열을 붙일 때 기존 행이 false(배송 불가)가 아니라 NULL이 되고,
+     * RemoteAreaShippableBackfill이 시작할 때 NULL을 true로 채운다. 그 전에도 NULL은 true로 본다(isRemoteAreaShippable, 필터).
+     */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "remote_area_shippable")
+    private Boolean remoteAreaShippable;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     private GroupBuy(Product product, String originCountry, int itemPrice, int totalShippingFee,
                      int soloShippingFee, ShippingFeeTiers tiers, int targetCount, int maxCount, int maxPerMember,
-                     LocalDateTime startAt, LocalDateTime endAt) {
+                     LocalDateTime startAt, LocalDateTime endAt, boolean remoteAreaShippable) {
         this.product = product;
         this.originCountry = originCountry == null ? null : originCountry.trim();
         this.itemPrice = itemPrice;
@@ -159,6 +168,7 @@ public class GroupBuy {
         this.endAt = endAt;
         this.status = GroupBuyStatus.OPEN;
         this.shippingStatus = ShippingStatus.NONE;
+        this.remoteAreaShippable = remoteAreaShippable;
     }
 
     /**
@@ -169,8 +179,22 @@ public class GroupBuy {
     public static GroupBuy create(Product product, String originCountry, int itemPrice, int totalShippingFee,
                                   int soloShippingFee, ShippingFeeTiers tiers, int targetCount, int maxCount,
                                   int maxPerMember, LocalDateTime startAt, LocalDateTime endAt) {
+        return create(product, originCountry, itemPrice, totalShippingFee, soloShippingFee, tiers,
+                targetCount, maxCount, maxPerMember, startAt, endAt, true);
+    }
+
+    /** 제주·도서산간 배송 가능 여부를 정해서 등록 (위 create는 true로 등록: 자동 오픈·dev 시연 데이터 등) */
+    public static GroupBuy create(Product product, String originCountry, int itemPrice, int totalShippingFee,
+                                  int soloShippingFee, ShippingFeeTiers tiers, int targetCount, int maxCount,
+                                  int maxPerMember, LocalDateTime startAt, LocalDateTime endAt,
+                                  boolean remoteAreaShippable) {
         return new GroupBuy(product, originCountry, itemPrice, totalShippingFee, soloShippingFee, tiers,
-                targetCount, maxCount, maxPerMember, startAt, endAt);
+                targetCount, maxCount, maxPerMember, startAt, endAt, remoteAreaShippable);
+    }
+
+    /** 제주·도서산간 배송 가능 여부. 열이 생기기 전부터 있던 행(NULL, 보정 전)도 가능(true)으로 본다 */
+    public boolean isRemoteAreaShippable() {
+        return !Boolean.FALSE.equals(remoteAreaShippable);
     }
 
     /**
