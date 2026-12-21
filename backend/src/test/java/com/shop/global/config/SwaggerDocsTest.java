@@ -185,6 +185,22 @@ class SwaggerDocsTest {
     }
 
     @Test
+    @DisplayName("주문 상품 응답(OrderItemResponse)에 운송장 필드 carrier·carrierName·trackingNumber·trackingUrl, carrier는 택배사 enum")
+    void orderItemTrackingFieldsDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode properties = objectMapper.readTree(body).at("/components/schemas/OrderItemResponse/properties");
+
+        assertThat(properties.isMissingNode()).isFalse();
+        for (String field : List.of("carrier", "carrierName", "trackingNumber", "trackingUrl")) {
+            assertThat(properties.has(field)).as(field).isTrue();
+        }
+        List<String> carriers = new ArrayList<>();
+        properties.at("/carrier/enum").forEach(value -> carriers.add(value.asText()));
+        assertThat(carriers).contains("CJ_LOGISTICS", "EPOST", "HANJIN", "LOTTE", "LOGEN");
+    }
+
+    @Test
     @DisplayName("12. 내 리뷰 목록 API: GET /api/reviews/me, 로그인 자물쇠, page·size만 받고 sort 없음, 401·403 설명")
     void myReviewsDocs() throws Exception {
         String body = mockMvc.perform(get("/v3/api-docs"))

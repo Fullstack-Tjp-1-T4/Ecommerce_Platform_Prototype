@@ -14,6 +14,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -65,6 +66,23 @@ public class OrderItem extends BaseTimeEntity {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private OrderItemStatus status;
+
+    /**
+     * 국내 배송 택배사 (운송장 등록 전에는 null).
+     * 국내 배송은 참여자(주문)마다 따로 보내고, 장바구니 주문의 공동구매마다 발송 시점이 달라 주문 상품 단위로 저장한다.
+     */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = 20)
+    private Carrier carrier;
+
+    /** 운송장 번호 (숫자만, 등록 전에는 null). 합포장이면 여러 주문 상품에 같은 번호가 들어갈 수 있어 unique가 아니다 */
+    @Column(name = "tracking_number", length = 20)
+    private String trackingNumber;
+
+    /** 운송장을 마지막으로 등록·수정·삭제한 시각 (한 번도 등록하지 않았으면 null) */
+    @Column(name = "tracking_updated_at")
+    private LocalDateTime trackingUpdatedAt;
 
     private OrderItem(Order order, GroupBuy groupBuy, int quantity, int shippingFee) {
         this.order = order;
@@ -123,6 +141,11 @@ public class OrderItem extends BaseTimeEntity {
             throw new IllegalStateException("배송비 차액을 환불할 수 없습니다: " + shippingRefundAmount + " / " + amount);
         }
         this.shippingRefundAmount = amount;
+    }
+
+    /** 택배사 조회 페이지 주소. 운송장이 없거나 조회 주소를 모르는 택배사면 null */
+    public String getTrackingUrl() {
+        return carrier == null ? null : carrier.trackingUrl(trackingNumber);
     }
 
     /** 아직 취소·환불되지 않았는지 */

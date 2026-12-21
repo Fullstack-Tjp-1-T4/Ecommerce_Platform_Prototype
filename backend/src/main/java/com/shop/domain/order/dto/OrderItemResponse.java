@@ -3,6 +3,7 @@ package com.shop.domain.order.dto;
 import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
 import com.shop.domain.groupbuy.entity.ShippingStatus;
+import com.shop.domain.order.entity.Carrier;
 import com.shop.domain.order.entity.OrderItem;
 import com.shop.domain.order.entity.OrderItemStatus;
 import com.shop.domain.product.entity.Product;
@@ -47,15 +48,31 @@ public record OrderItemResponse(
                 + "모집 중(확정 전)일 때는 지금 낸 배송비 기준의 예상값이며, 마감 때 인원 구간이 내려가면 더 커질 수 있다. "
                 + "취소·환불된 주문 상품, 승인 실패 주문, 모집 실패 공동구매면 null",
                 nullable = true, example = "29000")
-        Integer savingAmount) {
+        Integer savingAmount,
+        @Schema(description = "국내 배송 택배사 코드. 운송장 등록 전이거나 취소·환불된 주문 상품이면 null",
+                nullable = true, example = "CJ_LOGISTICS")
+        Carrier carrier,
+        @Schema(description = "택배사 이름 (화면 표시용). carrier가 null이면 null", nullable = true, example = "CJ대한통운")
+        String carrierName,
+        @Schema(description = "운송장 번호 (숫자만). 등록 전이거나 취소·환불된 주문 상품이면 null",
+                nullable = true, example = "601234567890")
+        String trackingNumber,
+        @Schema(description = "택배사 조회 페이지 주소 (새 창으로 열기). 운송장이 없거나 조회 주소를 모르는 택배사면 null",
+                nullable = true, example = "https://trace.cjlogistics.com/next/tracking.html?wblNo=601234567890")
+        String trackingUrl) {
 
+    /** 운송장 정보는 본인 주문 응답(내 주문 목록·주문 상세)에만 쓰이고, 취소·환불된 주문 상품이면 숨긴다 */
     public static OrderItemResponse from(OrderItem item) {
         GroupBuy groupBuy = item.getGroupBuy();
         Product product = groupBuy.getProduct();
+        boolean showTracking = item.isActive() && item.getCarrier() != null && item.getTrackingNumber() != null;
+        Carrier carrier = showTracking ? item.getCarrier() : null;
         return new OrderItemResponse(item.getId(), groupBuy.getId(), product.getId(), product.getName(),
                 product.getThumbnailUrl(), item.getQuantity(), item.getItemPrice(), item.getShippingFee(),
                 item.getAmount(), item.getShippingRefundAmount(), item.getStatus(), groupBuy.getStatus(), groupBuy.getShippingStatus(),
                 groupBuy.getDeliveredAt(), groupBuy.getParticipantCount(), groupBuy.getTargetCount(), groupBuy.getEndAt(),
-                groupBuy.getSoloShippingFee(), item.getSavingAmount());
+                groupBuy.getSoloShippingFee(), item.getSavingAmount(),
+                carrier, carrier == null ? null : carrier.getDisplayName(),
+                showTracking ? item.getTrackingNumber() : null, showTracking ? item.getTrackingUrl() : null);
     }
 }
