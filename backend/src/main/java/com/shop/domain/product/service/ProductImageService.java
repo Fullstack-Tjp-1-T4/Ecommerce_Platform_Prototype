@@ -25,6 +25,8 @@ import org.springframework.web.multipart.MultipartFile;
  * 업로드: 1) 전부 검사 → 2) 저장 → 3) DB 저장. 하나라도 틀리면 아무것도 저장하지 않고,
  * 저장 뒤 DB 저장이 실패하면 저장한 파일을 지운다. 저장 위치는 FileStorageService가 정한다 (로컬 → 배포 때 S3).
  * 삭제: DB 기록을 지우고(썸네일이면 남은 첫 이미지로 교체), 커밋된 뒤에 실제 파일을 지운다.
+ * 같은 상품의 이미지 작업(업로드·삭제)은 상품 행을 잠가(findProductForUpdate) 한 번에 하나씩 처리한다.
+ * 잠그지 않으면 같은 이미지를 동시에 지울 때 뒤 요청이 이미 지워진 행을 지우려다 500이 난다.
  */
 @Slf4j
 @Service
@@ -45,7 +47,7 @@ public class ProductImageService {
      */
     @Transactional
     public List<ProductImageResponse> uploadImages(Long productId, List<MultipartFile> files) {
-        Product product = productService.findProduct(productId);
+        Product product = productService.findProductForUpdate(productId);
         List<ImageType> types = validate(files);
 
         List<String> storedUrls = new ArrayList<>();
@@ -77,7 +79,7 @@ public class ProductImageService {
      */
     @Transactional
     public List<ProductImageResponse> deleteImage(Long productId, Long imageId) {
-        Product product = productService.findProduct(productId);
+        Product product = productService.findProductForUpdate(productId);
         ProductImage image = productImageRepository.findByIdAndProductId(imageId, productId)
                 .orElseThrow(() -> new CustomException(ProductErrorCode.PRODUCT_IMAGE_NOT_FOUND));
 

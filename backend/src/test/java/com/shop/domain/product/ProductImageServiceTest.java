@@ -50,7 +50,7 @@ class ProductImageServiceTest {
     @BeforeEach
     void setUp() {
         Product product = Product.create(Category.create("피규어"), "피규어", null, null, ItemCondition.NEW);
-        given(productService.findProduct(1L)).willReturn(product);
+        given(productService.findProductForUpdate(1L)).willReturn(product);
         given(productImageRepository.findMaxSortOrder(anyLong())).willReturn(0);
     }
 
@@ -97,7 +97,7 @@ class ProductImageServiceTest {
     @Test
     @DisplayName("4. 이미지 삭제: 파일 삭제가 실패해도 예외 없이 DB 삭제·썸네일 교체를 마친다 (트랜잭션 밖이면 바로 지움)")
     void deleteImageFileFailureIsOnlyLogged() {
-        Product product = productService.findProduct(1L);
+        Product product = productService.findProductForUpdate(1L);
         product.assignThumbnailIfEmpty("/uploads/products/1/a.jpg");
         ProductImage first = ProductImage.create(product, "/uploads/products/1/a.jpg", 1);
         ProductImage second = ProductImage.create(product, "/uploads/products/1/b.jpg", 2);
