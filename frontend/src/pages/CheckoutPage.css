@@ -519,3 +519,54 @@
   font-size: 24px;
   color: #fff;
 }
+
+/* ===== 버튼 색: #141413 =====
+   다음 버튼 · 주소 검색 · 선택한 결제 수단 · 총 주문 금액 박스 (입력칸은 네이비 그대로) */
+.checkout-screen .checkout-page {
+  --checkout-btn: #141413;
+  --checkout-btn-hover: #33332f;
+}
+
+.checkout-screen .next-btn {
+  background: var(--checkout-btn);
+}
+
+.checkout-screen .next-btn:hover:not(:disabled) {
+  background: var(--checkout-btn-hover);
+}
+
+.checkout-screen .next-btn:disabled:hover {
+  background: var(--checkout-btn);
+}
+
+.checkout-screen .address-search-btn {
+  border-color: var(--checkout-btn);
+  color: var(--checkout-btn);
+}
+
+.checkout-screen .address-search-btn:hover {
+  background: #f4f4f2;
+}
+
+.checkout-screen .payment-btn:hover {
+  border-color: var(--checkout-btn);
+}
+
+.checkout-screen .payment-btn.selected {
+  background: var(--checkout-btn);
+  border-color: var(--checkout-btn);
+}
+
+.checkout-screen .payment-btn.selected .payment-dot {
+  background: var(--checkout-btn);
+}
+
+.checkout-screen .next-btn:focus-visible,
+.checkout-screen .address-search-btn:focus-visible,
+.checkout-screen .payment-btn:focus-visible {
+  outline-color: var(--checkout-btn);
+}
+
+.checkout-screen .summary-row.total-row {
+  background: var(--checkout-btn);
+}

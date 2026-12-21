@@ -333,3 +333,17 @@
     padding: 0 16px;
   }
 }
+
+/* ===== 결제하기 버튼 · 총 결제 금액 박스 색: #141413 (주문서 작성과 같은 색) ===== */
+.order-summary-screen .order-row.total-row,
+.order-summary-screen .pay-btn {
+  background: #141413;
+}
+
+.order-summary-screen .pay-btn:hover:not(:disabled) {
+  background: #33332f;
+}
+
+.order-summary-screen .pay-btn:focus-visible {
+  outline-color: #141413;
+}
