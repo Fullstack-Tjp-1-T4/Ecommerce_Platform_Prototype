@@ -2,6 +2,7 @@ package com.shop.domain.order.entity;
 
 import com.shop.domain.groupbuy.entity.GroupBuy;
 import com.shop.domain.groupbuy.entity.GroupBuyStatus;
+import com.shop.domain.groupbuy.entity.ShippingStatus;
 import com.shop.global.entity.BaseTimeEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -14,6 +15,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -65,6 +67,23 @@ public class OrderItem extends BaseTimeEntity {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private OrderItemStatus status;
+
+    /**
+     * 국내 배송 택배사 (운송장 등록 전에는 null).
+     * 국내 배송은 참여자(주문)마다 따로 보내고, 장바구니 주문의 공동구매마다 발송 시점이 달라 주문 상품 단위로 저장한다.
+     */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = 20)
+    private Carrier carrier;
+
+    /** 운송장 번호 (숫자만, 등록 전에는 null). 합포장이면 여러 주문 상품에 같은 번호가 들어갈 수 있어 unique가 아니다 */
+    @Column(name = "tracking_number", length = 20)
+    private String trackingNumber;
+
+    /** 운송장을 마지막으로 등록·수정·삭제한 시각 (한 번도 등록하지 않았으면 null) */
+    @Column(name = "tracking_updated_at")
+    private LocalDateTime trackingUpdatedAt;
 
     private OrderItem(Order order, GroupBuy groupBuy, int quantity, int shippingFee) {
         this.order = order;
@@ -123,6 +142,50 @@ public class OrderItem extends BaseTimeEntity {
             throw new IllegalStateException("배송비 차액을 환불할 수 없습니다: " + shippingRefundAmount + " / " + amount);
         }
         this.shippingRefundAmount = amount;
+    }
+
+    /**
+     * 운송장을 등록·수정·삭제할 수 있는지: 취소되지 않은 상품이고, 주문이 결제 완료·구매 확정이며,
+     * 공동구매가 목표 달성(SUCCESS)하고 배송 준비(READY) 이후. 배송 완료·구매 확정 뒤에도 늦은 입력·오타 수정은 허용한다
+     */
+    public boolean isTrackingRegistrable() {
+        return isActive()
+                && (order.getStatus() == OrderStatus.PAID || order.getStatus() == OrderStatus.CONFIRMED)
+                && groupBuy.getStatus() == GroupBuyStatus.SUCCESS
+                && groupBuy.getShippingStatus() != ShippingStatus.NONE;
+    }
+
+    /**
+     * 운송장 등록·수정 (덮어쓴다). 번호는 하이픈·공백을 지우고 숫자만 저장한다.
+     * 형식 검사(숫자 9~14자리)는 요청 DTO에서, 상태 검사는 isTrackingRegistrable로 서비스에서 먼저 한다
+     */
+    public void registerTracking(Carrier carrier, String trackingNumber, LocalDateTime now) {
+        if (carrier == null || trackingNumber == null || !isTrackingRegistrable()) {
+            throw new IllegalStateException("운송장을 등록할 수 없는 주문 상품입니다: " + id);
+        }
+        this.carrier = carrier;
+        this.trackingNumber = normalizeTrackingNumber(trackingNumber);
+        this.trackingUpdatedAt = now;
+    }
+
+    /** 운송장 삭제 (잘못 넣은 경우) */
+    public void clearTracking(LocalDateTime now) {
+        if (!isTrackingRegistrable()) {
+            throw new IllegalStateException("운송장을 지울 수 없는 주문 상품입니다: " + id);
+        }
+        this.carrier = null;
+        this.trackingNumber = null;
+        this.trackingUpdatedAt = now;
+    }
+
+    /** 운송장 번호에서 하이픈·공백을 지운다 (예: "6012-3456 7890" → "601234567890") */
+    public static String normalizeTrackingNumber(String trackingNumber) {
+        return trackingNumber == null ? null : trackingNumber.replaceAll("[\\s-]", "");
+    }
+
+    /** 택배사 조회 페이지 주소. 운송장이 없거나 조회 주소를 모르는 택배사면 null */
+    public String getTrackingUrl() {
+        return carrier == null ? null : carrier.trackingUrl(trackingNumber);
     }
 
     /** 아직 취소·환불되지 않았는지 */
