@@ -82,6 +82,7 @@ export type GroupBuy = ShippingTierInfo & {
     maxPerMember?: number;
     dDay: number;                 // 마감까지 남은 일수 (0 = 오늘 마감, 음수 = 지남)
     originCountry: string | null;       // 원산지 (예: "일본")
+    remoteAreaShippable?: boolean;      // 제주·도서산간 배송 가능 (응답에 없으면 가능으로 봄)
     // 배송 단계·배송 완료 시각: 상품 목록·상세 응답에는 없음 (공동구매 상세 GroupBuyDetail에 있음). 예시 데이터에서만 씀
     shippingStatus?: ShippingStatus | null;
     deliveredAt?: string | null;
@@ -115,6 +116,7 @@ export type GroupBuyDetail = ShippingTierInfo & {
     shippingStatus: ShippingStatus;  // SUCCESS만 NONE → READY → SHIPPING → DELIVERED
     deliveredAt: string | null;      // 배송 완료 시각 (DELIVERED가 되면 기록)
     createdAt: string;
+    remoteAreaShippable?: boolean;   // 제주·도서산간 배송 가능 (응답에 없으면 가능으로 봄)
 };
 
 // 404 GROUP_BUY_001 공동구매 없음
@@ -247,9 +249,15 @@ export type ProductQuery = {
     discontinued?: boolean;          // 단종 true
     groupBuyStatus?: "OPEN";         // 모집 중만
     originCountry?: string;                // 원산지 (예: 일본)
+    shippingRegion?: ShippingRegion; // 배송지 (REMOTE면 제주·도서산간 배송 가능만, DOMESTIC·생략은 전체)
     sortBy?: SortBy;                 // 생략하면 백엔드 기본값 최신순
     page?: number;                   // 0부터
 };
+
+// 상품 목록 배송지 필터 (백엔드 ShippingRegion enum)
+export type ShippingRegion = "DOMESTIC" | "REMOTE";
+// remoteAreaShippable === false 인 공동구매에 보여 줄 안내 (카드·상품 상세·공동구매 상세 공통)
+export const REMOTE_AREA_UNAVAILABLE_TEXT = "제주·도서산간 배송 불가";
 
 export const PAGE_SIZE = 12; // 백엔드 기본값
 
@@ -431,6 +439,7 @@ export type GroupBuyCreateRequest = {
     maxPerMember: number;      // 1 이상, floor(maxCount / targetCount) 이하
     startAt: string;           // "2026-12-10T00:00:00"
     endAt: string;             // 시작보다 뒤, 지금보다 뒤
+    remoteAreaShippable?: boolean; // 제주·도서산간 배송 가능 (생략하면 백엔드가 true로 저장)
 };
 
 // 1인당 최대 구매 수량의 상한 (백엔드 GroupBuy.maxAllowedPerMember와 같은 계산)
@@ -706,6 +715,7 @@ export function toCardProps(p: ProductSummary) {
         dDay: g.dDay,
         dDayText: ddayText(g),
         country: g.originCountry ?? undefined, // 카드(Image)의 원산지 prop 이름은 country
+        remoteUnavailable: g.remoteAreaShippable === false, // 제주·도서산간 배송 불가 안내
     };
 }
 
@@ -727,7 +737,7 @@ const mockProducts: ProductSummary[] = [
     {
         productId: 2, name: "행사 한정 피규어", categoryId: 2, categoryName: "피규어", itemCondition: "NEW", discontinued: false,
         thumbnailUrl: null, avgRating: 4.3, reviewCount: 5, createdAt: "2026-12-02T10:00:00",
-        groupBuy: { groupBuyId: 2, status: "OPEN", itemPrice: 125000, perPersonShippingFee: 11000, soloShippingFee: 42000, savedShippingFee: 31000, savingRate: 74, participantCount: 9, targetCount: 30, endAt: "2026-12-20T23:59:59", achievementRate: 30, remainingQuantity: 21, maxPerMember: 3, dDay: 12, originCountry: "미국",
+        groupBuy: { groupBuyId: 2, status: "OPEN", itemPrice: 125000, perPersonShippingFee: 11000, soloShippingFee: 42000, savedShippingFee: 31000, savingRate: 74, participantCount: 9, targetCount: 30, endAt: "2026-12-20T23:59:59", achievementRate: 30, remainingQuantity: 21, maxPerMember: 3, dDay: 12, originCountry: "미국", remoteAreaShippable: false,
             shippingFeeTiers: [{ minParticipants: 1, maxParticipants: 9, shippingFee: 14000 }, { minParticipants: 10, maxParticipants: 19, shippingFee: 11000 }, { minParticipants: 20, maxParticipants: null, shippingFee: 8000 }], nextTierParticipantsNeeded: 1, nextTierShippingFee: 11000, finalShippingFee: null },
     },
     {
@@ -767,7 +777,8 @@ async function mockFetchProducts(q: ProductQuery): Promise<Page<ProductSummary>>
             (!q.itemCondition || p.itemCondition === q.itemCondition) &&
             (q.discontinued === undefined || p.discontinued === q.discontinued) &&
             (!q.groupBuyStatus || p.groupBuy?.status === q.groupBuyStatus) &&
-            (!q.originCountry || p.groupBuy?.originCountry === q.originCountry)
+            (!q.originCountry || p.groupBuy?.originCountry === q.originCountry) &&
+            (q.shippingRegion !== "REMOTE" || (!!p.groupBuy && p.groupBuy.remoteAreaShippable !== false))
         )
         .sort(mockSorts[q.sortBy ?? "LATEST"]);
 
@@ -865,6 +876,7 @@ async function mockFetchGroupBuyDetail(groupBuyId: number): Promise<GroupBuyDeta
         shippingStatus: g.shippingStatus ?? "NONE",
         deliveredAt: g.deliveredAt ?? null,
         createdAt: startAt,
+        remoteAreaShippable: g.remoteAreaShippable !== false,
     };
 }
 
@@ -979,6 +991,7 @@ async function mockCreateGroupBuy(body: GroupBuyCreateRequest): Promise<number> 
         participantCount: 0, targetCount: body.targetCount, endAt: body.endAt, achievementRate: 0,
         remainingQuantity: body.maxCount, maxPerMember: body.maxPerMember,
         dDay: Math.ceil((new Date(body.endAt).getTime() - Date.now()) / 86400000), originCountry: body.originCountry,
+        remoteAreaShippable: body.remoteAreaShippable ?? true,
         shippingFeeTiers: [
             { minParticipants: 1, maxParticipants: 9, shippingFee: body.shippingFeeTier1 },
             { minParticipants: 10, maxParticipants: 19, shippingFee: body.shippingFeeTier2 },
