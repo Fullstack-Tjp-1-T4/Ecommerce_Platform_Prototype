@@ -18,7 +18,6 @@ import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductImageRepository;
 import com.shop.domain.product.repository.ProductRepository;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -27,6 +26,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -366,22 +366,30 @@ class ProductImageUploadIntegrationTest {
         return httpUpload(token, filename, bytes, 1);
     }
 
-    /** 같은 파일을 count장 담아 보낸다 */
+    /**
+     * 같은 파일을 count장 담아 보낸다.
+     * 본문을 한 배열로 모으지 않고 조각(구분자·파일 바이트)을 이어 붙여 차례로 흘려보낸다.
+     * 예전처럼 ByteArrayOutputStream에 5MB × 10장(약 50MB)을 모으면 배열을 늘릴 때마다 복사하고 toByteArray()로 한 번 더 복사해
+     * 테스트 JVM 기본 최대 힙(512MB)에서 OutOfMemoryError가 났다. 이제 파일 바이트 배열 하나를 count번 다시 쓰므로 추가 메모리가 거의 없다.
+     * 조각마다 길이를 알기 때문에 concat 전체 길이도 정해져 Content-Length가 그대로 붙는다 (chunked 아님).
+     */
     private HttpResponse<String> httpUpload(String token, String filename, byte[] bytes, int count) throws Exception {
         String boundary = "----image-upload-test";
-        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        String partHeader = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"files\"; filename=\"" + filename
+                + "\"\r\nContent-Type: image/jpeg\r\n\r\n";
+        List<HttpRequest.BodyPublisher> parts = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"files\"; filename=\"" + filename
-                    + "\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-            body.write(bytes);
-            body.write("\r\n".getBytes(StandardCharsets.UTF_8));
+            parts.add(HttpRequest.BodyPublishers.ofString(partHeader, StandardCharsets.UTF_8));
+            parts.add(HttpRequest.BodyPublishers.ofByteArray(bytes));
+            parts.add(HttpRequest.BodyPublishers.ofString("\r\n", StandardCharsets.UTF_8));
         }
-        body.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        parts.add(HttpRequest.BodyPublishers.ofString("--" + boundary + "--\r\n", StandardCharsets.UTF_8));
+        HttpRequest.BodyPublisher body = HttpRequest.BodyPublishers.concat(parts.toArray(HttpRequest.BodyPublisher[]::new));
         HttpRequest request = HttpRequest.newBuilder(
                         URI.create("http://localhost:" + port + "/api/admin/products/" + product.getId() + "/images"))
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
+                .POST(body)
                 .build();
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
