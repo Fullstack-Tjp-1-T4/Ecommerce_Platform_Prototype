@@ -61,8 +61,11 @@ export const ERROR_CODE = {
     UNSUPPORTED_IMAGE_TYPE: "PRODUCT_002",         // 400 지원하지 않는 이미지 형식 (jpg·jpeg·png·webp만)
     IMAGE_SIZE_EXCEEDED: "PRODUCT_003",            // 400 이미지 크기 초과 (장당 5MB)
     PRODUCT_IMAGE_NOT_FOUND: "PRODUCT_004",        // 404 상품 이미지 없음 (없는 imageId이거나 다른 상품의 이미지)
+    PRODUCT_IMAGE_ORDER_DUPLICATED: "PRODUCT_005", // 400 사진 순서에 같은 imageId가 두 번 들어 있음
+    PRODUCT_IMAGE_ORDER_MISMATCH: "PRODUCT_006",   // 409 사진 순서에 빠진 사진이 있음 (그 사이 다른 관리자가 사진을 추가함)
     REVIEW_NOT_FOUND: "REVIEW_001",                // 404 리뷰 없음 (이미 삭제됨)
     NOT_REVIEW_WRITER: "REVIEW_004",               // 403 본인 리뷰만 수정·삭제 가능
+    REVIEW_IMAGE_NOT_FOUND: "REVIEW_005",          // 404 리뷰 사진 없음 (없는 imageId이거나 다른 리뷰의 사진)
     MEMBER_NOT_FOUND: "MEMBER_002",                // 404 회원 없음 (탈퇴 회원 포함)
     NICKNAME_DUPLICATED: "MEMBER_003",             // 409 이미 사용 중인 닉네임
     PASSWORD_MISMATCH: "MEMBER_004",               // 400 현재 비밀번호 불일치
@@ -107,6 +110,7 @@ const ERROR_MESSAGES: Record<string, string> = {
     [ERROR_CODE.IMAGE_SIZE_EXCEEDED]: "사진은 장당 5MB까지 올릴 수 있어요.",
     [ERROR_CODE.REVIEW_NOT_FOUND]: "이미 삭제된 리뷰예요.",
     [ERROR_CODE.NOT_REVIEW_WRITER]: "본인이 쓴 리뷰만 수정·삭제할 수 있어요.",
+    [ERROR_CODE.REVIEW_IMAGE_NOT_FOUND]: "이미 삭제된 사진이에요.",
     [ERROR_CODE.MEMBER_NOT_FOUND]: "회원 정보를 찾을 수 없어요. 다시 로그인해 주세요.",
     [ERROR_CODE.NICKNAME_DUPLICATED]: "이미 사용 중인 닉네임이에요.",
     [ERROR_CODE.PASSWORD_MISMATCH]: "현재 비밀번호가 일치하지 않아요.",
@@ -382,9 +386,9 @@ export async function apiGet<T>(path: string, params: QueryParams = {}, signal?:
     return body.data as T;
 }
 
-// POST·PATCH·DELETE 요청 (JSON 본문, 로그인 토큰이 있으면 같이 보냄). 응답 처리는 apiGet과 같음
+// POST·PUT·PATCH·DELETE 요청 (JSON 본문, 로그인 토큰이 있으면 같이 보냄). 응답 처리는 apiGet과 같음
 // 성공은 200/201 모두 res.ok 로 처리
-async function apiSend<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function apiSend<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     const res = await fetchWithAuth(path, {
         method,
         headers: body !== undefined ? { "Content-Type": "application/json" } : {},
@@ -409,6 +413,7 @@ export async function apiPostForm<T>(path: string, form: FormData, signal?: Abor
 }
 
 export const apiPost =<T>(path: string, body: unknown, signal?: AbortSignal) => apiSend<T>("POST", path, body, signal);
+export const apiPut = <T>(path: string, body: unknown, signal?: AbortSignal) => apiSend<T>("PUT", path, body, signal);
 export const apiPatch = <T>(path: string, body: unknown, signal?: AbortSignal) => apiSend<T>("PATCH", path, body, signal);
 // body: 회원 탈퇴처럼 DELETE에 JSON 본문이 필요할 때 (fetch는 DELETE에도 body를 그대로 보냄)
 export const apiDelete = <T>(path: string, body?: unknown, signal?: AbortSignal) => apiSend<T>("DELETE", path, body, signal);

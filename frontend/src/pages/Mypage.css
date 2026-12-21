@@ -542,6 +542,98 @@
   color: #b42318;
 }
 
+/* 내 리뷰 사진 (보기·수정) */
+.my-review-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.my-review-photo-label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.my-review-photo-label span {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #8a86a0;
+}
+
+.my-review-photo {
+  position: relative;
+  width: 64px;
+  height: 64px;
+}
+
+.my-review-photo-img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #DCE6F0;
+}
+
+.my-review-photo-img.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6F9ACB;
+  background-color: #f8fbfe;
+}
+
+/* 지울 사진으로 표시됨 (저장 전) */
+.my-review-photo.removed .my-review-photo-img {
+  opacity: 0.35;
+}
+
+.my-review-photo-x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: white;
+  background-color: #1f1b2e;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.my-review-photo-x:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.my-review-photo-add {
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: #6b6880;
+  border: 1px dashed #9DBEDC;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.my-review-photo-add:hover {
+  border-color: #1E4C9A;
+}
+
+.my-review-photo-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #8a86a0;
+}
+
 /* 모바일: 작성한 리뷰 진입 버튼 */
 .m-review-link {
   display: flex;

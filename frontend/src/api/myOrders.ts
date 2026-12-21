@@ -83,13 +83,16 @@ export async function fetchMyOrderDetail(orderId: number, signal?: AbortSignal):
 // 주문마다 items가 들어 있어서 주문 상세·공동구매 상세를 따로 부르지 않음
 // 실패: 401 AUTH_002·003·005
 // 페이지는 주문 기준. 100건이 넘으면 hasNext가 false가 될 때까지 다음 페이지를 이어서 불러옴
-export async function fetchMyOrders(signal?: AbortSignal): Promise<OrderSummary[]> {
+// statuses: 주문 상태로 거르기 (?status=PAID,CONFIRMED). 대문자만 됨(소문자는 400 COMMON_001), 비우면 전체
+//   apiGet은 같은 키를 반복해서 붙일 수 없어 쉼표로 이어 보냄 (백엔드에서 status=A&status=B와 같은 결과)
+//   totalElements·hasNext도 거른 결과 기준
+export async function fetchMyOrders(signal?: AbortSignal, statuses: OrderStatus[] = []): Promise<OrderSummary[]> {
     const all: OrderSummary[] = [];
     for (let page = 0; ; page++) {
         const data = toPage(
             await apiGet<Page<OrderSummary> | OrderSummary[]>(
                 "/api/orders/me",
-                { page, size: MY_ORDER_PAGE_SIZE, sort: "id,desc" },
+                { page, size: MY_ORDER_PAGE_SIZE, sort: "id,desc", status: statuses.join(",") },
                 signal,
                 { auth: true }
             )
