@@ -15,6 +15,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
+import java.util.Collection;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -208,6 +209,17 @@ public class Product extends BaseTimeEntity {
     public void replaceThumbnailIfDeleted(String deletedImageUrl, String nextThumbnailUrl) {
         if (deletedImageUrl != null && deletedImageUrl.equals(this.thumbnailUrl)) {
             this.thumbnailUrl = nextThumbnailUrl;
+        }
+    }
+
+    /**
+     * 사진 순서를 바꾼 뒤 썸네일을 새 첫 사진으로 맞춘다.
+     * 썸네일이 비어 있거나 이 상품의 사진 중 하나일 때만 바꾸고,
+     * 사진 목록에 없는 주소(예: 수정 API로 넣은 외부 주소)면 관리자가 직접 정한 값이라 그대로 둔다
+     */
+    public void replaceThumbnailOnReorder(Collection<String> imageUrls, String firstImageUrl) {
+        if (this.thumbnailUrl == null || imageUrls.contains(this.thumbnailUrl)) {
+            this.thumbnailUrl = firstImageUrl;
         }
     }
 

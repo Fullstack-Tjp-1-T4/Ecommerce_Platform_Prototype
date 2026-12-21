@@ -2,6 +2,10 @@ import { Fragment } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import OrderItemImage from '../components/OrderItemImage';
 import type { PurchaseCompleteState } from './PaymentSuccess';
+import PcHeader from '../components/PcHeader';
+import { MobileHeader } from '../components/MobileLayout';
+import useIsMobile from '../hooks/useIsMobile';
+import './shop.css';
 import './PurchaseCompletePage.css';
 
 type PurchasedItem = {
@@ -33,6 +37,7 @@ const formatDate = (date: Date) => {
 };
 
 export default function PurchaseCompletePage({ items: itemsProp }: PurchaseCompletePageProps) {
+  const isMobile = useIsMobile(); // 메인과 같은 헤더 (PC/모바일)
   // 결제 승인(PaymentSuccess)이 끝나면 승인 결과와 결제한 상품을 들고 이리로 옴
   const location = useLocation();
   const paid = location.state as PurchaseCompleteState | null;
@@ -43,7 +48,8 @@ export default function PurchaseCompletePage({ items: itemsProp }: PurchaseCompl
     (paid ? paid.items.map((item) => ({ ...item, purchasedAt: new Date(paid.approvedAt) })) : sampleItems);
 
   return (
-    <div className="purchase-screen">
+    <div className="purchase-screen shop">
+      {isMobile ? <MobileHeader logo /> : <PcHeader showCategory={false} />}
       <main className="purchase-page">
         <h1 className="purchase-title">구매상품</h1>
 

@@ -1,5 +1,7 @@
 package com.shop.domain.member.controller;
 
+import com.shop.domain.member.dto.FindAccountRequest;
+import com.shop.domain.member.dto.FindAccountResponse;
 import com.shop.domain.member.dto.LoginRequest;
 import com.shop.domain.member.dto.ReissueRequest;
 import com.shop.domain.member.dto.SignupRequest;
@@ -8,6 +10,7 @@ import com.shop.domain.member.dto.SignupResponse;
 import com.shop.domain.member.dto.TokenResponse;
 import com.shop.domain.member.oauth.SocialAuthService;
 import com.shop.domain.member.service.AuthService;
+import com.shop.domain.member.service.FindAccountService;
 import com.shop.global.jwt.JwtProvider;
 import com.shop.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,6 +43,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final SocialAuthService socialAuthService;
+    private final FindAccountService findAccountService;
 
     @Operation(summary = "회원가입", description = "성공 시 201과 memberId를 반환합니다. 비밀번호는 영문·숫자 포함 8~20자입니다.")
     @SecurityRequirements
@@ -57,7 +61,7 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(authService.signup(request)));
     }
 
-    @Operation(summary = "로그인", description = "Access Token(30분)과 Refresh Token(14일)을 발급합니다.")
+    @Operation(summary = "로그인", description = "Access Token(15분)과 Refresh Token(로그인 상태 유지 안 함 30분 / rememberMe=true 7일)을 발급합니다.")
     @SecurityRequirements
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "로그인 성공"),
@@ -73,7 +77,7 @@ public class AuthController {
     })
     @PostMapping("/login")
     public ApiResponse<TokenResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
-        // X-Forwarded-For는 조작할 수 있어 쓰지 않는다. 프록시 뒤 배포 시 LoginAttemptService의 TODO 참고
+        // 운영은 forward-headers-strategy=native라 getRemoteAddr()가 실제 접속 IP (LoginAttemptService 참고)
         return ApiResponse.success(authService.login(request, httpRequest.getRemoteAddr()));
     }
 
@@ -101,6 +105,28 @@ public class AuthController {
     public ApiResponse<TokenResponse> socialLogin(@PathVariable String provider,
                                                   @Valid @RequestBody SocialLoginRequest request) {
         return ApiResponse.success(socialAuthService.login(provider, request));
+    }
+
+    @Operation(summary = "계정 찾기 (가입 방법 조회)",
+            description = "이메일로 가입한 계정의 가입 방법(LOCAL·GOOGLE·KAKAO)만 알려 줍니다. 이름·닉네임 등 다른 정보는 주지 않습니다. "
+                    + "같은 IP에서 첫 요청부터 10분 동안 10번까지 (막힌 요청은 세지 않음).")
+    @SecurityRequirements
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "가입된 계정 있음"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "COMMON_001 입력값 오류 (이메일 형식)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "MEMBER_002 가입된 계정 없음 (탈퇴 회원·카카오 임시 이메일도 같은 응답)",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
+                    description = "AUTH_013 요청이 너무 많음",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
+    @PostMapping("/find-account")
+    public ApiResponse<FindAccountResponse> findAccount(@Valid @RequestBody FindAccountRequest request,
+                                                        HttpServletRequest httpRequest) {
+        return ApiResponse.success(findAccountService.findAccount(request.email(), httpRequest.getRemoteAddr()));
     }
 
     @Operation(summary = "토큰 재발급",

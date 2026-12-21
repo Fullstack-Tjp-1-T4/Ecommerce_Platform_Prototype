@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -166,6 +168,23 @@ class SwaggerDocsTest {
     }
 
     @Test
+    @DisplayName("상품 이미지 순서 변경 API: PUT /images/order, 관리자 자물쇠, 400·404·409에 PRODUCT_005·001·004·006 설명")
+    void reorderImagesDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode operation = objectMapper.readTree(body)
+                .at("/paths/~1api~1admin~1products~1{productId}~1images~1order/put");
+
+        assertThat(operation.isMissingNode()).isFalse();
+        assertThat(operation.has("security")).as("전역 bearerAuth(자물쇠) 유지").isFalse();
+        assertThat(operation.at("/responses/400/description").asText()).contains("COMMON_001", "PRODUCT_005");
+        assertThat(operation.at("/responses/403/description").asText()).contains("AUTH_004");
+        assertThat(operation.at("/responses/404/description").asText()).contains("PRODUCT_001", "PRODUCT_004");
+        assertThat(operation.at("/responses/409/description").asText()).contains("PRODUCT_006");
+        assertThat(body).contains("ProductImageReorderRequest");
+    }
+
+    @Test
     @DisplayName("12. 내 리뷰 목록 API: GET /api/reviews/me, 로그인 자물쇠, page·size만 받고 sort 없음, 401·403 설명")
     void myReviewsDocs() throws Exception {
         String body = mockMvc.perform(get("/v3/api-docs"))
@@ -180,6 +199,33 @@ class SwaggerDocsTest {
         assertThat(operation.at("/responses/401/description").asText()).contains("AUTH_002", "AUTH_003", "AUTH_005");
         assertThat(operation.at("/responses/403/description").asText()).contains("AUTH_004");
         assertThat(body).contains("MyReviewResponse");
+    }
+
+    @Test
+    @DisplayName("내 주문 목록: status(선택, 여러 개, 주문 상태 enum) 파라미터와 size 최대 100·400 COMMON_001 설명")
+    void myOrdersStatusAndSizeDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode operation = objectMapper.readTree(body).at("/paths/~1api~1orders~1me/get");
+
+        JsonNode statusParam = null;
+        for (JsonNode parameter : operation.get("parameters")) {
+            if ("status".equals(parameter.get("name").asText())) {
+                statusParam = parameter;
+            }
+        }
+        assertThat(statusParam).as("status 파라미터").isNotNull();
+        assertThat(statusParam.get("in").asText()).isEqualTo("query");
+        assertThat(statusParam.path("required").asBoolean(false)).isFalse();
+        assertThat(statusParam.at("/schema/type").asText()).isEqualTo("array");
+        List<String> values = new ArrayList<>();
+        statusParam.at("/schema/items/enum").forEach(value -> values.add(value.asText()));
+        assertThat(values).containsExactly("PENDING", "PAID", "CONFIRMED", "CANCELED", "FAILED");
+        assertThat(statusParam.get("description").asText()).contains("여러 개", "안 넣으면 전체");
+        assertThat(operation.get("parameters").findValuesAsText("name")).contains("page", "size", "sort");
+        assertThat(operation.get("description").asText())
+                .contains("최대 100", "status=PAID&status=CONFIRMED", "totalElements", "400 COMMON_001");
+        assertThat(operation.at("/responses/400/description").asText()).contains("COMMON_001");
     }
 
     @Test
@@ -209,6 +255,50 @@ class SwaggerDocsTest {
         for (String schema : new String[] {"ReviewResponse", "MyReviewResponse"}) {
             assertThat(schemas.at("/" + schema + "/properties/savingAmount/description").asText())
                     .as(schema).contains("확정 배송비", "예상값", "null");
+        }
+    }
+
+    @Test
+    @DisplayName("20-1. 리뷰 사진 API: 업로드(multipart files)·삭제, 로그인 자물쇠, 5장·형식·REVIEW_004/005 설명")
+    void reviewImageApiDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode paths = objectMapper.readTree(body).at("/paths");
+
+        JsonNode upload = paths.at("/~1api~1reviews~1{reviewId}~1images/post");
+        assertThat(upload.isMissingNode()).isFalse();
+        assertThat(upload.has("security")).as("전역 bearerAuth(자물쇠) 유지").isFalse();
+        assertThat(upload.get("tags").get(0).asText()).isEqualTo("Review");
+        assertThat(upload.at("/requestBody/content/multipart~1form-data/schema/properties/files").isMissingNode())
+                .isFalse();
+        assertThat(upload.get("description").asText()).contains("5장", "jpg", "5MB", "POST /api/reviews");
+        assertThat(upload.at("/responses/400/description").asText()).contains("PRODUCT_002", "PRODUCT_003", "COMMON_001");
+        assertThat(upload.at("/responses/403/description").asText()).contains("REVIEW_004");
+        assertThat(upload.at("/responses/404/description").asText()).contains("REVIEW_001");
+
+        JsonNode delete = paths.at("/~1api~1reviews~1{reviewId}~1images~1{imageId}/delete");
+        assertThat(delete.isMissingNode()).isFalse();
+        assertThat(delete.has("security")).isFalse();
+        assertThat(delete.at("/responses/403/description").asText()).contains("REVIEW_004");
+        assertThat(delete.at("/responses/404/description").asText()).contains("REVIEW_001", "REVIEW_005");
+    }
+
+    @Test
+    @DisplayName("20-2. 리뷰 사진 필드: ReviewResponse·MyReviewResponse에 imageUrls·images 설명, ReviewImageResponse에 imageId·imageUrl·sortOrder")
+    void reviewImageFieldDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode schemas = objectMapper.readTree(body).at("/components/schemas");
+
+        for (String schema : new String[] {"ReviewResponse", "MyReviewResponse"}) {
+            assertThat(schemas.at("/" + schema + "/properties/imageUrls/description").asText())
+                    .as(schema).contains("빈 배열", "/uploads");
+            assertThat(schemas.at("/" + schema + "/properties/images/description").asText())
+                    .as(schema).contains("imageId");
+        }
+        JsonNode image = schemas.at("/ReviewImageResponse/properties");
+        for (String field : new String[] {"imageId", "imageUrl", "sortOrder"}) {
+            assertThat(image.has(field)).as(field).isTrue();
         }
     }
 }
