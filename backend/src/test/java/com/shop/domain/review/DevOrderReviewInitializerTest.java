@@ -8,8 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shop.domain.cart.repository.CartItemRepository;
+import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.repository.CategoryRepository;
 import com.shop.domain.groupbuy.entity.GroupBuy;
+import com.shop.domain.groupbuy.entity.ShippingFeeTiers;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.member.entity.Member;
@@ -18,6 +20,8 @@ import com.shop.domain.member.service.DevUserInitializer;
 import com.shop.domain.order.repository.OrderItemRepository;
 import com.shop.domain.order.repository.OrderRepository;
 import com.shop.domain.payment.repository.PaymentRepository;
+import com.shop.domain.product.entity.ItemCondition;
+import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
 import com.shop.domain.product.service.DevCatalogInitializer;
 import com.shop.domain.product.service.ProductImageService;
@@ -183,7 +187,7 @@ class DevOrderReviewInitializerTest {
     }
 
     @Test
-    @DisplayName("5. user1~3 중 하나라도 없거나, 주문이 이미 있으면 건너뛴다")
+    @DisplayName("5. user1~3 중 하나라도 없거나, 시연 주문이 이미 있으면 건너뛴다")
     void skip() {
         memberRepository.save(Member.createUser("user1@test.com", "encoded", "테스트회원", "테스트회원1", null));
         memberRepository.save(Member.createUser("user2@test.com", "encoded", "테스트회원", "테스트회원2", null));
@@ -196,6 +200,37 @@ class DevOrderReviewInitializerTest {
         transactionTemplate.executeWithoutResult(status -> orderReviewInitializer.seed());
         assertThat(orderRepository.count()).isEqualTo(5);
         assertThat(count("review")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("5-1. 다른 상품·카테고리·주문이 이미 있는 DB: 카탈로그 → 주문·리뷰가 이어서 생기고, 두 번 실행해도 중복 없음")
+    void seedsAlongsideOtherData() {
+        saveUsers();
+        Member user1 = memberRepository.findByEmail("user1@test.com").orElseThrow();
+        Category existing = categoryRepository.save(Category.create("피규어"));
+        Product other = productRepository.save(Product.create(existing, "[테스트] Gundam RX-78 한정판", "테스트 상품", null,
+                ItemCondition.NEW));
+        LocalDateTime now = LocalDateTime.now(clock);
+        GroupBuy otherGroupBuy = groupBuyRepository.save(GroupBuy.create(other, "일본", 45000, 50000, 20000,
+                ShippingFeeTiers.flat(5000), 10, 30, 3, now.minusDays(1), now.plusDays(7)));
+        // 시연이 아닌 주문 (주문 엔티티 Order는 위의 @Order 애너테이션과 이름이 같아 전체 이름으로 쓴다)
+        com.shop.domain.order.entity.Order otherOrder = com.shop.domain.order.entity.Order.create(user1,
+                "ORD20261201000000-0001", "테스트회원", "010-0000-0000", "서울");
+        otherOrder.addItem(otherGroupBuy, 1);
+        orderRepository.saveAndFlush(otherOrder);
+
+        seedAll();
+        seedAll();
+
+        assertThat(count("product")).isEqualTo(12);
+        assertThat(count("group_buy")).isEqualTo(11);
+        assertThat(orderRepository.count()).as("기존 1 + 시연 5").isEqualTo(6);
+        assertThat(jdbcTemplate.queryForObject("select count(*) from orders where order_number like 'ORD%-DEMO%'",
+                Long.class)).isEqualTo(5);
+        assertThat(count("payment")).isEqualTo(5);
+        assertThat(count("review")).isEqualTo(2);
+        assertThat(count("cart_item")).isEqualTo(2);
+        assertThat(orderRepository.findById(otherOrder.getId())).isPresent();
     }
 
     @Test

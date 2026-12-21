@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
  * ORDER_007(배송 단계, 12장 C31)·ORDER_008(진행 중 주문이 있어 탈퇴 불가)은 이번에 새로 붙인 (안)이다.
  * ORDER_009(결제 승인 때 인원 구간 배송비가 주문 때보다 올라감)는 인원 구간별 배송비로 추가한 (안)이다.
  * ORDER_010(개인통관고유부호 미입력)은 app.order.customs-code-required=true일 때만 나온다.
+ * ORDER_011·ORDER_012는 관리자 운송장 등록(2차)에서 추가한 (안)이다.
  */
 @Getter
 @RequiredArgsConstructor
@@ -27,7 +28,12 @@ public enum OrderErrorCode implements ErrorCode {
     ORDER_IN_PROGRESS(HttpStatus.CONFLICT, "ORDER_008", "진행 중인 주문(결제 완료 후 구매 확정 전)이 있어 탈퇴할 수 없습니다."),
     SHIPPING_FEE_CHANGED(HttpStatus.CONFLICT, "ORDER_009",
             "참여 인원이 바뀌어 배송비가 달라졌습니다. 다시 주문해 주세요."),
-    CUSTOMS_CODE_REQUIRED(HttpStatus.BAD_REQUEST, "ORDER_010", "개인통관고유부호를 입력해 주세요.");
+    CUSTOMS_CODE_REQUIRED(HttpStatus.BAD_REQUEST, "ORDER_010", "개인통관고유부호를 입력해 주세요."),
+    /** 운송장 등록·삭제: 목표 달성 + 배송 준비(READY) 이상인 공동구매의, 결제 완료·구매 확정 주문의 취소되지 않은 상품만 */
+    TRACKING_NOT_REGISTRABLE(HttpStatus.CONFLICT, "ORDER_011",
+            "운송장을 등록할 수 없는 상태입니다. (목표 달성·배송 준비 이후, 결제 완료·구매 확정 주문의 취소되지 않은 상품만)"),
+    /** 없는 주문 상품이거나 다른 공동구매의 주문 상품 (공동구매를 넘나들어 고치지 못하게 같은 404로 답한다) */
+    ORDER_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "ORDER_012", "주문 상품을 찾을 수 없습니다.");
 
     private final HttpStatus status;
     private final String code;

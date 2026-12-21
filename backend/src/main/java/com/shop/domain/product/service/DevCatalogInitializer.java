@@ -16,7 +16,10 @@ import com.shop.domain.product.support.ClassPathImageFile;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -30,7 +33,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 /**
  * dev 프로필 시연용 카테고리·상품·공동구매·장바구니 데이터 (백엔드B).
- * - category·product가 모두 비어 있을 때만 넣는다. 날짜는 서버 시작 시각 기준이라, 시연 직전에는 DB를 비우고 다시 실행한다.
+ * - 시연 상품이 아직 없을 때만 넣는다 (다른 상품·카테고리가 있어도 넣는다). 한 트랜잭션이라 전부 들어가거나 하나도 안 들어간다.
+ *   시연 상품 = 이름이 DEMO_PRODUCT_NAMES 중 하나이고 설명이 "{이름} (시연용 상품)"인 상품 (isDemoProduct).
+ * - 카테고리는 이름(앞뒤 공백 제거, 대소문자 무시)으로 찾아 있으면 그대로 쓰고, 없을 때만 만든다
+ *   (예: 외부 상품 자동 가져오기가 먼저 만든 "음반·미디어"). 카테고리 등록 API의 같은 이름 규칙(CATEGORY_002)과 같다.
+ * - 날짜는 서버 시작 시각 기준이라, 시연 직전에는 시연 데이터를 지우고 다시 실행한다.
  * - 회원 시드(DevUserInitializer, ApplicationRunner)가 끝난 뒤 실행되도록 ApplicationReadyEvent에서 돈다.
  *   주문·리뷰 시드(DevOrderReviewInitializer, @Order(2))보다 먼저 돈다 (@Order(1)).
  * - 참여 인원·판매 수량은 원래 결제 승인(백엔드C GroupBuyParticipationService)에서만 바뀌지만,
@@ -58,6 +65,22 @@ public class DevCatalogInitializer {
     public static final String DELIVERED_PRODUCT_NAME = "무쇠 주물 냄비";
     public static final String FAILED_PRODUCT_NAME = "구형 블루투스 스피커";
 
+    /** 시연 상품 설명 끝에 붙는 표시. 설명 = 상품명 + 이 값 */
+    public static final String DEMO_DESCRIPTION_SUFFIX = " (시연용 상품)";
+
+    /** 시연 상품 이름 11개 (seed()에서 만드는 순서대로) */
+    public static final List<String> DEMO_PRODUCT_NAMES = List.of(
+            "애니 캐릭터 한정 피규어", "레트로 휴대용 게임기", "한정판 러닝화", "빈티지 데님 재킷", "비건 선크림 세트",
+            SHIPPING_PRODUCT_NAME, DELIVERED_PRODUCT_NAME, "핸드드립 커피 세트", FAILED_PRODUCT_NAME,
+            "단종 한정 아크릴 스탠드", "스테인리스 텀블러");
+
+    /** 시연 카테고리 이름. 음반·미디어는 외부 상품(Discogs) 가져오기 시연용 빈 카테고리 */
+    static final String FIGURE = "피규어·굿즈";
+    static final String FASHION = "패션";
+    static final String BEAUTY = "뷰티";
+    static final String LIVING = "리빙·가전";
+    static final String MEDIA = "음반·미디어";
+
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final GroupBuyRepository groupBuyRepository;
@@ -75,20 +98,23 @@ public class DevCatalogInitializer {
         seed();
     }
 
-    /** 시연 데이터를 넣는다. 카테고리나 상품이 하나라도 있으면 건너뛴다. (트랜잭션 안에서 호출) */
+    /** 시연 데이터를 넣는다. 시연 상품이 이미 있으면 건너뛴다. (트랜잭션 안에서 호출) */
     public void seed() {
-        if (categoryRepository.count() > 0 || productRepository.count() > 0) {
-            log.info("[DevCatalogInitializer] 카테고리·상품이 이미 있어 시연 데이터 생성을 건너뜁니다.");
+        if (hasDemoProducts()) {
+            log.info("[DevCatalogInitializer] 시연 상품이 이미 있어 시연 데이터 생성을 건너뜁니다.");
             return;
         }
         LocalDateTime now = LocalDateTime.now(clock);
 
-        Category figure = categoryRepository.save(Category.create("피규어·굿즈"));
-        Category fashion = categoryRepository.save(Category.create("패션"));
-        Category beauty = categoryRepository.save(Category.create("뷰티"));
-        Category living = categoryRepository.save(Category.create("리빙·가전"));
-        // 외부 상품(Discogs) 가져오기 시연용 빈 카테고리. 운영에서는 관리자 API(POST /api/admin/categories)로 만든다
-        categoryRepository.save(Category.create("음반·미디어"));
+        List<Category> existing = new ArrayList<>(categoryRepository.findAll());
+        int before = existing.size();
+        Category figure = findOrCreateCategory(existing, FIGURE);
+        Category fashion = findOrCreateCategory(existing, FASHION);
+        Category beauty = findOrCreateCategory(existing, BEAUTY);
+        Category living = findOrCreateCategory(existing, LIVING);
+        // 외부 상품(Discogs) 가져오기 시연용 카테고리. 자동 가져오기가 먼저 만들었으면 그대로 쓴다
+        findOrCreateCategory(existing, MEDIA);
+        int created = existing.size() - before;
 
         // 모집 중: 모집률 30%, D-10
         GroupBuy figureOpen = groupBuy(product(figure, "애니 캐릭터 한정 피규어", "figure", ItemCondition.NEW, false),
@@ -133,14 +159,43 @@ public class DevCatalogInitializer {
         product(living, "스테인리스 텀블러", "tumbler", ItemCondition.NEW, false);
 
         seedCart(figureOpen, coffeeOpen);
-        log.info("[DevCatalogInitializer] 시연용 카테고리 5개(음반·미디어 포함), 상품 11개(이미지 {}장씩), 공동구매 10건을 만들었습니다.",
-                IMAGE_ORDER.size());
+        log.info("[DevCatalogInitializer] 시연용 카테고리 5개(새로 {}개, 기존 {}개 재사용, 음반·미디어 포함), "
+                        + "상품 11개(이미지 {}장씩), 공동구매 10건을 만들었습니다.",
+                created, 5 - created, IMAGE_ORDER.size());
+    }
+
+    /**
+     * 시연 상품이 하나라도 있는지. 이름이 DEMO_PRODUCT_NAMES 중 하나이고 설명이 "{이름} (시연용 상품)"이어야 시연 상품이다
+     * (같은 이름의 일반 상품은 시연 상품이 아님). seed()가 한 트랜잭션이라 하나라도 있으면 전부 있다.
+     */
+    boolean hasDemoProducts() {
+        String placeholders = String.join(",", Collections.nCopies(DEMO_PRODUCT_NAMES.size(), "?"));
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "select name, description from product where name in (" + placeholders + ")",
+                DEMO_PRODUCT_NAMES.toArray());
+        return rows.stream().anyMatch(row -> isDemoProduct((String) row.get("name"), (String) row.get("description")));
+    }
+
+    public static boolean isDemoProduct(String name, String description) {
+        return name != null && DEMO_PRODUCT_NAMES.contains(name) && (name + DEMO_DESCRIPTION_SUFFIX).equals(description);
+    }
+
+    /** 이름(앞뒤 공백 제거, 대소문자 무시)이 같은 카테고리가 있으면 그것을, 없으면 만들어 existing에 더한다 */
+    private Category findOrCreateCategory(List<Category> existing, String name) {
+        return existing.stream()
+                .filter(category -> category.getName().strip().equalsIgnoreCase(name))
+                .findFirst()
+                .orElseGet(() -> {
+                    Category category = categoryRepository.save(Category.create(name));
+                    existing.add(category);
+                    return category;
+                });
     }
 
     /** 상품을 만들고 예시 이미지 3장을 IMAGE_ORDER 순서로 등록한다 (첫 장 ③ 사용 장면이 썸네일) */
     private Product product(Category category, String name, String imageKey, ItemCondition condition,
                             boolean discontinued) {
-        Product product = Product.create(category, name, name + " (시연용 상품)", null, condition);
+        Product product = Product.create(category, name, name + DEMO_DESCRIPTION_SUFFIX, null, condition);
         if (discontinued) {
             product.changeDiscontinued(true);
         }

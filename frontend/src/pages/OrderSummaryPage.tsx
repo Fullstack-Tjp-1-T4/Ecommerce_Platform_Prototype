@@ -229,7 +229,7 @@ export default function OrderSummaryPage() {
               </ul>
             </section>
 
-            {/* 오른쪽: 금액 요약 (주문서와 같은 이름, 총 결제 금액은 네이비 박스) */}
+            {/* 오른쪽: 금액 요약 (주문서와 같은 이름, 총 결제 금액은 #141413 박스) */}
             <dl className="order-price-box">
               <div className="order-row">
                 <dt>상품 금액 ({itemCount}개)</dt>

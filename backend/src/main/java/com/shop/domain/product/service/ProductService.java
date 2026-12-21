@@ -4,6 +4,7 @@ import com.shop.domain.category.entity.Category;
 import com.shop.domain.category.service.CategoryService;
 import com.shop.domain.groupbuy.repository.GroupBuyRepository;
 import com.shop.domain.product.dto.ProductCreateRequest;
+import com.shop.domain.product.dto.OriginCountryResponse;
 import com.shop.domain.product.dto.ProductDetailResponse;
 import com.shop.domain.product.dto.ProductGroupBuySummary;
 import com.shop.domain.product.dto.ProductListResponse;
@@ -21,6 +22,7 @@ import com.shop.global.response.PageResponse;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -57,6 +59,14 @@ public class ProductService {
     public Product findProductForUpdate(Long productId) {
         return productRepository.findByIdForUpdate(productId)
                 .orElseThrow(() -> new CustomException(ProductErrorCode.PRODUCT_NOT_FOUND));
+    }
+
+    /**
+     * 원산지 목록 (상품 목록 원산지 필터용). 상품의 대표 공동구매 원산지별 상품 수를 주고,
+     * 앞뒤 공백·대소문자만 다른 값은 합친다. 이름 가나다순. 상품 수는 ?country={name} 검색의 totalElements와 같다
+     */
+    public List<OriginCountryResponse> getOriginCountries() {
+        return OriginCountryMerger.merge(productRepository.countProductsByOriginCountry());
     }
 
     /**
