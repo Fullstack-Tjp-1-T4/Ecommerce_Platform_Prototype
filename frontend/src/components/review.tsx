@@ -3,6 +3,7 @@ import { Image as ImageIcon, X } from "lucide-react";
 import { MobileHeader } from "./MobileLayout";
 import useIsMobile from "../hooks/useIsMobile";
 import SafeImage from "./SafeImage";
+import { checkReviewImage, REVIEW_IMAGE_ACCEPT, REVIEW_IMAGE_MAX_COUNT } from "../api/reviews";
 
 export type ReviewTarget = {
   name: string;
@@ -29,13 +30,14 @@ type ReviewProps = {
 };
 
 const MAX_LENGTH = 500;
-const MAX_PHOTOS = 4;
+const MAX_PHOTOS = REVIEW_IMAGE_MAX_COUNT; // 백엔드 제한: 리뷰당 5장, jpg·png·webp, 장당 5MB
 
 export default function Review({ target, onCancel, onSubmit, submitting = false, errorMessage }: ReviewProps) {
   const isMobile = useIsMobile();
   const [rating, setRating] = useState(0);
   const [content, setContent] = useState("");
   const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
+  const [photoError, setPhotoError] = useState("");
 
   // 미리보기 URL은 화면을 떠날 때 정리 (등록 실패 시에도 미리보기가 유지되도록)
   const photosRef = useRef(photos);
@@ -56,9 +58,14 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
 
   const addPhotos = (files: FileList | null) => {
     if (!files) return;
-    const added = Array.from(files)
-      .slice(0, MAX_PHOTOS - photos.length)
-      .map((file) => ({ file, url: URL.createObjectURL(file) }));
+    // 형식·크기가 맞지 않는 사진은 빼고 이유를 보여 줌 (서버에 보내기 전에 거름)
+    const picked = Array.from(files);
+    const valid = picked.filter((f) => !checkReviewImage(f));
+    const room = MAX_PHOTOS - photos.length;
+    const reasons = picked.map(checkReviewImage).filter((m): m is string => !!m);
+    if (valid.length > room) reasons.push(`사진은 ${MAX_PHOTOS}장까지 올릴 수 있어요.`);
+    setPhotoError([...new Set(reasons)].join(" "));
+    const added = valid.slice(0, room).map((file) => ({ file, url: URL.createObjectURL(file) }));
     setPhotos((prev) => [...prev, ...added]);
   };
 
@@ -66,6 +73,7 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
   const removePhoto = (index: number) => {
     URL.revokeObjectURL(photos[index].url);
     setPhotos((prev) => prev.filter((_, i) => i !== index));
+    setPhotoError("");
   };
 
   const handleSubmit = () => {
@@ -119,8 +127,10 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
 
   const photoBox = (
     <div>
-      <p className="text-sm font-bold">사진 첨부 (선택)</p>
-      <div className="flex gap-2 mt-2">
+      <p className="text-sm font-bold">
+        사진 첨부 (선택) <span className="font-normal text-xs text-[#6b6880]">{photos.length} / {MAX_PHOTOS} · jpg·png·webp, 장당 5MB</span>
+      </p>
+      <div className="flex flex-wrap gap-2 mt-2">
         {photos.length < MAX_PHOTOS && (
           <label
             className={`${photoSize} rounded-lg border ${
@@ -130,7 +140,7 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
             +
             <input
               type="file"
-              accept="image/*"
+              accept={REVIEW_IMAGE_ACCEPT}
               multiple
               className="hidden"
               onChange={(e) => {
@@ -154,6 +164,11 @@ export default function Review({ target, onCancel, onSubmit, submitting = false,
           </div>
         ))}
       </div>
+      {photoError && (
+        <p role="alert" className="mt-1.5 text-xs text-[#b42318]">
+          {photoError}
+        </p>
+      )}
     </div>
   );
 

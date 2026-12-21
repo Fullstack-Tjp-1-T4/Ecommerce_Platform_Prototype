@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm, ApiError, ERROR_CODE, resolveImageUrl, USE_MOCK } from "./client";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm, apiPut, ApiError, ERROR_CODE, resolveImageUrl, USE_MOCK } from "./client";
 
 // ---------------- 타입 ----------------
 // ※ 응답 필드 이름은 Swagger(GET /api/products, GET /api/categories)를 보고 맞춰야 함
@@ -549,6 +549,33 @@ export function thumbnailAfterDelete(thumbnailUrl: string | null, deleted: Produ
     return first?.imageUrl ?? null;
 }
 
+// 상품 사진 순서 변경: PUT /api/admin/products/{productId}/images/order (관리자), body { imageIds: [15, 12, 13] }
+// 이 상품의 사진 imageId 전체를 원하는 순서대로 보냄 → 200, data = 새 순서의 사진 목록 (sortOrder가 1부터 다시 매겨짐)
+// 썸네일이 비었거나 이 상품의 사진 중 하나였으면 새 첫 사진이 썸네일이 됨 (외부 주소 썸네일은 그대로) → thumbnailAfterReorder
+// 400 COMMON_001 빈 목록·null 포함 · PRODUCT_005 같은 imageId 중복 / 403 AUTH_004 관리자만
+// 404 PRODUCT_001 상품 없음 · PRODUCT_004 없는 사진(그 사이 삭제됨) / 409 PRODUCT_006 빠진 사진 있음(그 사이 추가됨)
+export async function reorderProductImages(
+    productId: number,
+    imageIds: number[],
+    current: ProductImage[],
+    signal?: AbortSignal
+): Promise<ProductImage[]> {
+    if (USE_MOCK) {
+        return imageIds
+            .map((id) => current.find((img) => img.imageId === id))
+            .filter((img): img is ProductImage => !!img)
+            .map((img, i) => ({ ...img, sortOrder: i + 1 }));
+    }
+    return apiPut<ProductImage[]>(`${productImagesPath(productId)}/order`, { imageIds }, signal);
+}
+
+// 순서를 바꾼 뒤의 썸네일 (백엔드 Product.replaceThumbnailOnReorder와 같은 규칙)
+// 썸네일이 null이거나 바꾸기 전 사진 중 하나였으면 새 첫 사진, 아니면(수정 API로 넣은 외부 주소) 그대로
+export function thumbnailAfterReorder(thumbnailUrl: string | null, before: ProductImage[], after: ProductImage[]): string | null {
+    if (thumbnailUrl !== null && !before.some((img) => img.imageUrl === thumbnailUrl)) return thumbnailUrl;
+    return after[0]?.imageUrl ?? thumbnailUrl;
+}
+
 
 // ---------------- 상품 수정 (관리자) ----------------
 // ※ 경로는 Swagger를 보고 맞춰야 함 (등록 경로 뒤에 /{productId}를 붙인 PATCH로 가정)
@@ -581,6 +608,8 @@ export const PRODUCT_UPDATE_ERRORS: Record<string, string> = {
     [ERROR_CODE.PRODUCT_NOT_FOUND]: "존재하지 않는 상품이에요. 이미 삭제됐을 수 있어요.",
     [ERROR_CODE.CATEGORY_NOT_FOUND]: "존재하지 않는 카테고리예요. 카테고리를 다시 선택해 주세요.",
     [ERROR_CODE.PRODUCT_IMAGE_NOT_FOUND]: "이미 삭제됐거나 이 상품의 사진이 아니에요. 화면을 새로 고쳐 주세요.",
+    [ERROR_CODE.PRODUCT_IMAGE_ORDER_DUPLICATED]: "같은 사진이 두 번 들어 있어요.",
+    [ERROR_CODE.PRODUCT_IMAGE_ORDER_MISMATCH]: "다른 관리자가 사진을 바꿨어요. 화면을 새로 고쳐 주세요.",
 };
 
 // ---------------- 상품 상세 ----------------
