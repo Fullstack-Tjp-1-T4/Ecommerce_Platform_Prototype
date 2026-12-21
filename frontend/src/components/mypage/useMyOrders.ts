@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { isAbortError, resolveImageUrl } from "../../api/client";
 import { confirmPurchase, fetchMyOrders, type OrderItem } from "../../api/myOrders";
 import { isGoalReachedOpen, type GroupBuyStatus } from "../../api/products";
-import { fetchMyReviews, formatDate, MOCK_MY_REVIEWS, type MyReview } from "../../api/reviews";
+import { fetchMyReviews, formatDate, MOCK_MY_REVIEWS, type MyReview, type ReviewImage } from "../../api/reviews";
 
 // 마이페이지 참여 내역 + 내 리뷰 상태 (참여 내역·리뷰 목록·리뷰 작성이 같이 씀)
 // 참여 내역: GET /api/orders/me?size=100 한 번 (주문마다 items에 주문 상품·공동구매 정보·절감액이 들어 있음)
@@ -21,7 +21,8 @@ export type OrderStatus = "참여중" | "구매확정";
 export type Stage = "참여중" | "모집중" | "목표달성" | "공구 성사" | "배송중" | "배송완료";
 
 // 내가 쓴 리뷰 (reviewId: 수정 PATCH·삭제 DELETE /api/reviews/{reviewId}에 씀)
-export type MyOrderReview = { reviewId: number; rating: number; content: string; writtenAt: string };
+// images: 리뷰 사진 (imageId는 사진 삭제 DELETE /api/reviews/{reviewId}/images/{imageId}에 씀)
+export type MyOrderReview = { reviewId: number; rating: number; content: string; writtenAt: string; images: ReviewImage[] };
 
 // 참여 내역 한 줄 = 주문 상품 1개
 // 리뷰는 구매 확정(CONFIRMED) 주문만 쓸 수 있음 (아니면 백엔드 400 REVIEW_003)
@@ -90,11 +91,12 @@ const initialOrders: MyOrder[] = [
 // 참여 내역에 보이는 주문: 결제 완료(PAID) · 구매 확정(CONFIRMED)만 (결제 대기·실패·취소는 참여가 아님)
 const VISIBLE_ORDER_STATUSES: OrderApiStatus[] = ["PAID", "CONFIRMED"];
 
-// 실제 주문 → 참여 내역 한 줄씩 (주문 상품 1개 = 1줄, 취소된 상품은 뺌). GET /api/orders/me 한 번으로 끝남
+// 실제 주문 → 참여 내역 한 줄씩 (주문 상품 1개 = 1줄, 취소된 상품은 뺌)
+// GET /api/orders/me?status=PAID,CONFIRMED&size=100 → 서버가 상태를 걸러 주므로 화면에서 다시 거르지 않음 (100건 넘으면 다음 페이지까지)
 // 절감액은 서버 savingAmount 그대로 씀 (직접 계산하면 배송비 차액 환불 전엔 실제보다 작게 나옴)
 // 공동구매 실제 배송비 = 개별 배송비 - 절감액 → 리뷰 작성 화면의 "개별 - 실제 = 절감액"이 항상 맞음
 async function loadRealOrders(signal: AbortSignal): Promise<MyOrder[]> {
-  const orders = (await fetchMyOrders(signal)).filter((o) => VISIBLE_ORDER_STATUSES.includes(o.status));
+  const orders = await fetchMyOrders(signal, VISIBLE_ORDER_STATUSES);
   return orders.flatMap((order) => {
     const activeItems = (order.items ?? []).filter((item) => item.status === "ORDERED");
     const confirmable =
@@ -136,7 +138,7 @@ function applyReviews(orders: MyOrder[], reviews: MyReview[]): MyOrder[] {
   return orders.map((o) => {
     const r = reviews.find((m) => m.orderItemId === o.id);
     return r
-      ? { ...o, reviewed: true, myReview: { reviewId: r.reviewId, rating: r.rating, content: r.content, writtenAt: r.createdAt } }
+      ? { ...o, reviewed: true, myReview: { reviewId: r.reviewId, rating: r.rating, content: r.content, writtenAt: r.createdAt, images: r.images ?? [] } }
       : { ...o, reviewed: false, myReview: undefined };
   });
 }
@@ -211,8 +213,12 @@ export function useMyOrders() {
     markReviewed: (id: number, myReview?: MyOrderReview) => update(id, (o) => ({ ...o, reviewed: true, myReview })),
     // 리뷰 삭제 → 다시 쓸 수 있음
     unmarkReviewed: (id: number) => update(id, (o) => ({ ...o, reviewed: false, myReview: undefined })),
-    // 리뷰 수정
-    changeReview: (id: number, req: { rating: number; content: string }) =>
-      update(id, (o) => (o.myReview ? { ...o, myReview: { ...o.myReview, ...req } } : o)),
+    // 리뷰 수정 (images: 사진을 지우거나 올렸으면 서버가 준 최신 목록)
+    changeReview: (id: number, req: { rating: number; content: string; images?: ReviewImage[] }) =>
+      update(id, (o) =>
+        o.myReview
+          ? { ...o, myReview: { ...o.myReview, rating: req.rating, content: req.content, images: req.images ?? o.myReview.images } }
+          : o
+      ),
   };
 }
