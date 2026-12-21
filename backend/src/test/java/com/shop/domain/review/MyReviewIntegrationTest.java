@@ -153,7 +153,11 @@ class MyReviewIntegrationTest {
         // 테스트용 주문 상품 번호(1001)는 실제 주문 상품이 없어 절감액은 null
         assertThat(item.has("savingAmount")).isTrue();
         assertThat(item.get("savingAmount").isNull()).isTrue();
-        assertThat(item.size()).isEqualTo(10);
+        // 리뷰 사진(imageUrls·images)이 추가되어 12개. 사진이 없으면 빈 배열
+        assertThat(item.get("imageUrls").isArray()).isTrue();
+        assertThat(item.get("imageUrls")).isEmpty();
+        assertThat(item.get("images")).isEmpty();
+        assertThat(item.size()).isEqualTo(12);
     }
 
     @Test
@@ -284,7 +288,7 @@ class MyReviewIntegrationTest {
     }
 
     @Test
-    @DisplayName("11. N+1 없음: 서로 다른 상품 리뷰 3개를 조회해도 SQL은 목록 1번 + 개수 1번 + 주문 상품(절감액) 1번, 상품 추가 조회 0번")
+    @DisplayName("11. N+1 없음: 서로 다른 상품 리뷰 3개를 조회해도 SQL은 목록 1번 + 개수 1번 + 주문 상품(절감액) 1번 + 리뷰 사진 1번, 상품 추가 조회 0번")
     void noNPlusOne() {
         for (int i = 1; i <= 3; i++) {
             review(me, product("상품" + i, "/uploads/products/" + i + ".jpg"), 1000L + i, 5, "리뷰" + i);
@@ -293,13 +297,13 @@ class MyReviewIntegrationTest {
         statistics.setStatisticsEnabled(true);
         statistics.clear();
 
-        // size=2라 다음 페이지가 있어 개수 쿼리도 나간다 (목록 1 + 개수 1 + 절감액용 주문 상품 일괄 조회 1)
+        // size=2라 다음 페이지가 있어 개수 쿼리도 나간다 (목록 1 + 개수 1 + 절감액용 주문 상품 일괄 조회 1 + 리뷰 사진 일괄 조회 1)
         PageResponse<MyReviewResponse> page = reviewService.getMyReviews(me.getId(), 0, 2);
 
         assertThat(page.content()).extracting(MyReviewResponse::productName).containsExactly("상품3", "상품2");
         assertThat(page.totalElements()).isEqualTo(3);
         assertThat(statistics.getEntityFetchCount()).as("LAZY 상품을 따로 불러온 횟수").isZero();
-        assertThat(statistics.getPrepareStatementCount()).as("실행한 SQL 수").isEqualTo(3);
+        assertThat(statistics.getPrepareStatementCount()).as("실행한 SQL 수").isEqualTo(4);
     }
 
     @Test
@@ -346,6 +350,7 @@ class MyReviewIntegrationTest {
 
     /** FK 순서대로 지운다 (다른 통합 테스트가 남긴 주문·리뷰도 함께) */
     private void cleanUp() {
+        jdbcTemplate.update("delete from review_image");
         jdbcTemplate.update("delete from review");
         jdbcTemplate.update("delete from payment_log");
         jdbcTemplate.update("delete from payment");

@@ -1,16 +1,24 @@
 package com.shop.domain.review.repository;
 
 import com.shop.domain.review.entity.Review;
+import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     boolean existsByOrderItemId(Long orderItemId);
+
+    /** 잠그고 조회 (리뷰 사진 업로드: 동시에 올려도 리뷰당 최대 장수를 넘지 않게 개수 확인 전에 잠근다) */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Review r where r.id = :reviewId")
+    Optional<Review> findByIdForUpdate(@Param("reviewId") Long reviewId);
 
     /** 상품별 리뷰 목록 (작성자 닉네임을 위해 회원을 함께 가져온다) */
     @Query(value = "select r from Review r join fetch r.member where r.product.id = :productId",
