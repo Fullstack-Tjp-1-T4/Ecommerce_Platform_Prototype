@@ -17,6 +17,8 @@ import com.shop.domain.groupbuy.support.TestClockConfig;
 import com.shop.domain.member.entity.Member;
 import com.shop.domain.member.repository.MemberRepository;
 import com.shop.domain.member.service.DevUserInitializer;
+import com.shop.domain.product.entity.ItemCondition;
+import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
 import com.shop.domain.product.service.DevCatalogInitializer;
 import com.shop.domain.product.service.ProductImageService;
@@ -30,6 +32,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +42,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Profiles;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
@@ -162,18 +166,72 @@ class DevCatalogInitializerTest {
     }
 
     @Test
-    @DisplayName("4. 두 번 실행해도 그대로, 카테고리가 이미 있으면 건너뜀")
-    void onlyWhenEmpty() {
+    @DisplayName("4. 두 번 실행해도 그대로: 카테고리 5·상품 11·이미지 33·공동구매 10·장바구니 2, 두 번째는 시연 상품이 있어 건너뜀")
+    void runTwice() {
+        saveUser1();
         seed();
         seed();
+        assertThat(count("category")).isEqualTo(5);
         assertThat(count("product")).isEqualTo(11);
+        assertThat(count("product_image")).isEqualTo(33);
         assertThat(count("group_buy")).isEqualTo(10);
+        assertThat(count("cart_item")).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForList("select name from category group by name having count(*) > 1",
+                String.class)).as("중복 카테고리 이름").isEmpty();
+    }
 
-        cleanUp();
-        categoryRepository.save(Category.create("기존 카테고리"));
+    @Test
+    @DisplayName("4-1. 다른 상품·카테고리가 이미 있는 DB (로컬 [테스트] 상품): 시연 데이터가 생기고 기존 데이터는 그대로")
+    void seedsAlongsideOtherProducts() {
+        Category existing = categoryRepository.save(Category.create("피규어"));
+        Product other = productRepository.save(Product.create(existing, "[테스트] Gundam RX-78 한정판", "테스트 상품", null,
+                ItemCondition.NEW));
+
         seed();
-        assertThat(count("category")).isEqualTo(1);
-        assertThat(count("product")).isZero();
+
+        assertThat(count("category")).isEqualTo(6);
+        assertThat(count("product")).isEqualTo(12);
+        assertThat(count("group_buy")).isEqualTo(10);
+        assertThat(jdbcTemplate.queryForList("select name from product where category_id = ?", String.class,
+                existing.getId())).containsExactly("[테스트] Gundam RX-78 한정판");
+        assertThat(productRepository.findById(other.getId()).orElseThrow().getDescription()).isEqualTo("테스트 상품");
+
+        seed();
+        assertThat(count("product")).as("두 번째는 건너뜀").isEqualTo(12);
+        assertThat(count("category")).isEqualTo(6);
+    }
+
+    @Test
+    @DisplayName("4-2. \"음반·미디어\"가 이미 있는 DB (외부 상품 자동 가져오기가 먼저 만든 경우): 그 카테고리를 재사용, 중복 없음")
+    void reusesExistingMediaCategory() {
+        Category media = categoryRepository.save(Category.create("음반·미디어"));
+        productRepository.save(Product.create(media, "City Pop LP", "자동 가져온 외부 상품", null, ItemCondition.NEW));
+
+        seed();
+
+        assertThat(count("category")).isEqualTo(5);
+        assertThat(jdbcTemplate.queryForList("select category_id from category where name = '음반·미디어'", Long.class))
+                .containsExactly(media.getId());
+        assertThat(jdbcTemplate.queryForList("select name from category group by name having count(*) > 1",
+                String.class)).isEmpty();
+        assertThat(count("product")).isEqualTo(12);
+        assertThat(count("group_buy")).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("4-3. 시연 상품과 이름만 같은 일반 상품(설명이 다름)은 시연 상품으로 보지 않는다")
+    void sameNameButNotDemo() {
+        Category living = categoryRepository.save(Category.create("리빙·가전"));
+        productRepository.save(Product.create(living, "스테인리스 텀블러", "직접 등록한 텀블러", null, ItemCondition.NEW));
+
+        seed();
+
+        assertThat(count("category")).as("리빙·가전 재사용").isEqualTo(5);
+        assertThat(count("product")).isEqualTo(12);
+        assertThat(jdbcTemplate.queryForObject("select count(*) from product where name = '스테인리스 텀블러'", Long.class))
+                .isEqualTo(2);
+        assertThat(DevCatalogInitializer.isDemoProduct("스테인리스 텀블러", "직접 등록한 텀블러")).isFalse();
+        assertThat(DevCatalogInitializer.isDemoProduct("스테인리스 텀블러", "스테인리스 텀블러 (시연용 상품)")).isTrue();
     }
 
     @Test
@@ -181,6 +239,20 @@ class DevCatalogInitializerTest {
     void profile() {
         assertThat(DevCatalogInitializer.class.getAnnotation(Profile.class).value())
                 .containsExactly(DevUserInitializer.class.getAnnotation(Profile.class).value());
+    }
+
+    @Test
+    @DisplayName("5-1. 운영(prod)에서는 실행되지 않음: dev만 켜졌을 때만 실행, prod·test가 같이 켜지면 실행 안 함")
+    void notInProd() {
+        String expression = DevCatalogInitializer.class.getAnnotation(Profile.class).value()[0];
+        Profiles profiles = Profiles.of(expression);
+
+        assertThat(profiles.matches(Set.of("dev")::contains)).isTrue();
+        assertThat(profiles.matches(Set.of("prod")::contains)).isFalse();
+        assertThat(profiles.matches(Set.of("dev", "prod")::contains)).isFalse();
+        assertThat(profiles.matches(Set.of("test")::contains)).isFalse();
+        assertThat(profiles.matches(Set.of("dev", "test")::contains)).isFalse();
+        assertThat(profiles.matches(Set.<String>of()::contains)).as("프로필 없음").isFalse();
     }
 
     @Test
