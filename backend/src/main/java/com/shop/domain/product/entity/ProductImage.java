@@ -56,4 +56,9 @@ public class ProductImage {
     public static ProductImage create(Product product, String imageUrl, int sortOrder) {
         return new ProductImage(product, imageUrl, sortOrder);
     }
+
+    /** 순서 번호를 바꾼다 (관리자 사진 순서 변경, 1부터) */
+    public void changeSortOrder(int sortOrder) {
+        this.sortOrder = sortOrder;
+    }
 }
