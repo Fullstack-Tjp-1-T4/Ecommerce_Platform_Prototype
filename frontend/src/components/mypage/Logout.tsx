@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { LogOut } from "lucide-react";
 import "./mypage-logout.css";
 import { logout } from "../../api/auth";
 
@@ -18,10 +19,16 @@ export default function Logout() {
 
   return (
     <div className="logout-screen">
-      <p className="logout-title">이 기기에서 로그아웃 합니다</p>
-      <button type="button" className="logout-btn" disabled={loggingOut} onClick={handleLogout}>
-        {loggingOut ? "로그아웃 중..." : "로그아웃"}
-      </button>
+      <div className="logout-card">
+        <span className="logout-icon" aria-hidden="true">
+          <LogOut size={24} />
+        </span>
+        <p className="logout-title">이 기기에서 로그아웃 합니다</p>
+        <p className="logout-desc">다시 이용하려면 로그인해 주세요.</p>
+        <button type="button" className="logout-btn" disabled={loggingOut} onClick={handleLogout}>
+          {loggingOut ? "로그아웃 중..." : "로그아웃"}
+        </button>
+      </div>
     </div>
   );
 }

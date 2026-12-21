@@ -14,6 +14,10 @@ import { removeFromCart, type CartItem } from './cartStorage';
 import { getCustomsCode } from './customsCodeMemory';
 import OrderItemImage from '../components/OrderItemImage';
 import type { PurchaseCompleteState } from './PaymentSuccess';
+import PcHeader from '../components/PcHeader';
+import { MobileHeader } from '../components/MobileLayout';
+import useIsMobile from '../hooks/useIsMobile';
+import './shop.css';
 import './OrderSummaryPage.css';
 
 // 주문 화면(/checkout)에서 넘어오는 값
@@ -38,6 +42,7 @@ const tossCardOption = (methodLabel: string) =>
 const formatPrice = (value: number) => `${value.toLocaleString('ko-KR')}원`;
 
 export default function OrderSummaryPage() {
+  const isMobile = useIsMobile(); // 메인과 같은 헤더 (PC/모바일)
   const navigate = useNavigate();
   const location = useLocation();
   const checkout = (location.state as CheckoutState | null) ?? {};
@@ -195,46 +200,52 @@ export default function OrderSummaryPage() {
   };
 
   return (
-    <div className="order-summary-screen">
+    <div className="order-summary-screen shop">
+      {isMobile ? <MobileHeader logo /> : <PcHeader showCategory={false} />}
       <main className="order-summary-main">
         <section className="order-card">
           <h1 className="order-title">주문 요약</h1>
 
           <div className="order-box">
-            {/* 왼쪽: 주문 상품 */}
-            <ul className="order-items">
-              {items.map((item) => (
-                <li key={item.id} className="order-item">
-                  <div className="order-item-image">
-                    <OrderItemImage src={item.image} name={item.name} />
-                  </div>
-                  <div className="order-item-info">
-                    <p className="order-item-name">{item.name}</p>
-                    <p className="order-item-detail">
-                      {item.quantity}개 {formatPrice(item.price * item.quantity)}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {/* 왼쪽: 주문 상품 (장바구니 목록처럼 연보라 머리글 + 상품 줄) */}
+            <section className="order-list" aria-labelledby="order-list-title">
+              <h2 id="order-list-title" className="order-list-header">
+                주문 상품 {itemCount}개
+              </h2>
+              <ul className="order-items">
+                {items.map((item) => (
+                  <li key={item.id} className="order-item">
+                    <div className="order-item-image">
+                      <OrderItemImage src={item.image} name={item.name} />
+                    </div>
+                    <div className="order-item-info">
+                      <p className="order-item-name">{item.name}</p>
+                      <p className="order-item-detail">
+                        {item.quantity}개 {formatPrice(item.price * item.quantity)}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
 
-            {/* 오른쪽: 금액 요약 */}
+            {/* 오른쪽: 금액 요약 (주문서와 같은 이름, 총 결제 금액은 네이비 박스) */}
             <dl className="order-price-box">
               <div className="order-row">
-                <dt>항목({itemCount})</dt>
+                <dt>상품 금액 ({itemCount}개)</dt>
                 <dd>{formatPrice(itemsPrice)}</dd>
               </div>
               <div className="order-row">
-                <dt>주문</dt>
-                <dd>{formatPrice(orderPrice)}</dd>
-              </div>
-              <div className="order-row">
-                <dt>기타</dt>
+                <dt>배송비</dt>
                 <dd>{formatPrice(extraPrice)}</dd>
               </div>
               <div className="order-row payment-row">
-                <dt>결제 수단-</dt>
+                <dt>결제 수단</dt>
                 <dd>{selectedPayment ?? ''}</dd>
+              </div>
+              <div className="order-row total-row">
+                <dt>총 결제 금액</dt>
+                <dd>{formatPrice(orderPrice)}</dd>
               </div>
             </dl>
           </div>

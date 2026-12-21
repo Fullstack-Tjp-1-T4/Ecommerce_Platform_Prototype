@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -180,6 +182,33 @@ class SwaggerDocsTest {
         assertThat(operation.at("/responses/401/description").asText()).contains("AUTH_002", "AUTH_003", "AUTH_005");
         assertThat(operation.at("/responses/403/description").asText()).contains("AUTH_004");
         assertThat(body).contains("MyReviewResponse");
+    }
+
+    @Test
+    @DisplayName("내 주문 목록: status(선택, 여러 개, 주문 상태 enum) 파라미터와 size 최대 100·400 COMMON_001 설명")
+    void myOrdersStatusAndSizeDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode operation = objectMapper.readTree(body).at("/paths/~1api~1orders~1me/get");
+
+        JsonNode statusParam = null;
+        for (JsonNode parameter : operation.get("parameters")) {
+            if ("status".equals(parameter.get("name").asText())) {
+                statusParam = parameter;
+            }
+        }
+        assertThat(statusParam).as("status 파라미터").isNotNull();
+        assertThat(statusParam.get("in").asText()).isEqualTo("query");
+        assertThat(statusParam.path("required").asBoolean(false)).isFalse();
+        assertThat(statusParam.at("/schema/type").asText()).isEqualTo("array");
+        List<String> values = new ArrayList<>();
+        statusParam.at("/schema/items/enum").forEach(value -> values.add(value.asText()));
+        assertThat(values).containsExactly("PENDING", "PAID", "CONFIRMED", "CANCELED", "FAILED");
+        assertThat(statusParam.get("description").asText()).contains("여러 개", "안 넣으면 전체");
+        assertThat(operation.get("parameters").findValuesAsText("name")).contains("page", "size", "sort");
+        assertThat(operation.get("description").asText())
+                .contains("최대 100", "status=PAID&status=CONFIRMED", "totalElements", "400 COMMON_001");
+        assertThat(operation.at("/responses/400/description").asText()).contains("COMMON_001");
     }
 
     @Test

@@ -23,6 +23,22 @@ public class RedisLoginAttemptStore implements LoginAttemptStore {
         return count == null ? 1 : count.intValue();
     }
 
+    /** INCR 후 첫 요청이면 만료 설정. INCR과 EXPIRE 사이에 멈춰 만료 없는 키가 남았으면(-1) 그때 다시 설정한다 (영원히 막히지 않게) */
+    @Override
+    public int incrementWithinWindow(String key, Duration window) {
+        String redisKey = PREFIX + key;
+        Long count = redisTemplate.opsForValue().increment(redisKey);
+        if (count == null || count == 1L) {
+            redisTemplate.expire(redisKey, window);
+        } else {
+            Long ttl = redisTemplate.getExpire(redisKey);
+            if (ttl != null && ttl == -1L) {
+                redisTemplate.expire(redisKey, window);
+            }
+        }
+        return count == null ? 1 : count.intValue();
+    }
+
     @Override
     public int getFailureCount(String key) {
         String value = redisTemplate.opsForValue().get(PREFIX + key);

@@ -68,6 +68,11 @@ app:
     access-token-validity: ${JWT_ACCESS_TOKEN_VALIDITY:15m}
     refresh-token-validity: ${JWT_REFRESH_TOKEN_VALIDITY:30m}
     refresh-token-remember-validity: ${JWT_REFRESH_TOKEN_REMEMBER_VALIDITY:7d}
+  find-account:
+    # 계정 찾기(가입 방법 조회): 같은 클라이언트 IP에서 첫 요청부터 window 동안 max-requests번까지 (넘으면 AUTH_013, 429)
+    # 막힌 요청은 횟수에 넣지 않는다. 다른 사람 이메일의 가입 여부를 계속 알아보지 못하게
+    max-requests: 10
+    window: 10m
   login-attempt:
     # 같은 이메일+클라이언트 IP로 max-failures번 연속 실패하면 lock-duration 동안 로그인 차단 (AUTH_006, 429)
     max-failures: 5

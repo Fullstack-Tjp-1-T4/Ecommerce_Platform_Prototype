@@ -1,13 +1,20 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import AddressSearchDialog, { type SelectedAddress } from '../components/AddressSearchDialog';
 import OrderItemImage from '../components/OrderItemImage';
-import { readCart } from './cartStorage';
+import { loginPath } from '../api/auth';
+import { fetchCart } from '../api/cart';
+import { getErrorMessage, isAbortError, isLoginRequiredError } from '../api/client';
+import { readCart, type CartItem } from './cartStorage';
 import { CUSTOMS_CODE_REQUIRED, isValidCustomsCode, keepCustomsCode, normalizeCustomsCode } from './customsCodeMemory';
+import PcHeader from '../components/PcHeader';
+import { MobileHeader } from '../components/MobileLayout';
+import useIsMobile from '../hooks/useIsMobile';
+import './shop.css';
 import './CheckoutPage.css';
 
-type PaymentMethod = '토스 페이' | '카드2';
+type PaymentMethod = '토스 페이' | '다른 카드로 결제';
 
 type OrderForm = {
   name: string;
@@ -22,7 +29,7 @@ type OrderForm = {
   customsCode: string; // 개인통관고유부호 (저장하지 않음)
 };
 
-const PAYMENT_METHODS: PaymentMethod[] = ['토스 페이', '카드2'];
+const PAYMENT_METHODS: PaymentMethod[] = ['토스 페이', '다른 카드로 결제'];
 
 const formatPrice = (value: number) => `${value.toLocaleString('ko-KR')}원`;
 
@@ -40,6 +47,7 @@ const emptyForm: OrderForm = {
 };
 
 export default function CheckoutPage() {
+  const isMobile = useIsMobile(); // 메인과 같은 헤더 (PC/모바일)
   const navigate = useNavigate();
   const [form, setForm] = useState<OrderForm>(emptyForm);
   const [payment, setPayment] = useState<PaymentMethod | null>(null);
@@ -60,11 +68,34 @@ export default function CheckoutPage() {
   }
   const showCustomsCodeError = customsCodeChecked && customsCodeError !== '';
 
-  // 주문할 상품: 공동구매 상세에서 왔으면(?groupBuyId=) 그 상품만, 장바구니에서 왔으면 담긴 상품 모두
+  // 주문할 상품: 공동구매 상세에서 왔으면(?groupBuyId=) 그 상품만,
+  // 장바구니에서 왔으면 서버 장바구니에서 지금 주문할 수 있는 상품 모두
   const [params] = useSearchParams();
   const groupBuyId = params.get('groupBuyId');
-  const [cart] = useState(readCart);
-  const items = groupBuyId ? cart.filter((item) => item.id === Number(groupBuyId)) : cart;
+  const [items, setItems] = useState<CartItem[]>(() =>
+    groupBuyId ? readCart().filter((item) => item.id === Number(groupBuyId)) : [],
+  );
+  const [cartStatus, setCartStatus] = useState<'loading' | 'ok' | 'error'>(groupBuyId ? 'ok' : 'loading');
+
+  useEffect(() => {
+    if (groupBuyId) return;
+    const controller = new AbortController();
+    fetchCart(controller.signal)
+      .then((cart) => {
+        setItems(cart.filter((item) => item.orderable));
+        setCartStatus('ok');
+      })
+      .catch((err: unknown) => {
+        if (isAbortError(err)) return;
+        if (isLoginRequiredError(err)) {
+          navigate(loginPath('/checkout'), { replace: true });
+          return;
+        }
+        setError(getErrorMessage(err));
+        setCartStatus('error');
+      });
+    return () => controller.abort();
+  }, [groupBuyId, navigate]);
 
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const itemsPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -140,7 +171,8 @@ export default function CheckoutPage() {
   };
 
   return (
-    <div className="checkout-screen">
+    <div className="checkout-screen shop">
+      {isMobile ? <MobileHeader logo /> : <PcHeader showCategory={false} />}
       <main className="checkout-page">
         <h1 className="checkout-title">주문·결제</h1>
 
@@ -312,6 +344,18 @@ export default function CheckoutPage() {
                   >
                     부호가 없으신가요? 관세청에서 발급받기
                   </a>
+                  {/* 면세 한도 안내: 통관은 받는 분 이름으로 하므로 한도도 사람별로 적용 */}
+                  <div className="customs-duty-notice">
+                    <p className="customs-duty-title">면세 한도 안내</p>
+                    <ul>
+                      <li>해외 상품은 받는 분 이름으로 통관되며, 면세 한도도 받는 분 기준으로 적용돼요.</li>
+                      <li>
+                        물품 가격이 면세 한도(일반적으로 150달러, 미국에서 오는 일반 물품은 200달러)를 넘으면
+                        관세·부가세가 붙을 수 있고, 받는 분이 직접 내야 해요.
+                      </li>
+                      <li>같은 날 들어오는 다른 해외 구매 물품과 합쳐서 계산될 수 있어요.</li>
+                    </ul>
+                  </div>
                 </div>
               </div>
             </section>
@@ -358,7 +402,13 @@ export default function CheckoutPage() {
                 ))}
               </ul>
             ) : (
-              <p className="summary-empty">주문할 상품이 없어요.</p>
+              <p className="summary-empty">
+                {cartStatus === 'loading'
+                  ? '장바구니를 불러오고 있어요...'
+                  : cartStatus === 'error'
+                    ? '장바구니를 불러오지 못했어요.'
+                    : '주문할 상품이 없어요.'}
+              </p>
             )}
 
             <dl className="summary-rows">
@@ -382,7 +432,7 @@ export default function CheckoutPage() {
               </p>
             )}
 
-            <button type="button" className="next-btn" onClick={handleNext}>
+            <button type="button" className="next-btn" onClick={handleNext} disabled={cartStatus !== 'ok'}>
               다음
             </button>
           </aside>

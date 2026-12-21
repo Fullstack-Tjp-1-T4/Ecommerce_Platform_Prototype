@@ -16,4 +16,11 @@ public interface LoginAttemptStore {
     int getFailureCount(String key);
 
     void reset(String key);
+
+    /**
+     * 고정 기간 요청 횟수: 1 늘린 뒤 현재 횟수를 돌려준다. 기간은 그 키의 <b>첫</b> 요청부터 window 동안이고,
+     * 그 사이 요청이 더 와도 늘어나지 않는다 (recordFailure는 마지막 실패부터 다시 셈). 기간이 지나면 1부터 다시 센다.
+     * 현재 횟수는 {@link #getFailureCount(String)}로 읽는다.
+     */
+    int incrementWithinWindow(String key, Duration window);
 }

@@ -32,7 +32,10 @@ public enum MemberErrorCode implements ErrorCode {
     SOCIAL_EMAIL_NOT_VERIFIED(HttpStatus.BAD_REQUEST, "AUTH_009", "이메일 인증이 완료된 소셜 계정만 사용할 수 있습니다."),
     SOCIAL_INVALID_REDIRECT_URI(HttpStatus.BAD_REQUEST, "AUTH_010", "허용되지 않은 로그인 주소입니다."),
     SOCIAL_PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "AUTH_011", "소셜 로그인 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요."),
-    SOCIAL_INVALID_CODE(HttpStatus.BAD_REQUEST, "AUTH_012", "소셜 로그인 시간이 지났습니다. 다시 시도해 주세요.");
+    SOCIAL_INVALID_CODE(HttpStatus.BAD_REQUEST, "AUTH_012", "소셜 로그인 시간이 지났습니다. 다시 시도해 주세요."),
+
+    // 계정 찾기
+    TOO_MANY_FIND_ACCOUNT_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "AUTH_013", "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String code;

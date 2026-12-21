@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import "./GroupBuyDetail.css";
 import "./shop.css";
-import { ChevronRight, Image as ImageIcon, Minus, Plus } from "lucide-react";
+import { ChevronRight, Image as ImageIcon, Minus, Plus, ShoppingCart } from "lucide-react";
 import PcHeader from "../components/PcHeader";
 import ComingSoon from "./ComingSoon";
 import { MobileHeader } from "../components/MobileLayout";
@@ -21,7 +21,9 @@ import {
   type JoinState,
   type Page,
 } from "../api/products";
-import { getErrorMessage, isAbortError } from "../api/client";
+import { getErrorMessage, isAbortError, isLoginRequiredError } from "../api/client";
+import { loginPath } from "../api/auth";
+import { addToCart, CART_ERRORS } from "../api/cart";
 import { putInCart } from "./cartStorage";
 import SafeImage from "../components/SafeImage";
 import ShippingTierTable from "../components/ShippingTierTable";
@@ -106,6 +108,8 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
   const navigate = useNavigate();
   const [retry, setRetry] = useState(0);
   const [qty, setQty] = useState(1);
+  const [adding, setAdding] = useState(false); // 장바구니에 담는 중
+  const [cartNotice, setCartNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const detail = useLoad(`${groupBuyId}|${retry}`, (signal) => fetchGroupBuyDetail(groupBuyId, signal));
   const productId = detail.status === "ok" ? detail.data.productId : null;
   const rounds = useLoad<Page<GroupBuyRound>>(productId === null ? null : `${productId}|${retry}`, (signal) =>
@@ -291,7 +295,26 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
     </>
   );
 
-  // 하단: 모집 중이면 수량(1 ~ 남은 수량·1인 최대 중 작은 값) + 주문하기, 아니면 꺼진 버튼
+  // 장바구니에 담기 (서버 저장). 로그인 안 했으면 로그인 화면으로 → 로그인 뒤 이 화면으로 돌아옴
+  const handleAddToCart = async () => {
+    if (adding) return;
+    setAdding(true);
+    setCartNotice(null);
+    try {
+      await addToCart(g, qty);
+      setCartNotice({ ok: true, text: "장바구니에 담았어요." });
+    } catch (err) {
+      if (isLoginRequiredError(err)) {
+        navigate(loginPath(`/group-buys/${g.groupBuyId}`));
+        return;
+      }
+      setCartNotice({ ok: false, text: getErrorMessage(err, CART_ERRORS) });
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  // 하단: 모집 중이면 수량(1 ~ 남은 수량·1인 최대 중 작은 값) + 장바구니 담기 + 주문하기, 아니면 꺼진 버튼
   const footer = (
     <>
       {canJoin && (
@@ -306,18 +329,29 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
           {perMember && <span className="gb-qty-limit">{perMember}</span>}
         </div>
       )}
+      {canJoin && (
+        <button type="button" className="gb-cart" disabled={adding} onClick={handleAddToCart} aria-label="장바구니 담기">
+          <ShoppingCart size={18} aria-hidden="true" />
+          {!isMobile && <span>장바구니 담기</span>}
+        </button>
+      )}
       <button
         type="button"
         className="gb-order"
         disabled={!canJoin}
         onClick={() => {
-          // 장바구니에 담고, 주문 화면에는 이 상품만 보여줌
+          // 장바구니를 거치지 않고 이 상품만 바로 주문
           putInCart(g, qty);
           navigate(`/checkout?groupBuyId=${g.groupBuyId}`);
         }}
       >
         {canJoin ? `주문하기 · ₩${(g.itemPrice * qty + g.perPersonShippingFee).toLocaleString()}` : joinDisabledText[joinState]}
       </button>
+      {cartNotice && (
+        <p className={`gb-cart-notice ${cartNotice.ok ? "" : "error"}`} role={cartNotice.ok ? "status" : "alert"}>
+          {cartNotice.text} {cartNotice.ok && <Link to="/cart-new">장바구니 보기</Link>}
+        </p>
+      )}
     </>
   );
 
