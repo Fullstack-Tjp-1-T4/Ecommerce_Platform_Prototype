@@ -107,6 +107,8 @@ export default function ProductList() {
                 groupBuyStatus: get("groupBuyStatus") === "OPEN" ? "OPEN" : undefined,
                 // 원산지: 값이 있을 때만 country=일본 처럼 보냄, 비어 있으면 전체
                 originCountry: get("country"),
+                // 배송지: REMOTE(제주·도서산간)일 때만 보냄, 국내 일반(DOMESTIC)은 전체라 안 보냄
+                shippingRegion: get("shippingRegion") === "REMOTE" ? "REMOTE" : undefined,
                 sortBy: (params.get("sortBy") as SortBy | null) ?? DEFAULT_SORT,
                 page: Math.max(Number(params.get("page")) || 1, 1) - 1,
             },

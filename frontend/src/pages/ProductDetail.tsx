@@ -199,6 +199,13 @@ function ProductDetailView({ productId }: { productId: number }) {
           <span>{g.maxPerMember}개</span>
         </div>
       )}
+      {/* 제주·도서산간 배송 불가인 공동구매만 안내 (PC·모바일 같은 calc 블록) */}
+      {g.remoteAreaShippable === false && (
+        <div className="detail-calc-row limit">
+          <span>제주·도서산간</span>
+          <span className="detail-remote-no">배송 불가</span>
+        </div>
+      )}
       <p className="detail-calc-title">배송비 절감 계산</p>
       <div className="detail-calc-row">
         <span>개별 배송비</span>

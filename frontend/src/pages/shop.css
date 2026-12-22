@@ -396,6 +396,14 @@ body:has(.shop) .site-footer-links .strong {
   color: var(--shop-faint);
 }
 
+/* 제주·도서산간 배송 불가 (remoteAreaShippable === false) */
+.shop .pcard-remote {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b54708;
+}
+
 .shop .pcard-ship strong {
   margin-left: 6px;
   font-weight: 700;

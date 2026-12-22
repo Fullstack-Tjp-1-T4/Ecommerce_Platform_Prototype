@@ -96,6 +96,8 @@ export default function GroupBuyCreate() {
         // 외부 상품 가져오기 화면에서 넘어오면 가져오기 응답의 originCountry로 미리 채움
         originCountry: searchParams.get("originCountry") ?? "",
     });
+    // 제주·도서산간 배송 가능 (기본 가능). 상품 목록 배송지 필터에만 쓰고 배송비·결제와는 상관없음
+    const [remoteAreaShippable, setRemoteAreaShippable] = useState(true);
     const [errors, setErrors] = useState<FieldErrors>({});
     const [formError, setFormError] = useState("");
     const [submitting, setSubmitting] = useState(false);
@@ -207,6 +209,7 @@ export default function GroupBuyCreate() {
             maxPerMember: num("maxPerMember"),
             startAt: toLocalDateTime(form.startAt),
             endAt: toLocalDateTime(form.endAt),
+            remoteAreaShippable,
         };
         setSubmitting(true);
         try {
@@ -364,6 +367,23 @@ export default function GroupBuyCreate() {
                         placeholder="예: 일본"
                     />
                 </Field>
+
+                {/* 제주·도서산간 배송 가능 여부 (PC·모바일 같은 모양) */}
+                <div>
+                    <label htmlFor="gbc-remoteAreaShippable" className="flex items-center gap-2 cursor-pointer select-none">
+                        <input
+                            id="gbc-remoteAreaShippable"
+                            type="checkbox"
+                            className="w-5 h-5 accent-[var(--color-primary)] cursor-pointer"
+                            checked={remoteAreaShippable}
+                            onChange={(e) => setRemoteAreaShippable(e.target.checked)}
+                        />
+                        <span className="text-[15px] font-semibold text-ink">제주·도서산간 배송 가능</span>
+                    </label>
+                    <p className="mt-1.5 text-xs text-muted">
+                        체크를 풀면 상품 목록에서 "제주·도서산간" 배송지 필터를 골랐을 때 이 상품이 안 보여요. 배송비·결제는 그대로예요.
+                    </p>
+                </div>
 
                 <Field label="공동구매가 (1개)" htmlFor="gbc-itemPrice" required error={errors.itemPrice}>
                     {numberInput("itemPrice", "예: 89000", "원")}
