@@ -82,6 +82,24 @@ public class ReviewImageService {
         Review review = reviewRepository.findById(reviewId)
                 .orElseThrow(() -> new CustomException(ReviewErrorCode.REVIEW_NOT_FOUND));
         checkWriter(review, memberId);
+        return deleteImageOf(reviewId, imageId);
+    }
+
+    /**
+     * 관리자 사진 삭제: 작성자 확인 없이 사진 한 장만 지우고(리뷰 글은 그대로), 남은 사진 목록(순서대로)을 돌려준다.
+     * 처리는 본인 삭제와 같다 (행 삭제 → 커밋 뒤 파일 삭제, 남은 사진 순서 번호 유지).
+     * 없는 리뷰 REVIEW_001, 없는 사진·다른 리뷰의 사진 REVIEW_005. 관리자 권한은 /api/admin/** 보안 규칙이 확인한다.
+     */
+    @Transactional
+    public List<ReviewImageResponse> deleteImageByAdmin(Long reviewId, Long imageId) {
+        if (!reviewRepository.existsById(reviewId)) {
+            throw new CustomException(ReviewErrorCode.REVIEW_NOT_FOUND);
+        }
+        return deleteImageOf(reviewId, imageId);
+    }
+
+    /** 리뷰의 사진 한 장을 지운다: 행 삭제(flush) → 커밋 뒤 파일 삭제. 없는 사진·다른 리뷰의 사진 REVIEW_005 */
+    private List<ReviewImageResponse> deleteImageOf(Long reviewId, Long imageId) {
         ReviewImage image = reviewImageRepository.findByIdAndReviewId(imageId, reviewId)
                 .orElseThrow(() -> new CustomException(ReviewErrorCode.REVIEW_IMAGE_NOT_FOUND));
 
