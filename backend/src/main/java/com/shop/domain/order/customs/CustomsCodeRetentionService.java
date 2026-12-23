@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 보관 기간이 지난 개인통관고유부호를 null로 지운다. (개인정보처리방침: 배송 완료 30일 후 삭제)
+ * 보관 기간이 지난 개인통관고유부호(암호문과 마스킹 값)를 null로 지운다. (개인정보처리방침: 배송 완료 30일 후 삭제)
  * - 취소(CANCELED)·승인 실패(FAILED) 주문: 통관에 쓰이지 않으므로 다음 실행 때 바로
  * - 결제 완료(PAID)·구매 확정(CONFIRMED) 주문: 남은(취소되지 않은) 상품의 공동구매가 모두 배송 완료되고,
  *   그중 가장 늦은 배송 완료 시각(deliveredAt) + 보관 기간이 지났을 때

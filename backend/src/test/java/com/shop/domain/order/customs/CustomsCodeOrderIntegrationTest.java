@@ -1,6 +1,7 @@
 package com.shop.domain.order.customs;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -23,6 +24,7 @@ import com.shop.domain.payment.repository.PaymentRepository;
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
+import com.shop.global.customs.CustomsCodeDecryptor;
 import com.shop.global.customs.CustomsCodes;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -75,6 +77,7 @@ class CustomsCodeOrderIntegrationTest {
     @Autowired OrderItemRepository orderItemRepository;
     @Autowired PaymentRepository paymentRepository;
     @Autowired PaymentLogRepository paymentLogRepository;
+    @Autowired CustomsCodeDecryptor customsCodeDecryptor;
     @Autowired Clock clock;
 
     private String token;
@@ -107,8 +110,9 @@ class CustomsCodeOrderIntegrationTest {
                 .andReturn().getResponse().getContentAsString().transform(this::orderId);
 
         String stored = rawCustomsCode(orderId);
-        assertThat(stored).startsWith("v1:").doesNotContain(CODE).doesNotContain("123456789012");
-        assertThat(orderRepository.findById(orderId).orElseThrow().revealCustomsCode()).isEqualTo(CODE);
+        assertThat(rawMasked(orderId)).isEqualTo(MASKED);
+        assertThat(stored).startsWith("v2:").doesNotContain(CODE).doesNotContain("123456789012");
+        assertReveals(orderRepository.findById(orderId).orElseThrow());
 
         MvcResult detail = mockMvc.perform(get("/api/orders/{orderId}", orderId).header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isOk())
@@ -122,7 +126,7 @@ class CustomsCodeOrderIntegrationTest {
     void lowercaseAndSpacesAreNormalized() throws Exception {
         long orderId = orderId(createOrder("  p123456789012 ").andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString());
-        assertThat(orderRepository.findById(orderId).orElseThrow().revealCustomsCode()).isEqualTo(CODE);
+        assertReveals(orderRepository.findById(orderId).orElseThrow());
     }
 
     @Test
@@ -151,18 +155,50 @@ class CustomsCodeOrderIntegrationTest {
     void blankMeansNotProvided(String code) throws Exception {
         long orderId = orderId(createOrder(code).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
         assertThat(rawCustomsCode(orderId)).isNull();
+        assertThat(rawMasked(orderId)).isNull();
     }
 
     @Test
     void missingIsOkWhileOptional() throws Exception {
         long orderId = orderId(createOrder(null).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
         assertThat(rawCustomsCode(orderId)).isNull();
+        assertThat(rawMasked(orderId)).isNull();
         mockMvc.perform(get("/api/orders/{orderId}", orderId).header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.maskedCustomsCode").doesNotExist());
     }
 
+    /** 예전 v1(AES) 값이 남아 있어도 조회·목록·취소가 되고, 원문 읽기만 실패한다 */
+    @Test
+    void legacyV1ValueDoesNotBreakOrders() throws Exception {
+        long orderId = orderId(createOrder(CODE).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String v1 = "v1:" + "A".repeat(56);
+        jdbcTemplate.update("update orders set customs_code = ?, customs_code_masked = null where order_id = ?", v1, orderId);
+
+        mockMvc.perform(get("/api/orders/{orderId}", orderId).header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.maskedCustomsCode").value("****"));
+        mockMvc.perform(get("/api/orders/me").header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].orderId").value(orderId));
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        assertThatThrownBy(() -> order.revealCustomsCode(customsCodeDecryptor))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("지원하지 않는").hasMessageNotContaining(v1);
+
+        mockMvc.perform(post("/api/orders/{orderId}/cancel", orderId).header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.maskedCustomsCode").value("****"));
+        assertThat(rawCustomsCode(orderId)).isEqualTo(v1);
+    }
+
     // ===== 도우미 =====
+
+    /** 개인키가 있으면 원문이 읽힌다 (공개키만 있는 설정은 하위 테스트에서 바꾼다) */
+    void assertReveals(Order order) {
+        assertThat(order.revealCustomsCode(customsCodeDecryptor)).isEqualTo(CODE);
+    }
 
     ResultActions createOrder(String customsCode) throws Exception {
         Map<String, Object> body = new HashMap<>(Map.of(
@@ -186,6 +222,10 @@ class CustomsCodeOrderIntegrationTest {
 
     private String rawCustomsCode(long orderId) {
         return jdbcTemplate.queryForObject("select customs_code from orders where order_id = ?", String.class, orderId);
+    }
+
+    private String rawMasked(long orderId) {
+        return jdbcTemplate.queryForObject("select customs_code_masked from orders where order_id = ?", String.class, orderId);
     }
 
     private String login(String email) throws Exception {

@@ -1,101 +1,172 @@
 package com.shop.global.customs;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.spec.MGF1ParameterSpec;
 import java.util.Base64;
 import java.util.List;
+import javax.crypto.Cipher;
+import javax.crypto.spec.OAEPParameterSpec;
+import javax.crypto.spec.PSource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 
-/** 개인통관고유부호 AES-256-GCM 암호화·키 검사·마스킹 단위 테스트 (가짜 값만 사용) */
+/** 개인통관고유부호 RSA-OAEP 암호화·키 검사·마스킹 단위 테스트 (키는 실행할 때 만들고, 가짜 값만 사용) */
+@ExtendWith(OutputCaptureExtension.class)
 class CustomsCodeCipherTest {
 
     private static final String CODE = "P123456789012";
-    private static final String KEY = key((byte) 1);
-    private static final String PUBLIC_KEY = key((byte) 2);
+    private static final KeyPair PAIR = keyPair(2048);
+    private static final KeyPair OTHER = keyPair(2048);
+    /** 저장소에 공개된 개발·테스트용 키쌍 역할 */
+    private static final KeyPair DEV = keyPair(2048);
 
-    private static String key(byte seed) {
-        byte[] bytes = new byte[32];
-        java.util.Arrays.fill(bytes, seed);
-        return Base64.getEncoder().encodeToString(bytes);
+    private static KeyPair keyPair(int bits) {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(bits);
+            return generator.generateKeyPair();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
-    private static CustomsCodeCipher cipher(String key, String... profiles) {
+    private static String pub(KeyPair pair) {
+        return Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+    }
+
+    private static String priv(KeyPair pair) {
+        return Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded());
+    }
+
+    private static CustomsCodeKeys keys(String publicKey, String privateKey, String... profiles) {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles(profiles);
-        return new CustomsCodeCipher(new CustomsCodeProperties(key, List.of(PUBLIC_KEY)), environment);
+        return new CustomsCodeKeys(new CustomsCodeProperties(publicKey, privateKey, List.of(pub(DEV))), environment);
+    }
+
+    private static String encrypt(KeyPair pair) {
+        return new CustomsCodeCipher(keys(pub(pair), null)).encrypt(CODE).stored();
+    }
+
+    private static CustomsCodeDecryptor decryptor(KeyPair pair) {
+        return new CustomsCodeDecryptor(keys(pub(pair), priv(pair)));
     }
 
     @Test
-    void encryptsWithPrefixAndDecryptsBack() {
-        CustomsCodeCipher cipher = cipher(KEY);
-        String stored = cipher.encrypt(CODE);
+    void encryptsWithPublicKeyOnlyAndDecryptsWithPrivateKey() {
+        EncryptedCustomsCode encrypted = new CustomsCodeCipher(keys(pub(PAIR), "")).encrypt(CODE);
 
-        assertThat(stored).startsWith("v1:").doesNotContain(CODE).doesNotContain("123456789012");
-        // IV 12 + 암호문 13 + 태그 16 = 41바이트 → Base64 56자 + "v1:" = 59자 (컬럼 255자 안)
-        assertThat(stored).hasSize(59);
-        assertThat(cipher.decrypt(stored)).isEqualTo(CODE);
+        // 256바이트 → Base64 344자 + "v2:" = 347자 (컬럼 1024자 안)
+        assertThat(encrypted.stored()).startsWith("v2:").hasSize(347);
+        assertThat(encrypted.masked()).isEqualTo("P********9012");
+        assertThat(encrypted.toString()).doesNotContain(encrypted.stored()).doesNotContain(CODE);
+        assertThat(decryptor(PAIR).decrypt(encrypted.stored())).isEqualTo(CODE);
+    }
+
+    @Test
+    void usesSha256ForBothOaepAndMgf1() throws Exception {
+        Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPPadding");
+        cipher.init(Cipher.DECRYPT_MODE, PAIR.getPrivate(),
+                new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT));
+        byte[] plain = cipher.doFinal(Base64.getDecoder().decode(encrypt(PAIR).substring(3)));
+        assertThat(new String(plain, StandardCharsets.UTF_8)).isEqualTo(CODE);
     }
 
     @Test
     void sameValueEncryptsDifferentlyEachTime() {
-        CustomsCodeCipher cipher = cipher(KEY);
-        assertThat(cipher.encrypt(CODE)).isNotEqualTo(cipher.encrypt(CODE));
+        assertThat(encrypt(PAIR)).isNotEqualTo(encrypt(PAIR));
     }
 
     @Test
     void nullStaysNull() {
-        CustomsCodeCipher cipher = cipher(KEY);
-        assertThat(cipher.encrypt(null)).isNull();
-        assertThat(cipher.decrypt(null)).isNull();
+        assertThat(new CustomsCodeCipher(keys(pub(PAIR), null)).encrypt(null)).isNull();
+        assertThat(decryptor(PAIR).decrypt(null)).isNull();
     }
 
     @Test
-    void tamperedOrForeignCiphertextFailsWithoutValueInMessage() {
-        CustomsCodeCipher cipher = cipher(KEY);
-        String stored = cipher.encrypt(CODE);
-        // 암호문 바이트 하나를 뒤집는다 (Base64 끝 문자만 바꾸면 패딩 비트만 바뀌어 같은 바이트가 될 수 있다)
-        byte[] bytes = Base64.getDecoder().decode(stored.substring(3));
-        bytes[20] ^= 0x01;
-        String tampered = "v1:" + Base64.getEncoder().encodeToString(bytes);
-
-        assertThatThrownBy(() -> cipher.decrypt(tampered))
+    void decryptWithoutPrivateKeyFailsClearly() {
+        String stored = encrypt(PAIR);
+        assertThatThrownBy(() -> new CustomsCodeDecryptor(keys(pub(PAIR), " ")).decrypt(stored))
                 .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("CUSTOMS_CODE_PRIVATE_KEY").hasMessageContaining("없어")
                 .hasMessageNotContaining(stored);
-        assertThatThrownBy(() -> cipher(PUBLIC_KEY).decrypt(stored)).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> cipher.decrypt(CODE))
+    }
+
+    @Test
+    void rejectsTamperedOtherKeyAndUnknownFormat() {
+        String stored = encrypt(PAIR);
+        byte[] bytes = Base64.getDecoder().decode(stored.substring(3));
+        bytes[100] ^= 0x01;
+        String tampered = "v2:" + Base64.getEncoder().encodeToString(bytes);
+
+        assertDecryptFails(tampered);
+        assertDecryptFails(encrypt(OTHER));
+        assertDecryptFails("v2:not base64 !!");
+        assertDecryptFails("v1:" + "A".repeat(56));
+        assertDecryptFails(CODE);
+        // 복호화는 되지만 통관부호 형식이 아닌 값
+        assertDecryptFails(new CustomsCodeCipher(keys(pub(PAIR), null)).encrypt("SECRET-VALUE").stored());
+    }
+
+    private static void assertDecryptFails(String stored) {
+        assertThatThrownBy(() -> decryptor(PAIR).decrypt(stored))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageNotContaining(CODE);
+                .hasNoCause()
+                .hasMessageNotContaining(stored).hasMessageNotContaining("SECRET-VALUE");
     }
 
     @Test
-    void rejectsMissingOrWrongLengthKey() {
-        assertThatThrownBy(() -> cipher("")).isInstanceOf(IllegalStateException.class).hasMessageContaining("비어 있습니다");
-        assertThatThrownBy(() -> cipher(null)).isInstanceOf(IllegalStateException.class);
-        String shortKey = Base64.getEncoder().encodeToString(new byte[16]);
-        assertThatThrownBy(() -> cipher(shortKey)).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("32바이트").hasMessageNotContaining(shortKey);
-        assertThatThrownBy(() -> cipher("not base64 !!")).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Base64");
+    void rejectsMissingMalformedShortOrMismatchedKeys() {
+        assertStartFails("비어 있습니다", null, null);
+        assertStartFails("비어 있습니다", " ", null);
+        assertStartFails("CUSTOMS_CODE_PUBLIC_KEY", "not base64 !!", null);
+        assertStartFails("CUSTOMS_CODE_PUBLIC_KEY", Base64.getEncoder().encodeToString(new byte[32]), null);
+        assertStartFails("2048비트", pub(keyPair(1024)), null);
+        assertStartFails("CUSTOMS_CODE_PRIVATE_KEY", pub(PAIR), "not base64 !!");
+        assertStartFails("CUSTOMS_CODE_PRIVATE_KEY", pub(PAIR), pub(PAIR));
+        assertStartFails("짝이 맞지 않습니다", pub(PAIR), priv(OTHER));
     }
 
     @Test
-    void prodRejectsPublicDevOrTestKey() {
-        assertThatThrownBy(() -> cipher(PUBLIC_KEY, "prod"))
+    void prodRejectsPublishedKeyPair() {
+        assertStartFails("운영(prod)", pub(DEV), null, "prod");
+        assertStartFails("운영(prod)", pub(DEV), priv(DEV), "prod");
+        assertStartFails("짝이 맞지 않습니다", pub(PAIR), priv(DEV), "prod");
+        assertThatCode(() -> keys(pub(PAIR), null, "prod")).doesNotThrowAnyException();
+        // 개발·테스트에서는 쓸 수 있다
+        assertThatCode(() -> keys(pub(DEV), priv(DEV), "dev")).doesNotThrowAnyException();
+        assertThatCode(() -> keys(pub(DEV), null)).doesNotThrowAnyException();
+    }
+
+    private static void assertStartFails(String message, String publicKey, String privateKey, String... profiles) {
+        assertThatThrownBy(() -> keys(publicKey, privateKey, profiles))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("운영(prod)")
-                .hasMessageNotContaining(PUBLIC_KEY);
-        assertThat(cipher(KEY, "prod").decrypt(cipher(KEY, "prod").encrypt(CODE))).isEqualTo(CODE);
-        // 개발·테스트에서는 공개 키를 쓸 수 있다
-        assertThat(cipher(PUBLIC_KEY, "dev").encrypt(CODE)).startsWith("v1:");
-        assertThat(cipher(PUBLIC_KEY).encrypt(CODE)).startsWith("v1:");
+                .hasNoCause()
+                .hasMessageContaining(message)
+                .satisfies(e -> {
+                    for (String key : new String[] {publicKey, privateKey}) {
+                        if (key != null && !key.isBlank()) {
+                            assertThat(e.getMessage()).doesNotContain(key);
+                        }
+                    }
+                });
     }
 
     @Test
-    void propertiesToStringHidesKey() {
-        assertThat(new CustomsCodeProperties(KEY, List.of(PUBLIC_KEY)).toString())
-                .doesNotContain(KEY).doesNotContain(PUBLIC_KEY);
+    void logAndToStringHideKeys(CapturedOutput output) {
+        keys(pub(PAIR), priv(PAIR));
+        assertThat(output.getAll()).doesNotContain(pub(PAIR)).doesNotContain(priv(PAIR));
+        assertThat(new CustomsCodeProperties(pub(PAIR), priv(PAIR), List.of(pub(DEV))).toString())
+                .doesNotContain(pub(PAIR)).doesNotContain(priv(PAIR)).doesNotContain(pub(DEV));
     }
 
     @Test

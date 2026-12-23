@@ -18,6 +18,8 @@ import com.shop.domain.payment.repository.PaymentRepository;
 import com.shop.domain.product.entity.ItemCondition;
 import com.shop.domain.product.entity.Product;
 import com.shop.domain.product.repository.ProductRepository;
+import com.shop.global.customs.CustomsCodeCipher;
+import com.shop.global.customs.CustomsCodeDecryptor;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -28,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -52,6 +55,8 @@ class CustomsCodeRetentionIntegrationTest {
     @Autowired OrderItemRepository orderItemRepository;
     @Autowired PaymentRepository paymentRepository;
     @Autowired PaymentLogRepository paymentLogRepository;
+    @Autowired CustomsCodeCipher customsCodeCipher;
+    @Autowired CustomsCodeDecryptor customsCodeDecryptor;
     @Autowired Clock clock;
 
     private Member member;
@@ -102,16 +107,56 @@ class CustomsCodeRetentionIntegrationTest {
         assertThat(rawCustomsCode(paidExpired)).isNull();
         assertThat(rawCustomsCode(confirmedExpired)).isNull();
         assertThat(rawCustomsCode(paidCanceledItem)).isNull();
-        assertThat(rawCustomsCode(paidRecent)).startsWith("v1:");
-        assertThat(rawCustomsCode(paidNotDelivered)).startsWith("v1:");
-        assertThat(rawCustomsCode(paidMixed)).startsWith("v1:");
-        assertThat(rawCustomsCode(pending)).startsWith("v1:");
+        assertThat(rawCustomsCode(paidRecent)).startsWith("v2:");
+        assertThat(rawCustomsCode(paidNotDelivered)).startsWith("v2:");
+        assertThat(rawCustomsCode(paidMixed)).startsWith("v2:");
+        assertThat(rawCustomsCode(pending)).startsWith("v2:");
         assertThat(rawCustomsCode(noCode)).isNull();
+        for (long id : new long[] {canceled, failed, paidExpired, confirmedExpired, paidCanceledItem, noCode}) {
+            assertThat(rawMasked(id)).isNull();
+        }
+        for (long id : new long[] {paidRecent, paidNotDelivered, paidMixed, pending}) {
+            assertThat(rawMasked(id)).isEqualTo("P********9012");
+        }
         // 남은 주문은 그대로 읽힌다
-        assertThat(orderRepository.findById(paidRecent).orElseThrow().revealCustomsCode()).isEqualTo(CODE);
+        assertThat(orderRepository.findById(paidRecent).orElseThrow().revealCustomsCode(customsCodeDecryptor)).isEqualTo(CODE);
 
         // 두 번째 실행은 지울 것이 없다
         assertThat(retentionService.purgeExpired(now)).isZero();
+    }
+
+    /** 마스킹 값이 없는 예전 v1 값도, 마스킹 값만 남은 행도 지운다 */
+    @Test
+    void clearsLegacyV1AndMaskOnlyRows() {
+        GroupBuy notDelivered = deliveredGroupBuy(null);
+        long v1 = order(OrderStatus.CANCELED, CODE, notDelivered);
+        jdbcTemplate.update("update orders set customs_code = 'v1:AAAA', customs_code_masked = null where order_id = ?", v1);
+        long maskOnly = order(OrderStatus.CANCELED, CODE, notDelivered);
+        jdbcTemplate.update("update orders set customs_code = null where order_id = ?", maskOnly);
+
+        assertThat(retentionService.purgeExpired(now)).isEqualTo(2);
+        assertThat(rawCustomsCode(v1)).isNull();
+        assertThat(rawMasked(maskOnly)).isNull();
+    }
+
+    /** 삭제 전에 읽어 둔 주문을 나중에 저장해도 지운 값이 되살아나지 않는다 (updatable = false) */
+    @Test
+    void staleOrderUpdateDoesNotRestoreClearedCode() {
+        long id = order(OrderStatus.PAID, CODE, deliveredGroupBuy(now.minusDays(31)));
+        Order stale = transactionTemplate.execute(tx -> {
+            Order order = orderRepository.findById(id).orElseThrow();
+            order.getOrderItems().size();
+            return order;
+        });
+        assertThat(retentionService.purgeExpired(now)).isEqualTo(1);
+
+        ReflectionTestUtils.setField(stale, "status", OrderStatus.CONFIRMED);
+        orderRepository.saveAndFlush(stale);
+
+        assertThat(jdbcTemplate.queryForObject("select status from orders where order_id = ?", String.class, id))
+                .isEqualTo("CONFIRMED");
+        assertThat(rawCustomsCode(id)).isNull();
+        assertThat(rawMasked(id)).isNull();
     }
 
     // ===== 도우미 =====
@@ -129,7 +174,7 @@ class CustomsCodeRetentionIntegrationTest {
     private long order(OrderStatus status, String customsCode, GroupBuy... groupBuys) {
         Long id = transactionTemplate.execute(tx -> {
             Order order = Order.create(member, "CUSTOMS-RET-" + SEQ.incrementAndGet(), "홍길동", "010-1234-5678", "주소");
-            order.registerCustomsCode(customsCode);
+            order.registerCustomsCode(customsCodeCipher.encrypt(customsCode));
             for (GroupBuy groupBuy : groupBuys) {
                 order.addItem(groupBuyRepository.getReferenceById(groupBuy.getId()), 1, 0);
             }
@@ -146,6 +191,10 @@ class CustomsCodeRetentionIntegrationTest {
 
     private String rawCustomsCode(long orderId) {
         return jdbcTemplate.queryForObject("select customs_code from orders where order_id = ?", String.class, orderId);
+    }
+
+    private String rawMasked(long orderId) {
+        return jdbcTemplate.queryForObject("select customs_code_masked from orders where order_id = ?", String.class, orderId);
     }
 
     private void cleanUp() {

@@ -24,6 +24,7 @@ import com.shop.domain.payment.repository.PaymentRepository;
 import com.shop.domain.payment.service.PaymentLogService;
 import com.shop.domain.payment.service.PaymentService;
 import com.shop.domain.payment.service.TransactionRunner;
+import com.shop.global.customs.CustomsCodeCipher;
 import com.shop.global.exception.CommonErrorCode;
 import com.shop.global.exception.CustomException;
 import com.shop.global.response.PageResponse;
@@ -77,6 +78,7 @@ public class OrderService {
     private final PaymentLogService paymentLogService;
     private final TransactionRunner transactionRunner;
     private final CustomsCodePolicy customsCodePolicy;
+    private final CustomsCodeCipher customsCodeCipher;
     private final Clock clock;
 
     /**
@@ -94,7 +96,7 @@ public class OrderService {
 
         Order order = Order.create(member, generateOrderNumber(now), request.receiverName().strip(),
                 request.receiverPhone(), request.address().strip());
-        order.registerCustomsCode(customsCodePolicy.resolve(request.customsCode()));
+        order.registerCustomsCode(customsCodeCipher.encrypt(customsCodePolicy.resolve(request.customsCode())));
         for (OrderItemRequest itemRequest : request.items()) {
             GroupBuy groupBuy = groupBuyService.findGroupBuy(itemRequest.groupBuyId());
             if (!groupBuy.isPurchasable(now)) {
