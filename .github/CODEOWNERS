@@ -11,8 +11,8 @@
 /backend/**/com/shop/domain/groupbuy/           @zxcv0513
 /backend/**/com/shop/domain/review/             @zxcv0513
 /backend/**/com/shop/domain/cart/               @zxcv0513
-/backend/**/com/shop/domain/order/              @RubyKim-Pomeranian
-/backend/**/com/shop/domain/payment/            @RubyKim-Pomeranian
+/backend/**/com/shop/domain/order/              @zxcv0513 @jiyeon04040404
+/backend/**/com/shop/domain/payment/            @zxcv0513 @jiyeon04040404
 
 # ===== 프론트엔드 (공통 구조: 한아름, 화면: 한아름·갈휘진) =====
 /frontend/                                      @niconiko490-gif @dkdjfls
