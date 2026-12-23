@@ -24,8 +24,8 @@ export const fixedFilterGroups: FilterGroup[] = [
         options: [{ label: "모집중", param: "groupBuyStatus", value: "OPEN" }],
     },
     {
+        // 국내 일반(DOMESTIC) = 전체, 제주·도서산간(REMOTE) = 그 지역 배송 가능한 공동구매만
         title: "배송지",
-        pending: true, // 백엔드 검색 조건이 생기면 삭제
         options: [
             { label: "국내 일반", param: "shippingRegion", value: "DOMESTIC" },
             { label: "제주·도서산간", param: "shippingRegion", value: "REMOTE" },

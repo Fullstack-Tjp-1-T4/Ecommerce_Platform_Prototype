@@ -496,3 +496,9 @@ a.gb-round:hover {
   padding-top: 14px;
   border-top: 1px dashed #DCE6F0;
 }
+
+/* 제주·도서산간 배송 불가 (remoteAreaShippable === false) */
+.gb-rows dd.gb-remote-no {
+  color: #b54708;
+  font-weight: 700;
+}
