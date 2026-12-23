@@ -73,7 +73,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
      * 취소·승인 실패 주문 전부, 또는 결제 완료·구매 확정 주문 중 남은 상품이 있고 남은 상품의 공동구매가
      * 모두 기준 시각(deliveredBefore) 이전에 배송 완료된 주문.
      */
-    @Query("select o.id from Order o where o.customsCode is not null and ("
+    @Query("select o.id from Order o where (o.customsCode is not null or o.maskedCustomsCode is not null) and ("
             + " o.status in (com.shop.domain.order.entity.OrderStatus.CANCELED, com.shop.domain.order.entity.OrderStatus.FAILED)"
             + " or (o.status in (com.shop.domain.order.entity.OrderStatus.PAID, com.shop.domain.order.entity.OrderStatus.CONFIRMED)"
             + "   and exists (select i.id from OrderItem i where i.order = o"
@@ -84,8 +84,12 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             + " order by o.id")
     List<Long> findCustomsCodePurgeTargetIds(@Param("deliveredBefore") LocalDateTime deliveredBefore);
 
-    /** 개인통관고유부호를 null로 지운다 */
+    /** 읽을 수 없는 형식("v2:"가 아닌 값)의 개인통관고유부호가 저장된 주문 (CustomsCodeFormatChecker) */
+    @Query("select o.id from Order o where o.customsCode is not null and o.customsCode not like 'v2:%' order by o.id")
+    List<Long> findUnsupportedCustomsCodeOrderIds();
+
+    /** 개인통관고유부호(암호문·마스킹 값)를 null로 지운다 */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update Order o set o.customsCode = null where o.id in :orderIds")
+    @Query("update Order o set o.customsCode = null, o.maskedCustomsCode = null where o.id in :orderIds")
     int clearCustomsCode(@Param("orderIds") List<Long> orderIds);
 }
