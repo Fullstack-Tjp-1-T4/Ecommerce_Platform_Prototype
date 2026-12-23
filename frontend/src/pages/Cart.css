@@ -1,0 +1,216 @@
+/* 장바구니 (HTML 시안의 style.css를 옮김)
+   - 모든 규칙을 .cart-page 안으로 한정해서 다른 페이지 CSS와 섞이지 않게 함
+   - 헤더는 프로젝트 공통 헤더(PageHeader)를 쓰므로 헤더 규칙은 뺌 */
+
+.cart-page {
+    min-height: calc(100vh - 100px);
+    background-color: #F7F5FF;
+    font-family: "Pretendard", "Malgun Gothic", sans-serif;
+}
+
+.cart-page * {
+    box-sizing: border-box;
+}
+
+.cart-page a {
+    color: #000;
+    text-decoration: none;
+}
+
+.cart-page button {
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.cart-page .main {
+    width: 1200px;
+    margin: 0 auto;
+    padding: 106px 0 78px;
+}
+
+.cart-page .tabs {
+    display: flex;
+}
+
+.cart-page .tab {
+    flex: 1;
+    height: 100px;
+    border: none;
+    background-color: #6D6880;
+    color: #000;
+    font-size: 34px;
+}
+
+.cart-page .tab.active {
+    background-color: #FFFFFF;
+}
+
+.cart-page .cart-list {
+    padding: 28px 44px 44px;
+    background-color: #FFFFFF;
+}
+
+.cart-page .cart-item {
+    display: flex;
+    gap: 32px;
+}
+
+.cart-page .item-img {
+    width: 217px;
+    height: 212px;
+    border-radius: 8px;
+    object-fit: cover;
+    background-color: #F3F3F3;
+}
+
+.cart-page .item-info p {
+    margin: 0;
+    font-size: 22px;
+}
+
+.cart-page .item-name {
+    padding-top: 22px;
+}
+
+.cart-page .item-price {
+    margin-top: 18px !important;
+    font-weight: 600;
+}
+
+.cart-page .item-actions {
+    display: flex;
+    justify-content: center;
+}
+
+.cart-page .action-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 300px;
+    height: 100px;
+    border: none;
+    color: #000;
+    font-size: 34px;
+}
+
+.cart-page .action-btn.option {
+    background-color: #6D6880;
+}
+
+.cart-page .action-btn.buy {
+    background-color: #FFFFFF;
+}
+
+.cart-page .action-btn:hover {
+    filter: brightness(0.95);
+}
+
+.cart-page .buy-all {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 150px;
+    margin-top: 106px;
+    border: none;
+    background-color: #000000;
+    color: #FFFFFF;
+    font-size: 34px;
+}
+
+.cart-page .buy-all:hover {
+    background-color: #222222;
+}
+
+.cart-page .main {
+    width: min(1200px, calc(100% - 48px));
+}
+
+@media (max-width: 768px) {
+    .cart-page .main {
+        width: calc(100% - 32px);
+    }
+
+}
+
+@media (max-width: 1100px) {
+    .cart-page .main {
+        padding: 60px 0;
+    }
+
+    .cart-page .tab,
+    .cart-page .action-btn,
+    .cart-page .buy-all {
+        font-size: 28px;
+    }
+
+    .cart-page .tab,
+    .cart-page .action-btn {
+        height: 80px;
+    }
+
+    .cart-page .buy-all {
+        height: 110px;
+        margin-top: 60px;
+    }
+
+}
+
+@media (max-width: 768px) {
+    .cart-page .main {
+        padding: 24px 0 40px;
+    }
+
+    .cart-page .tab {
+        height: 56px;
+        font-size: 20px;
+    }
+
+    .cart-page .cart-list {
+        padding: 16px;
+    }
+
+    .cart-page .cart-item {
+        gap: 16px;
+    }
+
+    .cart-page .item-img {
+        width: 110px;
+        height: 108px;
+    }
+
+    .cart-page .item-info p {
+        font-size: 16px;
+    }
+
+    .cart-page .item-name {
+        padding-top: 6px;
+    }
+
+    .cart-page .item-price {
+        margin-top: 8px !important;
+    }
+
+    .cart-page .action-btn {
+        flex: 1;
+        width: auto;
+        height: 56px;
+        font-size: 18px;
+    }
+
+    .cart-page .buy-all {
+        height: 64px;
+        margin-top: 32px;
+        font-size: 20px;
+    }
+
+}
+
+/* 상품 이미지가 없을 때 (MyPage와 같은 방식의 자리표시) */
+.cart-page .item-img.empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #6D6880;
+}
