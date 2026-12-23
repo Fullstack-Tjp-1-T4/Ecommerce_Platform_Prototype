@@ -78,6 +78,7 @@ class CustomsCodeOrderIntegrationTest {
     @Autowired PaymentRepository paymentRepository;
     @Autowired PaymentLogRepository paymentLogRepository;
     @Autowired CustomsCodeDecryptor customsCodeDecryptor;
+    @Autowired CustomsCodeFormatChecker formatChecker;
     @Autowired Clock clock;
 
     private String token;
@@ -168,12 +169,18 @@ class CustomsCodeOrderIntegrationTest {
                 .andExpect(jsonPath("$.data.maskedCustomsCode").doesNotExist());
     }
 
-    /** 예전 v1(AES) 값이 남아 있어도 조회·목록·취소가 되고, 원문 읽기만 실패한다 */
+    /** v2가 아닌 값이 있으면 시작 검사와 원문 읽기에서 주문 id만 담은 오류가 난다. 조회·목록·취소는 막지 않는다 */
     @Test
-    void legacyV1ValueDoesNotBreakOrders() throws Exception {
+    void unsupportedFormatIsReportedWithOrderIdOnly(CapturedOutput output) throws Exception {
         long orderId = orderId(createOrder(CODE).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        assertThat(formatChecker.check()).isEmpty();
+        assertThat(output.getAll()).doesNotContain("지원하지 않는 형식");
         String v1 = "v1:" + "A".repeat(56);
         jdbcTemplate.update("update orders set customs_code = ?, customs_code_masked = null where order_id = ?", v1, orderId);
+
+        assertThat(formatChecker.check()).containsExactly(orderId);
+        assertThat(output.getAll()).contains("ERROR").contains("지원하지 않는 형식(v2 아님)")
+                .contains("주문 1건, id=[" + orderId + "]").doesNotContain(v1);
 
         mockMvc.perform(get("/api/orders/{orderId}", orderId).header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isOk())
@@ -184,7 +191,7 @@ class CustomsCodeOrderIntegrationTest {
         Order order = orderRepository.findById(orderId).orElseThrow();
         assertThatThrownBy(() -> order.revealCustomsCode(customsCodeDecryptor))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("지원하지 않는").hasMessageNotContaining(v1);
+                .hasMessageContaining("주문 id=" + orderId).hasMessageContaining("지원하지 않는").hasMessageNotContaining(v1);
 
         mockMvc.perform(post("/api/orders/{orderId}/cancel", orderId).header(HttpHeaders.AUTHORIZATION, token)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))

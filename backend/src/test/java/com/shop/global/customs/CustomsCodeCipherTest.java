@@ -24,6 +24,7 @@ import org.springframework.mock.env.MockEnvironment;
 class CustomsCodeCipherTest {
 
     private static final String CODE = "P123456789012";
+    private static final Long ORDER_ID = 42L;
     private static final KeyPair PAIR = keyPair(2048);
     private static final KeyPair OTHER = keyPair(2048);
     /** 저장소에 공개된 개발·테스트용 키쌍 역할 */
@@ -69,7 +70,7 @@ class CustomsCodeCipherTest {
         assertThat(encrypted.stored()).startsWith("v2:").hasSize(347);
         assertThat(encrypted.masked()).isEqualTo("P********9012");
         assertThat(encrypted.toString()).doesNotContain(encrypted.stored()).doesNotContain(CODE);
-        assertThat(decryptor(PAIR).decrypt(encrypted.stored())).isEqualTo(CODE);
+        assertThat(decryptor(PAIR).decrypt(ORDER_ID, encrypted.stored())).isEqualTo(CODE);
     }
 
     @Test
@@ -89,13 +90,13 @@ class CustomsCodeCipherTest {
     @Test
     void nullStaysNull() {
         assertThat(new CustomsCodeCipher(keys(pub(PAIR), null)).encrypt(null)).isNull();
-        assertThat(decryptor(PAIR).decrypt(null)).isNull();
+        assertThat(decryptor(PAIR).decrypt(ORDER_ID, null)).isNull();
     }
 
     @Test
     void decryptWithoutPrivateKeyFailsClearly() {
         String stored = encrypt(PAIR);
-        assertThatThrownBy(() -> new CustomsCodeDecryptor(keys(pub(PAIR), " ")).decrypt(stored))
+        assertThatThrownBy(() -> new CustomsCodeDecryptor(keys(pub(PAIR), " ")).decrypt(ORDER_ID, stored))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("CUSTOMS_CODE_PRIVATE_KEY").hasMessageContaining("없어")
                 .hasMessageNotContaining(stored);
@@ -118,9 +119,10 @@ class CustomsCodeCipherTest {
     }
 
     private static void assertDecryptFails(String stored) {
-        assertThatThrownBy(() -> decryptor(PAIR).decrypt(stored))
+        assertThatThrownBy(() -> decryptor(PAIR).decrypt(ORDER_ID, stored))
                 .isInstanceOf(IllegalStateException.class)
                 .hasNoCause()
+                .hasMessageContaining("주문 id=" + ORDER_ID)
                 .hasMessageNotContaining(stored).hasMessageNotContaining("SECRET-VALUE");
     }
 

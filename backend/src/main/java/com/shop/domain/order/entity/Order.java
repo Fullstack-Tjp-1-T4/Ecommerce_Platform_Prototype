@@ -122,14 +122,14 @@ public class Order extends BaseTimeEntity {
         this.maskedCustomsCode = encrypted == null ? null : encrypted.masked();
     }
 
-    /** 응답용 마스킹 값 (예: P********9012). 없으면 null. 마스킹 값 없이 암호문만 있는 예전(v1) 주문은 "****" */
+    /** 응답용 마스킹 값 (예: P********9012). 없으면 null. 마스킹 값 없이 암호문만 있으면 "****" */
     public String getMaskedCustomsCode() {
         return maskedCustomsCode == null && customsCode != null ? "****" : maskedCustomsCode;
     }
 
-    /** 원문 (통관 제출용). 응답·로그에 쓰지 않는다. 서버에 개인키가 없으면 IllegalStateException */
+    /** 원문 (통관 제출용). 응답·로그에 쓰지 않는다. 서버에 개인키가 없거나 v2 형식이 아니면 IllegalStateException */
     public String revealCustomsCode(CustomsCodeDecryptor decryptor) {
-        return decryptor.decrypt(customsCode);
+        return decryptor.decrypt(id, customsCode);
     }
 
     /** 공동구매 한 줄 추가 (1인 배송비는 지금 새로 참여하면 내는 구간 배송비, 마감된 공동구매면 확정 배송비) */

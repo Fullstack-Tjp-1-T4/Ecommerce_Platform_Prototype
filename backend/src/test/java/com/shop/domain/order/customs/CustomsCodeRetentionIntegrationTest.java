@@ -125,9 +125,9 @@ class CustomsCodeRetentionIntegrationTest {
         assertThat(retentionService.purgeExpired(now)).isZero();
     }
 
-    /** 마스킹 값이 없는 예전 v1 값도, 마스킹 값만 남은 행도 지운다 */
+    /** 마스킹 값이 없고 v2 형식이 아닌 값도, 마스킹 값만 남은 행도 지운다 */
     @Test
-    void clearsLegacyV1AndMaskOnlyRows() {
+    void clearsUnsupportedFormatAndMaskOnlyRows() {
         GroupBuy notDelivered = deliveredGroupBuy(null);
         long v1 = order(OrderStatus.CANCELED, CODE, notDelivered);
         jdbcTemplate.update("update orders set customs_code = 'v1:AAAA', customs_code_masked = null where order_id = ?", v1);

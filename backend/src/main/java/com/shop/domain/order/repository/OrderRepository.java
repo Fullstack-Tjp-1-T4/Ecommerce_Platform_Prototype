@@ -84,6 +84,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             + " order by o.id")
     List<Long> findCustomsCodePurgeTargetIds(@Param("deliveredBefore") LocalDateTime deliveredBefore);
 
+    /** 읽을 수 없는 형식("v2:"가 아닌 값)의 개인통관고유부호가 저장된 주문 (CustomsCodeFormatChecker) */
+    @Query("select o.id from Order o where o.customsCode is not null and o.customsCode not like 'v2:%' order by o.id")
+    List<Long> findUnsupportedCustomsCodeOrderIds();
+
     /** 개인통관고유부호(암호문·마스킹 값)를 null로 지운다 */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update Order o set o.customsCode = null, o.maskedCustomsCode = null where o.id in :orderIds")
