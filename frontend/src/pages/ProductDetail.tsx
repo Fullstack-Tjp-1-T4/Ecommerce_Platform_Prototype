@@ -106,7 +106,81 @@ function useProductDetail(productId: number, retry: number): DetailState {
     return () => controller.abort();
   }, [productId, key]);
 
+  // 자동 갱신: 화면이 열려 있는 동안 30초마다 상세 API를 다시 불러 참여 인원·남은 수량만 바꿈
+  //   탭을 안 보고 있으면(document.hidden) 멈추고, 다시 보면 30초 넘게 지났을 때 바로 한 번 갱신 후 재개
+  //   실패해도 화면은 그대로 두고 다음 주기에 다시 시도
+  const loaded = state.key === key && state.status === "ok";
+  useEffect(() => {
+    if (!loaded) return;
+    let timer: number | undefined;
+    let controller: AbortController | null = null;
+    let lastAt = Date.now();
+
+    const refresh = () => {
+      controller?.abort();
+      controller = new AbortController();
+      lastAt = Date.now();
+      fetchProductDetail(productId, controller.signal)
+        .then((fresh) => setState((prev) => mergeLiveCounts(prev, key, fresh)))
+        .catch(() => {});
+    };
+    const start = () => {
+      if (timer === undefined) timer = window.setInterval(refresh, LIVE_REFRESH_MS);
+    };
+    const stop = () => {
+      window.clearInterval(timer);
+      timer = undefined;
+      controller?.abort();
+    };
+    const onVisibility = () => {
+      if (document.hidden) return stop();
+      if (Date.now() - lastAt >= LIVE_REFRESH_MS) refresh();
+      start();
+    };
+
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [productId, key, loaded]);
+
   return state.key === key ? state : { status: "loading" };
+}
+
+const LIVE_REFRESH_MS = 30_000;
+
+// 새로 받은 상세에서 참여 인원·남은 수량(과 인원에서 나오는 모집률)만 기존 화면 데이터에 덮어씀
+// 같은 공동구매일 때만 반영, 값이 그대로면 이전 상태를 돌려줘 다시 그리지 않음
+function mergeLiveCounts(
+  prev: DetailState & { key?: string },
+  key: string,
+  fresh: ProductDetailData,
+): DetailState & { key?: string } {
+  if (prev.key !== key || prev.status !== "ok") return prev;
+  const g = prev.product.groupBuy;
+  const n = fresh.groupBuy;
+  if (!g || !n || g.groupBuyId !== n.groupBuyId) return prev;
+  if (
+    g.participantCount === n.participantCount &&
+    g.remainingQuantity === n.remainingQuantity &&
+    g.achievementRate === n.achievementRate
+  ) {
+    return prev;
+  }
+  return {
+    ...prev,
+    product: {
+      ...prev.product,
+      groupBuy: {
+        ...g,
+        participantCount: n.participantCount,
+        remainingQuantity: n.remainingQuantity,
+        achievementRate: n.achievementRate,
+      },
+    },
+  };
 }
 
 function ProductDetailView({ productId }: { productId: number }) {
