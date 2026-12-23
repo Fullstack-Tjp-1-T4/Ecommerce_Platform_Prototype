@@ -394,3 +394,10 @@
 .cart-screen .cart-checkout {
   margin-top: 16px;
 }
+
+/* 모바일: 하단 탭바(56px)에 내용이 가려지지 않게 아래 여백 */
+@media (max-width: 767px) {
+  .cart-screen .cart-main {
+    padding-bottom: 80px;
+  }
+}

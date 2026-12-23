@@ -5,7 +5,7 @@ import { CART_ERRORS, deleteCartItem, fetchCart, updateCartQuantity, type CartEn
 import { ApiError, getErrorMessage, isAbortError, isLoginRequiredError } from '../api/client';
 import OrderItemImage from '../components/OrderItemImage';
 import PcHeader from '../components/PcHeader';
-import { MobileHeader } from '../components/MobileLayout';
+import { MobileHeader, MobileTabBar } from '../components/MobileLayout';
 import useIsMobile from '../hooks/useIsMobile';
 import './shop.css';
 import './CartPage.css';
@@ -197,6 +197,7 @@ export default function CartPage() {
           </aside>
         </div>
       </main>
+      {isMobile && <MobileTabBar active="products" />}
     </div>
   );
 }
