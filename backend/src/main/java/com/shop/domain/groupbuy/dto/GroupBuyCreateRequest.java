@@ -70,6 +70,23 @@ public record GroupBuyCreateRequest(
 
         @Schema(example = "2026-12-24T23:59:59")
         @NotNull(message = "종료 일시를 입력해 주세요.")
-        LocalDateTime endAt
+        LocalDateTime endAt,
+
+        @Schema(example = "true", defaultValue = "true",
+                description = "제주·도서산간 배송 가능 여부 (선택, 빼면 true). 배송비 계산에는 영향 없음")
+        Boolean remoteAreaShippable
 ) {
+    /** remoteAreaShippable을 보내지 않으면(null) 배송 가능(true) */
+    public GroupBuyCreateRequest {
+        remoteAreaShippable = remoteAreaShippable == null ? Boolean.TRUE : remoteAreaShippable;
+    }
+
+    /** 제주·도서산간 여부 없이 만들기 (자동 오픈 등): 배송 가능(true) */
+    public GroupBuyCreateRequest(Long productId, String originCountry, Integer itemPrice, Integer totalShippingFee,
+                                 Integer soloShippingFee, Integer shippingFeeTier1, Integer shippingFeeTier2,
+                                 Integer shippingFeeTier3, Integer targetCount, Integer maxCount,
+                                 Integer maxPerMember, LocalDateTime startAt, LocalDateTime endAt) {
+        this(productId, originCountry, itemPrice, totalShippingFee, soloShippingFee, shippingFeeTier1,
+                shippingFeeTier2, shippingFeeTier3, targetCount, maxCount, maxPerMember, startAt, endAt, null);
+    }
 }

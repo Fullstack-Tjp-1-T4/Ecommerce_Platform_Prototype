@@ -1,5 +1,6 @@
 import { Image as ImageIcon, Star } from "lucide-react";
 import SafeImage from "./SafeImage";
+import { REMOTE_AREA_UNAVAILABLE_TEXT } from "../api/products";
 
 type ImageProps = {
     image?: string;      // 사진 경로 (비워두면 빈 자리 표시). "/uploads/..."는 API_BASE_URL을 붙여 보여줌, http·blob 주소는 그대로
@@ -20,6 +21,7 @@ type ImageProps = {
     dDay?: number;       // 마감까지 남은 일수
     dDayText?: string;  // 마감 표시 문구 (있으면 dDay 대신 사용, 예: 마감 시각이 지났으면 "마감")
     country?: string;  // 원산지 (예: 일본, 없으면 숨김)
+    remoteUnavailable?: boolean; // true면 "제주·도서산간 배송 불가" 안내
     rating?: number;      // 평균 평점 0~5 (백엔드 avgRating)
     reviewCount?: number; // 리뷰 수 (0이면 평점 줄을 숨김)
 };
@@ -67,6 +69,7 @@ export default function Image({
     dDay,
     dDayText,
     country,
+    remoteUnavailable = false,
     rating = 0,
     reviewCount = 0,
 }: ImageProps) {
@@ -120,6 +123,7 @@ export default function Image({
                         ) : (
                             shippingText && <p className="pcard-ship">{shippingText}</p>
                         )}
+                        {remoteUnavailable && <p className="pcard-remote">{REMOTE_AREA_UNAVAILABLE_TEXT}</p>}
                     </>
                 ) : (
                     <p className="pcard-none">진행 중인 공동구매 없음</p>

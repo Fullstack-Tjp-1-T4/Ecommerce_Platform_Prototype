@@ -78,7 +78,8 @@ public class GroupBuyService {
 
         GroupBuy groupBuy = GroupBuy.create(product, request.originCountry(), request.itemPrice(),
                 request.totalShippingFee(), request.soloShippingFee(), tiers, request.targetCount(),
-                request.maxCount(), request.maxPerMember(), request.startAt(), request.endAt());
+                request.maxCount(), request.maxPerMember(), request.startAt(), request.endAt(),
+                request.remoteAreaShippable());
         return groupBuyRepository.save(groupBuy).getId();
     }
 

@@ -344,4 +344,68 @@ class SwaggerDocsTest {
             assertThat(image.has(field)).as(field).isTrue();
         }
     }
+
+    @Test
+    @DisplayName("원산지 목록 API: GET /api/products/origin-countries 자물쇠 없음(공개), Product 태그, 기준·합치기·정렬 설명, 응답 name·productCount")
+    void originCountryDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode docs = objectMapper.readTree(body);
+
+        JsonNode list = docs.at("/paths/~1api~1products~1origin-countries/get");
+        assertThat(list.isMissingNode()).isFalse();
+        assertThat(list.get("security")).as("공개 API: 빈 security 배열").isNotNull();
+        assertThat(list.get("security").isEmpty()).isTrue();
+        assertThat(list.get("tags").get(0).asText()).isEqualTo("Product");
+        assertThat(list.get("description").asText())
+                .contains("가장 최근 공동구매", "?country=", "totalElements", "대소문자", "가운데 띄어쓰기", "가나다순");
+        assertThat(list.at("/responses/200").toString()).as("200 응답이 원산지 목록 스키마를 가리킴")
+                .contains("OriginCountryResponse");
+
+        JsonNode fields = docs.at("/components/schemas/OriginCountryResponse/properties");
+        assertThat(fields.at("/name/description").asText()).contains("?country=");
+        assertThat(fields.at("/productCount/description").asText()).contains("totalElements");
+
+        JsonNode country = null;
+        for (JsonNode parameter : docs.at("/paths/~1api~1products/get/parameters")) {
+            if (parameter.get("name").asText().equals("country")) {
+                country = parameter;
+            }
+        }
+        assertThat(country).isNotNull();
+        assertThat(country.get("description").asText()).contains("앞뒤 공백", "대소문자", "부분 일치 안 함");
+    }
+
+    @Test
+    @DisplayName("배송지 필터: GET /api/products shippingRegion(DOMESTIC·REMOTE) 파라미터와 설명, 등록 요청·응답의 remoteAreaShippable")
+    void shippingRegionDocs() throws Exception {
+        String body = mockMvc.perform(get("/v3/api-docs"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode docs = objectMapper.readTree(body);
+
+        JsonNode list = docs.at("/paths/~1api~1products/get");
+        assertThat(list.get("description").asText()).contains("?shippingRegion=REMOTE");
+        JsonNode region = null;
+        for (JsonNode parameter : list.get("parameters")) {
+            if (parameter.get("name").asText().equals("shippingRegion")) {
+                region = parameter;
+            }
+        }
+        assertThat(region).isNotNull();
+        assertThat(region.get("required").asBoolean()).isFalse();
+        assertThat(region.get("description").asText()).contains("DOMESTIC", "REMOTE", "제주·도서산간", "COMMON_001");
+        List<String> values = new ArrayList<>();
+        region.at("/schema/enum").forEach(v -> values.add(v.asText()));
+        assertThat(values).containsExactly("DOMESTIC", "REMOTE");
+
+        JsonNode request = docs.at("/components/schemas/GroupBuyCreateRequest");
+        assertThat(request.at("/properties/remoteAreaShippable/description").asText()).contains("빼면 true");
+        assertThat(request.at("/properties/remoteAreaShippable/type").asText()).isEqualTo("boolean");
+        assertThat(request.get("required").toString()).doesNotContain("remoteAreaShippable");
+
+        for (String schema : new String[]{"GroupBuyListResponse", "GroupBuyDetailResponse", "ProductGroupBuySummary"}) {
+            assertThat(docs.at("/components/schemas/" + schema + "/properties/remoteAreaShippable/type").asText())
+                    .as(schema).isEqualTo("boolean");
+        }
+    }
 }

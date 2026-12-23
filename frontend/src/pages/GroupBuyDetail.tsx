@@ -247,6 +247,9 @@ function GroupBuyDetailView({ groupBuyId }: { groupBuyId: number }) {
           <dl className="gb-rows">
             <div><dt>해외 배송비 총액</dt><dd>₩{g.totalShippingFee.toLocaleString()}</dd></div>
             <div><dt>개별 배송비</dt><dd>₩{g.soloShippingFee.toLocaleString()}</dd></div>
+            {g.remoteAreaShippable === false && (
+              <div><dt>제주·도서산간</dt><dd className="gb-remote-no">배송 불가</dd></div>
+            )}
             <div className="strong">
               <dt>{g.finalShippingFee != null ? "확정 배송비" : "1인당 배송비"}</dt>
               <dd>₩{g.perPersonShippingFee.toLocaleString()}</dd>

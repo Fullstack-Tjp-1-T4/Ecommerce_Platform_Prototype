@@ -38,7 +38,9 @@ public record ProductGroupBuySummary(
         @Schema(description = "1인당 최대 구매 수량", example = "3")
         int maxPerMember,
         LocalDateTime endAt,
-        long dDay
+        long dDay,
+        @Schema(description = "제주·도서산간 배송 가능 여부 (기본 true)", example = "true")
+        boolean remoteAreaShippable
 ) {
     /** dDay = 오늘부터 마감일까지 남은 날 (0이면 오늘 마감, 지났으면 음수) */
     public static ProductGroupBuySummary of(GroupBuy groupBuy, LocalDate today) {
@@ -61,7 +63,8 @@ public record ProductGroupBuySummary(
                 groupBuy.getRemainingQuantity(),
                 groupBuy.getMaxPerMember(),
                 groupBuy.getEndAt(),
-                ChronoUnit.DAYS.between(today, groupBuy.getEndAt().toLocalDate())
+                ChronoUnit.DAYS.between(today, groupBuy.getEndAt().toLocalDate()),
+                groupBuy.isRemoteAreaShippable()
         );
     }
 }
