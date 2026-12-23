@@ -215,7 +215,7 @@
   padding: 12px 24px;
   border: none;
   border-radius: var(--shop-radius);
-  background: var(--blue);
+  background: #141413;
   color: #fff;
   font-size: 15px;
   font-weight: 700;
@@ -260,7 +260,7 @@
   margin-top: 24px;
   border: none;
   border-radius: var(--shop-radius);
-  background: var(--blue);
+  background: #141413;
   color: #fff;
   font-size: 16px;
   font-weight: 700;
@@ -270,7 +270,7 @@
 }
 
 .cart-screen .cart-checkout:hover:not(:disabled) {
-  background: var(--blue-dark);
+  background: #33322f;
 }
 
 .cart-screen .cart-checkout:disabled {
@@ -388,7 +388,7 @@
   border-radius: 10px;
   font-size: 26px;
   color: #fff;
-  background: var(--color-primary);
+  background: #141413;
 }
 
 .cart-screen .cart-checkout {
