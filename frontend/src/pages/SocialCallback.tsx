@@ -35,7 +35,7 @@ export default function SocialCallback() {
     <div className="signup-page">
       <main className="login-wrap">
         <h1 className="logo">
-          <Link to="/">로고</Link>
+          <Link to="/">해외직구</Link>
         </h1>
         <section className="login-box find-box">
           <h2 className="find-title">{valid ? `${providerLabel[provider]}로 시작하기` : "회원가입 하기"}</h2>
