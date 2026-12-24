@@ -22,8 +22,8 @@ export function MobileHeader({ logo, title, onBack, icons = true }: MobileHeader
                 </button>
             )}
             {logo && (
-                <Link to="/" className="font-bold text-[#1E4C9A]">
-                    로고
+                <Link to="/" className="font-bold text-[#141413]">
+                    해외직구
                 </Link>
             )}
             {title && <h1 className={`font-bold text-base ${onBack ? "" : "ml-2"}`}>{title}</h1>}
@@ -61,7 +61,7 @@ export function MobileTabBar({ active }: { active: Tab }) {
                     key={t.key}
                     to={t.to}
                     className={`flex-1 flex flex-col items-center justify-center gap-0.5 text-[11px] ${
-                        active === t.key ? "text-[#1E4C9A]" : "text-[#6b6880]"
+                        active === t.key ? "text-[#141413]" : "text-[#6b6880]"
                     }`}
                 >
                     {t.icon}

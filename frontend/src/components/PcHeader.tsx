@@ -34,7 +34,7 @@ export default function PcHeader({ keyword, onKeywordChange, onSearch, showCateg
             <header className="App-header">
                 <div className="site-container header-inner">
                     <Link to="/" className="logo">
-                        로고
+                        해외직구
                     </Link>
                     <form
                         className="search-box"
