@@ -15,7 +15,7 @@ import { getCustomsCode } from './customsCodeMemory';
 import OrderItemImage from '../components/OrderItemImage';
 import type { PurchaseCompleteState } from './PaymentSuccess';
 import PcHeader from '../components/PcHeader';
-import { MobileHeader } from '../components/MobileLayout';
+import { MobileHeader, MobileTabBar } from '../components/MobileLayout';
 import useIsMobile from '../hooks/useIsMobile';
 import './shop.css';
 import './OrderSummaryPage.css';
@@ -263,6 +263,7 @@ export default function OrderSummaryPage() {
           </div>
         </section>
       </main>
+      {isMobile && <MobileTabBar active="products" />}
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import OrderItemImage from '../components/OrderItemImage';
 import type { PurchaseCompleteState } from './PaymentSuccess';
 import PcHeader from '../components/PcHeader';
-import { MobileHeader } from '../components/MobileLayout';
+import { MobileHeader, MobileTabBar } from '../components/MobileLayout';
 import useIsMobile from '../hooks/useIsMobile';
 import './shop.css';
 import './PurchaseCompletePage.css';
@@ -101,6 +101,7 @@ export default function PurchaseCompletePage({ items: itemsProp }: PurchaseCompl
           메인으로 돌아가기
         </Link>
       </main>
+      {isMobile && <MobileTabBar active="products" />}
     </div>
   );
 }

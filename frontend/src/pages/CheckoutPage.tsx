@@ -9,7 +9,7 @@ import { getErrorMessage, isAbortError, isLoginRequiredError } from '../api/clie
 import { readCart, type CartItem } from './cartStorage';
 import { CUSTOMS_CODE_REQUIRED, isValidCustomsCode, keepCustomsCode, normalizeCustomsCode } from './customsCodeMemory';
 import PcHeader from '../components/PcHeader';
-import { MobileHeader } from '../components/MobileLayout';
+import { MobileHeader, MobileTabBar } from '../components/MobileLayout';
 import useIsMobile from '../hooks/useIsMobile';
 import './shop.css';
 import './CheckoutPage.css';
@@ -438,6 +438,7 @@ export default function CheckoutPage() {
           </aside>
         </div>
       </main>
+      {isMobile && <MobileTabBar active="products" />}
 
       {searchOpen && (
         <AddressSearchDialog
