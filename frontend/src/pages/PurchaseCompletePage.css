@@ -159,7 +159,7 @@
   height: 52px;
   margin: 32px auto 0;
   border-radius: var(--shop-radius);
-  background: var(--shop-accent);
+  background: #141413;
   color: #fff;
   font-size: 16px;
   font-weight: 700;
@@ -168,7 +168,7 @@
 }
 
 .purchase-screen .purchase-home:hover {
-  background: var(--color-primary-dark);
+  background: #33322f;
 }
 
 /* 모바일: 여백·사진을 줄이고 날짜는 상품 정보 아래로 */

@@ -29,5 +29,5 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
   customs-code:
-    # 개인통관고유부호 암호화 키 필수 (Base64 32바이트). 개발·테스트 키와 같으면 시작 거부
-    encryption-key: ${CUSTOMS_CODE_ENCRYPTION_KEY}
+    # 개인통관고유부호 RSA 공개키 필수 (X.509 DER, Base64 한 줄). 개발·테스트 키면 시작 거부. 개인키는 운영 서버에 두지 않는다
+    public-key: ${CUSTOMS_CODE_PUBLIC_KEY}

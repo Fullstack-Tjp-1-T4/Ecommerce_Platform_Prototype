@@ -156,15 +156,15 @@ app:
     # 저장한 파일은 GET /uploads/** 로 열린다 (FileStorageConfig). 배포 때 S3로 바꾸면 이 값은 안 쓴다 (C21)
     upload-dir: ${FILE_UPLOAD_DIR:./uploads}
   customs-code:
-    # 개인통관고유부호 AES-256-GCM 암호화 키 (Base64 32바이트, global/customs/CustomsCodeCipher).
-    # 로컬은 아래 개발용 공개 키를 그대로 써서 .env 수정 없이 켜진다. 운영(prod)은 application-prod.yml에서
-    # CUSTOMS_CODE_ENCRYPTION_KEY가 필수이고, 아래 non-production-keys와 같은 키면 서버 시작을 거부한다.
-    # 키를 바꾸면 이미 저장한 통관부호를 읽지 못하므로 운영 키는 바꾸지 않는다.
-    encryption-key: ${CUSTOMS_CODE_ENCRYPTION_KEY:kv+Ohv5UaE2EzXsqFgJ491vwwXkDJNfzCEHVT5pmC1U=}
-    # 저장소에 공개된 키 (운영 사용 금지): [0] 개발용(위 기본값), [1] 테스트용(application-test.yml)
-    non-production-keys:
-      - kv+Ohv5UaE2EzXsqFgJ491vwwXkDJNfzCEHVT5pmC1U=
-      - oJ+f1ks/4ZvjnIt+npcWURoaWQEVdexfWyW3jgNkNac=
+    # 개인통관고유부호 RSA-OAEP(SHA-256) 키 (Base64 한 줄, 2048비트 이상, global/customs/CustomsCodeKeys)
+    # 공개키(X.509 DER)는 암호화용. 로컬은 아래 개발·테스트용 키를 그대로 써서 .env 수정 없이 켜진다
+    # 운영(prod)은 CUSTOMS_CODE_PUBLIC_KEY가 필수이고, 아래 non-production-public-keys의 키쌍이면 서버 시작을 거부한다
+    public-key: ${CUSTOMS_CODE_PUBLIC_KEY:MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoyL4WZ9ut/qT5E1BNR6aD9IIsR0ncyRN0t1k4zl+3kVeWJkQAaRdSHFHYnW3vcjsB57ptLhGxIKj0eWpFV+h1b8QXtrCDwqNZPoNeYNcAPQB0C6Ya6fAyDSyzuUraOspPzvr2q5ipnrE3E6F259JMqVthTITo8Utg5Gy/gSyw33L0pp5V1qnQ+J/OIXl/WGyKON60x2TkMxwShCCfJzvDK9jGwj0a8hZxIoaFpl70RGigWEr7ddHHMW+kFauFJ3EkCx151nMHJIs3xBdE5AmweIZHV87ucUrEXMoY1HwQh03gT2E96recqQxhDTkQywEfmYmTMeQwSgqf0PeJTSAOwIDAQAB}
+    # 개인키(PKCS#8 DER)는 원문을 읽을 때만 필요하다. 비워 두면 서버는 뜨고 Order.revealCustomsCode만 실패한다 (운영도 비워 둔다)
+    private-key: ${CUSTOMS_CODE_PRIVATE_KEY:}
+    # 저장소에 공개된 개발·테스트용 키쌍의 공개키 (운영 사용 금지, 개인키는 application-test.yml)
+    non-production-public-keys:
+      - MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoyL4WZ9ut/qT5E1BNR6aD9IIsR0ncyRN0t1k4zl+3kVeWJkQAaRdSHFHYnW3vcjsB57ptLhGxIKj0eWpFV+h1b8QXtrCDwqNZPoNeYNcAPQB0C6Ya6fAyDSyzuUraOspPzvr2q5ipnrE3E6F259JMqVthTITo8Utg5Gy/gSyw33L0pp5V1qnQ+J/OIXl/WGyKON60x2TkMxwShCCfJzvDK9jGwj0a8hZxIoaFpl70RGigWEr7ddHHMW+kFauFJ3EkCx151nMHJIs3xBdE5AmweIZHV87ucUrEXMoY1HwQh03gT2E96recqQxhDTkQywEfmYmTMeQwSgqf0PeJTSAOwIDAQAB
   order:
     # 주문 때 개인통관고유부호를 필수로 받을지. 지금은 프론트 입력칸 전이라 선택(false). 필수인데 없으면 ORDER_010(400)
     customs-code-required: ${CUSTOMS_CODE_REQUIRED:false}

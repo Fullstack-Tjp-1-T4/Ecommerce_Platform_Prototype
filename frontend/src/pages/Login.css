@@ -176,7 +176,7 @@
   height: 50px;
   border: none;
   border-radius: var(--shop-radius);
-  background: var(--blue);
+  background: #141413;
   color: #fff;
   font-size: 16px;
   font-weight: 700;
@@ -186,7 +186,7 @@
 }
 
 .login-page .btn:hover:not(:disabled) {
-  background: var(--blue-dark);
+  background: #33322f;
 }
 
 .login-page .btn:disabled {

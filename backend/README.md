@@ -37,6 +37,12 @@ CREATE DATABASE shop DEFAULT CHARACTER SET utf8mb4;
 
 테이블은 서버가 시작될 때 자동으로 만들어집니다. (`ddl-auto: update`)
 
+> `orders` 테이블이 이미 있던 DB는 아래를 한 번 실행합니다. `ddl-auto`는 기존 컬럼의 길이를 늘리지 않아서, 안 하면 개인통관고유부호를 넣은 주문이 500으로 실패합니다.
+>
+> ```sql
+> ALTER TABLE orders MODIFY COLUMN customs_code VARCHAR(1024) NULL;
+> ```
+
 ### 3. 서버 실행
 
 ```powershell
@@ -305,6 +311,16 @@ PR이 merge되면 다시 `git merge origin/develop`을 하고 다음 작업을 �
   - `application-prod.yml`은 `${JWT_SECRET}`(기본값 없음)이라 환경변수가 없으면 시작되지 않습니다. 값이 있어도 32바이트보다 짧으면 `JwtProvider`가 시작할 때 에러를 냅니다.
   - prod 프로필에서 `JWT_SECRET`이 `.env.example`의 개발용 키와 같으면 서버가 시작되지 않습니다. (`DevJwtSecretGuard`, 해시로 비교)
 - [ ] **`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 배포용 값으로 설정**: root 대신 `shop` DB 권한만 있는 계정을 씁니다. `DB_URL`에 **`serverTimezone=Asia/Seoul`**을 꼭 넣습니다. (예: `.env.example`의 `DB_URL` 형식)
+- [ ] **`CUSTOMS_CODE_PUBLIC_KEY`를 운영용 RSA 공개키로 설정** (개인통관고유부호 암호화)
+  - 2048비트 이상 공개키를 Base64 한 줄로 넣습니다. 없거나 저장소의 개발·테스트용 키면 서버가 시작되지 않습니다.
+  - 개인키는 서버에 두지 않고 따로 보관합니다. 잃어버리면 저장한 원문을 다시 읽을 수 없습니다.
+  - 키는 서버 밖에서 만들고, 화면에 출력하지 않고 파일로 저장합니다.
+    ```bash
+    umask 077
+    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out customs-private.pem
+    openssl pkey -in customs-private.pem -pubout -outform DER | openssl base64 -A > customs-public.b64
+    openssl pkcs8 -topk8 -nocrypt -in customs-private.pem -outform DER | openssl base64 -A > customs-private.b64
+    ```
 - [ ] **서버 시간은 한국 시간(Asia/Seoul)으로 고정됩니다** (`ServerTimeZone`)
   - 배포 서버·컨테이너가 UTC여도 앱이 시작할 때 JVM 기본 시간대를 Asia/Seoul로 바꿉니다. 따로 `-Duser.timezone`을 줄 필요는 없습니다.
   - JVM 기본 시간대, 주입받은 `Clock`(`LocalDateTime.now(clock)`), DB 저장(`hibernate.jdbc.time_zone`), JSON(`spring.jackson.time-zone`)이 모두 한국 시각입니다.
